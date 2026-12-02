@@ -2,7 +2,7 @@
 
 **An open-source, local-first desktop agent that learns the tasks you repeat, and gets cheaper and more private the more you use it.**
 
-> **Status: draft / early development.** This README describes the planned design for our COMS E6998-007 final project (Columbia University, Fall 2026). Nothing below is a measured result yet.
+> **Status: early development.** This README describes the planned design for our COMS E6998-007 final project (Columbia University, Fall 2026). The experiment log tracks what we have measured. [Experiments](EXPERIMENTS.md)
 
 ## Why
 
@@ -77,6 +77,8 @@ loopy --model qwen3:8b --base-url http://localhost:11434/v1     # a local model 
 `LOOPY_MODEL`, `LOOPY_BASE_URL` and `LOOPY_API_KEY` set the same options from the environment.
 
 ### Experiments on AppWorld
+
+GPT-6.2 Sol passed 68 of 69 tasks across the 23 selected scenario families. The earlier GLM teacher passed 65 of the same 69. [Stage 3 teacher results, costs and reproduction instructions](results/pilot/stage3/README.md)
 
 AppWorld pins pydantic 1 and the app needs pydantic 2, so AppWorld lives in its own environment next to the app's. The agent loop (`src/loopy/agent/react.py`) talks to it through a small bridge (`src/loopy/eval/bridge.py`).
 
