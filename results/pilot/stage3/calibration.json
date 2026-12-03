@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "teacher_runs": 3,
+  "mean_cost_per_run_usd": 0.2066,
+  "projected_more_openai_spend_usd": 36.95,
+  "left_under_the_stop_usd": 294.38,
+  "steps_cut_by_the_output_limit": 0.0
+}
