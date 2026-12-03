@@ -21,18 +21,20 @@ per task.
 | Nov 25 | Stage 2, part A screen: 4 new models alone on 12 tasks | 48 | Nemotron-3-Super-120B (7 of 12) and Qwen3-235B (8 of 12) land in the middle band and are kept | `experiments/stage2/PROTOCOL_PART_A.md`, `results/pilot/stage2a/screen_part_a_2026-11-25.json` |
 | Nov 25 | Stage 2, part A: the two kept models through the stage 1 arms | 271 | their failed tasks: note 69%, function 85%, generic note 19%, against 25%, 81% and 11% for the weak models on the same scenarios. CATCHES UP | `experiments/stage2/PROTOCOL_PART_A.md`, `results/pilot/stage2a/analysis_part_a_2026-11-25.json` |
 | Dec 2 | Stage 3, OpenAI teacher alone on the 23 part A scenarios | 69 | Sol passed 68/69, GLM passed 65/69 on the same tasks. On versions 2 and 3 the counts were 45/46 and 42/46. | [Teacher comparison and costs](results/pilot/stage3/README.md) |
+| Dec 2 | Stage 3, four students with Sol’s teaching and a generic-note control | 372 scored student trials | Sol’s notes fixed 29/122 eligible failures and its functions fixed 63/122. At list prices, functions cost less than notes over ten uses in 43/65 eligible student–scenario pairs. | [Final report](results/pilot/stage3/FINAL_REPORT.md) · [Analysis](results/pilot/stage3/analysis_stage3.json) |
 
-## Stage 3 progress
+## Stage 3 results
 
 Alfredo fixed the protocol on Nov 27. Bill completed Sol's direct baseline on Dec 2 in 31 minutes 8 seconds.
 The 23 families were selected because GLM had previously built a working function on version 1. Both teachers
 passed all 23 of those first versions. All five differences arose on difficulty-3 tasks in versions 2 and 3.
 [Results and limitations](results/pilot/stage3/README.md)
 
-The next phase reuses the original solo runs for GPT-OSS-120B, Gemma-3-27B, MiniMax-M3.1-Flash and Nemotron-3-Super-120B.
-Sol will build functions and write notes. The students will try the resulting help and a generic-note control on
-new versions. These runs are still pending, including the primary comparison of the cost of serving ten uses.
-[Protocol and predictions](experiments/stage3/PROTOCOL.md) · [Run instructions and Nebius budget](experiments/stage3/README.md)
+Sol then built 23 validated functions and 33 validated student-specific notes. GPT-OSS-120B, Gemma-3-27B,
+MiniMax-M3.1-Flash and Nemotron-3-Super-120B completed all 372 held-out student trials across notes, functions
+and the generic-note control. The GLM reference uses the same students, tasks and solo baselines. At OpenAI’s
+cached-input rate, direct Sol rental was the cheapest strategy in aggregate over ten uses.
+[Final report](results/pilot/stage3/FINAL_REPORT.md) · [Build records](results/pilot/stage3/teach.jsonl)
 
 ## What it says so far
 
@@ -41,8 +43,8 @@ new versions. These runs are still pending, including the primary comparison of 
 - For models of middle strength the note catches up (69%), and that holds after taking out what a generic note does.
   The function still fixes a bit more (85%) and is much cheaper per use: it pays back in about 1.5 uses, while the note
   mostly never beats paying the teacher, because this teacher costs about $0.02 a run.
-- The student findings above come from two middle models, one teacher and one benchmark, with one scored run per
-  cell. The Sol baseline adds a second teacher for direct task performance. Its teaching results are still pending.
+- Those GLM findings come from two middle-strength students on one benchmark. With Sol as teacher and Nemotron as
+  the single middle-strength student, the stronger-student note advantage was inconclusive under the preset rule.
 
 ## Reading behind it
 
@@ -56,7 +58,6 @@ compiling, so we cite it.
 - `python experiments/stage2/posthoc/recount_part_a.py` and `recount_part_b.py` recount the stage 2 results from the
   committed rows. They are separate from the analysis code and call no model.
 - `python3 experiments/stage3/posthoc/teacher_solo.py` reproduces the matched teacher comparison from public files.
-- The ledger records $59.01 of prior Nebius spend and $10.661942 at OpenAI list prices for the teacher benchmark.
-  Applying OpenAI's cached-input rate to the recorded usage gives an estimated $2.406738 for the 69 tasks.
-  A separate setup ping adds $0.000064 at list price. [Spend ledger](results/spend_ledger.jsonl)
+- The completed Stage 3 run used $18.36 on Nebius and $16.16 on OpenAI at list prices, including the Sol baseline.
+  The combined estimate with cached-input pricing is $24.20. [Spend ledger](results/spend_ledger.jsonl)
 - Known open issues in the harness code are listed in `experiments/stage1/OPEN_REVIEW_FINDINGS.md`.

@@ -1,8 +1,8 @@
 # Stage 3 on AppWorld
 
-**The teacher baseline is complete.** GPT-6.2 Sol passed 68 of 69 tasks on December 2, 2026. Running the teacher alone took 31 minutes 8 seconds and used only OpenAI. You can reproduce the comparison with GLM from the public files using Python's standard library. [Teacher results and offline recount](../../results/pilot/stage3/README.md)
+**Stage 3 is complete.** On December 2, 2026, GPT-6.2 Sol passed 68/69 tasks alone, then built notes and functions for four students who completed 372 scored trials. The public build records, run rows and analysis contain the full results. [Final report](../../results/pilot/stage3/FINAL_REPORT.md) · [Machine-readable results](../../results/pilot/stage3/analysis_stage3.json)
 
-## What runs next
+## What the runner measures
 
 1. Sol builds one shared Python function from each passing version-1 trajectory. All 23 families qualify.
 2. Where a student failed version 1 alone, Sol writes a note and the student tries it on that version. Sol can revise the note up to twice. Only a note that helps the student pass this check advances. There are 68 eligible student–family pairs for Sol.
@@ -11,7 +11,7 @@
 
 ## How much Nebius credit to have
 
-**Plan for about $15 of student inference and have $25 of available Nebius Token Factory credit.** The estimate comes from the same four students on the same 23 families with GLM as teacher. Sol's notes, their validation rate and the students' response lengths can change the total. Sol's build and revision calls are billed separately by OpenAI.
+**The completed run spent $18.36 on Nebius under the $30 cap.** The initial estimate of $15 was based on the same four students on the same 23 families with GLM as teacher. Sol's build and revision calls are billed separately by OpenAI.
 
 | Historical student work on Nebius | Cost |
 |---|---:|
@@ -23,7 +23,7 @@
 
 To reproduce the estimate, use the three weak students' stage 1 rows and Nemotron's stage 2A rows for the families in the part A manifest. Sum `student_cost_usd` from `coach_checked` builds in `teach.jsonl`, then `cost_usd` for every `coach_checked`, `compile` and `generic_note` attempt in `runs.jsonl`. Builds skipped because the student passed alone contribute zero. The estimate includes paid retries. The students' existing solo runs are already on file. [Stage 1 rows](../../results/pilot/stage1/) · [Stage 2A rows](../../results/pilot/stage2a/) · [Family manifest](../stage2/scenarios_part_a.json)
 
-The runner's ledger opened this phase at $59.01 on Nebius. Its cumulative cap is $84.01, which allows about $25 more. It stops starting new requests $0.50 before that cap to allow for requests in flight. The $59.01 is project history across earlier runs. Your available account balance is shown in Token Factory. If needed, use **Top up** to bring it to $25. [Runner configuration](config.json) · [Nebius billing and top-up instructions](https://docs.tokenfactory.nebius.com/other-capabilities/billing-new)
+The runner's ledger opened this phase at $59.01 on Nebius. The original protocol allowed $25 more. On Dec 2, during the student run, Bill raised that allowance to $30. The cumulative cap is now $89.01. Workers using this cap stop starting new requests at $88.51 to reserve $0.50 for requests in flight. Each worker reads the config when it starts an arm or retry. [Run log](../../LOG.md) · [Runner configuration](config.json) · [Nebius billing and top-up instructions](https://docs.tokenfactory.nebius.com/other-capabilities/billing-new)
 
 The full protocol caps OpenAI at **$90 cumulative**, including the completed teacher run. The separate **$300** authorization applied to the teacher-only baseline. The first three tasks had already passed calibration and their $36.95 projection for the rest of the full protocol also fit under the original $90 limit at that time. [Saved calibration](../../results/pilot/stage3/calibration.json) · [Exact teacher-only configuration](../../results/pilot/stage3/teacher_solo_config.json)
 

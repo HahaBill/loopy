@@ -1,4 +1,8 @@
-# Stage 3 teacher-only results
+# Stage 3 AppWorld results
+
+**The Sol teacher and all four students finished on December 2, 2026.** Sol produced 23 validated functions and 33 validated notes. The students completed 372 scored trials. [Final report](FINAL_REPORT.md) · [Machine-readable results](analysis_stage3.json) · [Sol build records](teach.jsonl)
+
+## Teacher-only baseline
 
 GPT-6.2 Sol passed **68 of 69 AppWorld tasks (98.6%)** on December 2, 2026. The earlier GLM-5.3-Flash teacher passed **65 of the same 69 (94.2%)**. Both solved 64 tasks. Sol alone solved four and GLM alone solved one, a net gain of three tasks or **4.35 percentage points**. Sol used fewer steps per task and cost more per task at the recorded rates. [Paired summary](teacher_solo_summary.json)
 
@@ -70,4 +74,4 @@ python3 experiments/stage3/posthoc/teacher_solo.py | cmp - results/pilot/stage3/
 
 Resuming the **full study** also requires the private step-by-step trajectories. The function builder uses the 23 passing Sol version-1 trajectories under `results/pilot/stage3/raw_large/`. The note builder also needs the student archive with 92 version-1 trajectories, 23 per student, from `results/pilot/stage1/raw_large/` and `results/pilot/stage2a/raw_large/`. Restore these files privately on the run machine and follow the full-study preflight. [Stage 3 runbook](../../../experiments/stage3/README.md)
 
-The comparison is descriptive. It covers one scored attempt per teacher on each of three related versions from 23 selected families. Only five task outcomes differ, and the sample favors families on which the earlier teacher could already build a function. A repeatability estimate, a benchmark-wide ranking, and the relative value of the teachers’ notes or functions would each require additional runs.
+The solo comparison covers one scored attempt per teacher on each of three related versions from 23 selected families. Only five task outcomes differ, and the sample favors families on which the earlier teacher could already build a function. The student trials measure how well each teacher’s notes and functions transferred to new versions. [Full teaching results](FINAL_REPORT.md)

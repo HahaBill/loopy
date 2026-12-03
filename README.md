@@ -78,7 +78,7 @@ loopy --model qwen3:8b --base-url http://localhost:11434/v1     # a local model 
 
 ### Experiments on AppWorld
 
-GPT-6.2 Sol passed 68 of 69 tasks across the 23 selected scenario families. The earlier GLM teacher passed 65 of the same 69. [Stage 3 teacher results, costs and reproduction instructions](results/pilot/stage3/README.md)
+Stage 3 tested GPT-6.2 Sol both alone and as a teacher for four students. Sol solved 68/69 tasks directly and GLM solved 65/69. Across 122 held-out student failures, Sol’s functions fixed 63 and GLM’s fixed 99. [Final report and cost comparison](results/pilot/stage3/FINAL_REPORT.md) · [Teacher-only baseline](results/pilot/stage3/README.md#teacher-only-baseline)
 
 AppWorld pins pydantic 1 and the app needs pydantic 2, so AppWorld lives in its own environment next to the app's. The agent loop (`src/loopy/agent/react.py`) talks to it through a small bridge (`src/loopy/eval/bridge.py`).
 

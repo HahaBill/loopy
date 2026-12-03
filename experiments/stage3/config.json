@@ -7,7 +7,7 @@
   "appworld_timeout_seconds": 100,
   "max_usd_per_invocation": 8.0,
   "ledger_caps_usd": {
-    "nebius.com": 84.01,
+    "nebius.com": 89.01,
     "openai.com": 90.0
   },
   "teacher_prices_checked_on": "2026-12-02",
@@ -15,7 +15,7 @@
     "Stage 3 (experiments/stage3/PROTOCOL.md), designed by Alfredo Frontera on Nov 27, 2026. Part A's settings: AppWorld's minimal prompt, temperature 0, seed 123, at most 50 steps, part A's 23 scenarios.",
     "The four student entries are copied unchanged from the part A config. The teacher entry is new.",
     "OpenAI's standard rates for gpt-6.2-sol on Dec 2, 2026 were $2.00 per million input tokens, $0.10 per million cached input tokens and $10.00 per million output tokens (https://developers.openai.com/api/docs/pricing).",
-    "The full study uses the protocol's $90 cumulative OpenAI cap, including the teacher solo runs, and $25 of additional Nebius spend above the historical $59.01. The $300 ceiling authorized for Sol alone is recorded in results/pilot/stage3/teacher_solo_config.json.",
+    "The full study uses the protocol's $90 cumulative OpenAI cap, including the teacher solo runs. On Dec 2 Bill raised the student-phase Nebius allowance from $25 to $30 above the historical $59.01 during the run (see LOG.md). The $300 ceiling authorized for Sol alone is recorded in results/pilot/stage3/teacher_solo_config.json.",
     "usd_per_mtok_cached_in is used only by the analysis, for costs as OpenAI bills them. Every stop and every recorded cost uses the list price.",
     "Teacher: GPT-6.2 Sol always reasons, and the library sends it no temperature (checked Nov 27 with a request to a stand-in server), so its temperature is null: it runs at OpenAI's default. Its output limit is 16000 tokens, not 4000, because its reasoning tokens count against the limit. Both are the deviations written in the protocol before any run.",
     "ledger_reserve_usd: new requests stop that much before each hard stop, so four jobs in flight cannot pass it (the dearest single request is about $1.04 on OpenAI and $0.12 on Nebius)."
