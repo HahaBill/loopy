@@ -7,11 +7,21 @@ cd "$(dirname "$0")/../.."
 export PYTHONIOENCODING=utf-8 PYTHONUTF8=1
 PY=.venv/Scripts/python.exe
 [ -x "$PY" ] || PY=.venv/bin/python
-C=experiments/stage3/config.json
+# The teacher and the results folder come from the config: stage 3's by default, another one (stage 3b's) through
+# LOOPY_STAGE3_CONFIG. With the default config this runs exactly as before.
+C=${LOOPY_STAGE3_CONFIG:-experiments/stage3/config.json}
+export LOOPY_STAGE3_CONFIG=$C
 H=experiments/stage3/stage3.py
-R=stage3
-L="STAGE 3 OPENAI TEACHER"
-T=gpt-6.2-sol
+# No pipes here: a config that cannot be read must stop the run, never fall back to stage 3's.
+CP=$($PY $H config-path) || { echo "could not read the config $C; nothing was run"; exit 2; }
+C=${CP//$'\r'/}  # repository-relative from here on
+export LOOPY_STAGE3_CONFIG=$C
+R=$($PY $H run-name) || exit 2
+R=${R//$'\r'/}
+L=$($PY $H label) || exit 2
+L=${L//$'\r'/}
+T=$($PY $H teacher) || exit 2
+T=${T//$'\r'/}
 SK=results/pilot/$R/raw_large/skills
 LOGD=results/pilot/$R/raw_large
 OUT=results/pilot/$R/analysis_stage3.json
@@ -36,7 +46,7 @@ echo "STAGE 3 START $START" >> "$LOGD/console.log"
 run() {  # log file, then the arguments for run_arm.py
   local O=$1
   shift
-  $PY -u experiments/pilot/run_arm.py --config $C --run-name $R --label "$L" "$@" >> "$O" 2>&1
+  $PY -u experiments/pilot/run_arm.py --config "$C" --run-name "$R" --label "$L" "$@" >> "$O" 2>&1
 }
 
 arm() {  # log condition model guard [skills-dir]: runs what is missing, then redoes what the provider, the bridge
@@ -58,7 +68,7 @@ arm() {  # log condition model guard [skills-dir]: runs what is missing, then re
 # The teacher: 3 calibration runs fixed in advance and a check that the stage fits the money and the output limit (once:
 # a passed check is kept), then the rest of its 69 solo runs (renting), then one function per scenario it passed.
 O="$LOGD/teacher.log"
-if [ ! -f results/pilot/$R/calibration.json ]; then
+if [ ! -f "results/pilot/$R/calibration.json" ]; then
   for ROUND in 1 2 3; do
     RETRY=$(helper calibration-retry) || stop "the helper did not run"
     [ -n "$RETRY" ] || break
@@ -77,8 +87,8 @@ arm "$O" cloud_alone $T 45 || stop "the helper did not run"
 NOT_READY=$(helper ready --model $T) || stop "the helper did not run"
 [ -z "$NOT_READY" ] || stop "teacher runs not finished: $NOT_READY"
 for ROUND in 1 2; do  # a second start resumes a build whose check the bridge or the provider interrupted
-  $PY -u experiments/pilot/build_skills.py --config $C --run-name $R --small-model shared --cloud-model $T \
-      --only compile --no-student --skills-dir $SK/shared --label "$L" --max-usd 20 >> "$O" 2>&1
+  $PY -u experiments/pilot/build_skills.py --config "$C" --run-name "$R" --small-model shared --cloud-model "$T" \
+      --only compile --no-student --skills-dir "$SK/shared" --label "$L" --max-usd 20 >> "$O" 2>&1
 done
 NOT_READY=$(helper ready --functions) || stop "the helper did not run"
 [ -z "$NOT_READY" ] || stop "function builds not finished: $NOT_READY"
@@ -88,7 +98,7 @@ student() {  # student guard-builds guard-note guard-function guard-control
   SRC=$(helper source --model "$S") || return 1
   O="$LOGD/student_$S.log"
   for ROUND in 1 2; do  # a second start resumes a build whose check the provider or the bridge interrupted
-    $PY -u experiments/pilot/build_coach_checked.py --config $C --run-name $R --small-model "$S" --cloud-model $T \
+    $PY -u experiments/pilot/build_coach_checked.py --config "$C" --run-name "$R" --small-model "$S" --cloud-model "$T" \
         --skills-dir "$SK/$S" --source-run "$SRC" --label "$L" --max-usd "$2" >> "$O" 2>&1
   done
   arm "$O" coach_checked "$S" "$3" "$SK/$S" || return 1
@@ -125,8 +135,8 @@ $PY $H log-row --status "$STATUS" --start "$START" > /dev/null || echo "the LOG.
 echo "$STATUS"
 case "$STATUS" in
   "STAGE 3 FINISHED"*)
-    echo "Next: python experiments/stage3/stage3.py privacy (it must print nothing), then commit results/pilot/stage3,"
-    echo "LOG.md, results/spend_ledger.jsonl and experiments/stage3/config.json to a branch and push it."
+    echo "Next: LOOPY_STAGE3_CONFIG=$C python experiments/stage3/stage3.py privacy (it must print nothing), then"
+    echo "commit results/pilot/$R, LOG.md, results/spend_ledger.jsonl and $C to a branch and push it."
     echo "raw_large stays on your machine."
     exit 0 ;;
   *) exit 1 ;;

@@ -17,6 +17,9 @@ def load(name: str, relative: str):
     return module
 
 
+import os  # noqa: E402
+
+os.environ.pop("LOOPY_STAGE3_CONFIG", None)  # stage 3's own config, whatever the shell exports
 g3 = load("stage3_helper_under_test", "experiments/stage3/stage3.py")
 T = g3.TEACHER
 SCEN = ["a", "b"]
@@ -128,7 +131,8 @@ def test_the_projection_stops_when_the_stage_would_pass_the_stop(tmp_path, monke
     import json as _json
     monkeypatch.setattr(g3, "RUN_DIR", tmp_path)
     monkeypatch.setattr(g3, "LEDGER", tmp_path / "ledger.jsonl")
-    config = {"ledger_caps_usd": {"openai.com": 90.0}, "ledger_reserve_usd": {"openai.com": 4.0}}
+    config = {"ledger_caps_usd": {"openai.com": 90.0}, "ledger_reserve_usd": {"openai.com": 4.0},
+              "models": {T: {"role": "cloud", "name": T, "base_url": "https://api.openai.com/v1"}}}
     assert g3.calibration_tasks(SCEN) == ["a_1", "a_2", "a_3"]  # fixed in advance, whatever ran first
     (tmp_path / "raw_large").mkdir()
 
@@ -145,7 +149,8 @@ def test_the_projection_stops_when_the_stage_would_pass_the_stop(tmp_path, monke
     assert "no trajectory file" in g3.projection(own, config, SCEN)[0][0]
     trajectories(cut=0)
     problems, facts = g3.projection(own, config, SCEN)
-    assert problems == [] and facts["projected_more_openai_spend_usd"] == round(0.3 * g3.RUN_EQUIVALENTS - 0.9, 2)
+    assert problems == [] and facts["projected_more_spend_usd"] == round(0.3 * g3.RUN_EQUIVALENTS - 0.9, 2)
+    assert facts["provider"] == "openai.com"
     dear = [run("cloud_alone", T, f"a_{v}", True, cost=0.6) for v in (1, 2, 3)]
     assert "would need about" in g3.projection(dear, config, SCEN)[0][0]
     trajectories(cut=3)
@@ -174,3 +179,16 @@ def test_an_existing_result_counts_only_when_it_is_whole(tmp_path):
     g3.write_once(tmp_path / "whole.json", whole)
     assert g3.result_is_whole(tmp_path / "whole.json")
     assert not list(tmp_path.glob(".*.tmp"))  # the temporary file is gone
+
+
+def test_stage3b_points_the_same_code_at_deepseek_at_temperature_zero(monkeypatch):
+    import json as _json
+    from loopy.agent.llm import ModelSpec
+    monkeypatch.setenv("LOOPY_STAGE3_CONFIG", "experiments/stage3b/config.json")
+    g3b = load("stage3b_helper_under_test", "experiments/stage3/stage3.py")
+    assert (g3b.TEACHER, g3b.RUN_DIR.name) == ("deepseek-v4.1-flash", "stage3b")
+    assert (g3.TEACHER, g3.RUN_DIR.name) == ("gpt-6.2-sol", "stage3")  # stage 3's default is untouched
+    config = _json.loads((ROOT / "experiments/stage3b/config.json").read_text(encoding="utf-8"))
+    sent = g3b.sent_settings(ModelSpec.from_dict(g3b.TEACHER, config["models"][g3b.TEACHER]))
+    assert sent["temperature"] == 0.0 and sent["seed"] == 123 and sent["max_completion_tokens"] == 4000
+    assert config["models"][g3b.TEACHER]["role"] == "cloud" and set(config["models"]) - {g3b.TEACHER} == set(g3b.STUDENTS)

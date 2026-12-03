@@ -34,6 +34,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 import statistics
 import subprocess
 import sys
@@ -46,12 +47,25 @@ from loopy.eval.runlog import ledger_total, read_jsonl
 from loopy.skills.teach import skip_still_holds
 
 HERE = Path(__file__).resolve().parent
-CONFIG = HERE / "config.json"
+# Which teacher and which results folder: from the config named by LOOPY_STAGE3_CONFIG, by default stage 3's own.
+# Stage 3b (experiments/stage3b/) uses this same code with its own config.
+DEFAULT_CONFIG = (HERE / "config.json").resolve()
+CONFIG = Path(os.environ.get("LOOPY_STAGE3_CONFIG") or DEFAULT_CONFIG)
+if not CONFIG.is_absolute():
+    CONFIG = REPO_ROOT / CONFIG
+CONFIG = CONFIG.resolve()  # containment and identity are judged on the real path
+_SETUP = json.loads(CONFIG.read_text(encoding="utf-8"))
+if CONFIG != DEFAULT_CONFIG:
+    if not (_SETUP.get("name") and _SETUP.get("teacher")):
+        raise SystemExit(f"{CONFIG}: a config other than stage 3's own must name its results folder (name) and its "
+                         "teacher (teacher)")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", _SETUP["name"]):
+        raise SystemExit(f"{CONFIG}: name must be one plain folder name under results/pilot (letters, digits, . _ -)")
 RESULTS = REPO_ROOT / "results" / "pilot"
-RUN_DIR = RESULTS / "stage3"
+RUN_DIR = RESULTS / _SETUP.get("name", "stage3")
 SCENARIO_FILE = REPO_ROOT / "experiments" / "stage2" / "scenarios_part_a.json"
 LEDGER = REPO_ROOT / "results" / "spend_ledger.jsonl"
-TEACHER = "gpt-6.2-sol"
+TEACHER = _SETUP.get("teacher", "gpt-6.2-sol")
 FLASH = "glm-5.3-flash"
 WEAK = ("gpt-oss-120b", "gemma-3-27b", "minimax-m3.1-flash")
 MIDDLE = ("nemotron-3-super-120b",)
@@ -492,6 +506,30 @@ def preflight(ping: bool) -> list[str]:
     if missing:
         problems.append(f"{len(missing)} solo trajectories missing (first: {missing[0].relative_to(REPO_ROOT)}); "
                         "unzip the file Alfredo sent at the repository root")
+    try:
+        CONFIG.relative_to(REPO_ROOT.resolve())
+    except ValueError:
+        problems.append(f"{CONFIG} is outside the repository; results must come from a config the repository holds")
+    for provider, baseline in (config.get("ledger_baseline_usd") or {}).items():
+        if ledger_total(LEDGER, provider) < baseline - 0.01:
+            problems.append(f"the ledger holds ${ledger_total(LEDGER, provider):.2f} on {provider}, less than the "
+                            f"${baseline:.2f} the hard stop was set from; use the repository's results/spend_ledger.jsonl")
+    label = _SETUP.get("label", "STAGE 3 OPENAI TEACHER")
+    on_file = read_jsonl(RUN_DIR / "runs.jsonl")
+    others = sorted({row["model_key"] for row in on_file if row["condition"] == "cloud_alone"} - {TEACHER})
+    strangers = sorted({str(row.get("label")) for row in on_file} - {label})
+    renamed = sorted({f"{row['model_key']} ran as {row.get('model_name')}" for row in on_file
+                      if row["model_key"] in models and row.get("model_name") not in (None, models[row["model_key"]]["name"])})
+    if renamed:
+        problems.append(f"{RUN_DIR.relative_to(REPO_ROOT)} holds runs of another model under the same key: {renamed}")
+    for key in (TEACHER, *STUDENTS):
+        if key in models:
+            provider = ModelSpec.from_dict(key, models[key]).provider
+            if provider not in config["ledger_caps_usd"]:
+                problems.append(f"{key} is billed by {provider}, which has no hard stop in ledger_caps_usd")
+    if others or strangers:
+        problems.append(f"{RUN_DIR.relative_to(REPO_ROOT)} already holds runs of another experiment (teachers "
+                        f"{others or 'none'}, labels {strangers or 'none'}); this config writes {label} with {TEACHER}")
     left = {}
     for provider, cap in config["ledger_caps_usd"].items():
         total = ledger_total(LEDGER, provider)
@@ -514,7 +552,7 @@ def preflight(ping: bool) -> list[str]:
             if left.get(spec.provider, 1.0) <= 0:
                 print(f"  {key}: not asked, its provider's stop is reached")
                 continue
-            budget = Budget(max_usd=0.05, ledger=LEDGER, provider=spec.provider, run_name="stage3_ping",
+            budget = Budget(max_usd=0.05, ledger=LEDGER, provider=spec.provider, run_name=f"{RUN_DIR.name}_ping",
                             note=f"ping {key}", ledger_cap=config["ledger_caps_usd"].get(spec.provider))
             try:
                 budget.check()
@@ -578,17 +616,24 @@ def privacy_hits() -> list[str]:
                                      for form in forms)]
 
 
+def config_label() -> str:
+    try:
+        return CONFIG.relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return f"{CONFIG.name} (outside the repository)"
+
+
 def log_row(status: str, start: str) -> str:
     def git(*arguments: str) -> str:
         return subprocess.run(["git", *arguments], cwd=REPO_ROOT, capture_output=True, text=True).stdout.strip()
 
     rows = read_jsonl(RUN_DIR / "runs.jsonl")
-    spent = sum(row["usd"] for row in read_jsonl(LEDGER) if row.get("run") in ("stage3", "stage3_ping"))
+    spent = sum(row["usd"] for row in read_jsonl(LEDGER) if row.get("run") in (RUN_DIR.name, f"{RUN_DIR.name}_ping"))
     end = time.strftime("%Y-%m-%d %H:%M:%S")
     row = (f"| {start[:10]} | {start[11:16]} to {end[11:16]} | {git('config', 'user.name') or 'unknown'} | "
-           f"`bash experiments/stage3/run_stage3.sh` on commit {git('rev-parse', '--short', 'HEAD')} (seed 123) | "
-           f"`results/pilot/stage3/` | {status}. {len(rows)} runs on file; ${spent:.2f} at list prices on the ledger "
-           f"for stage 3. Row written by the runner. |\n")
+           f"`bash experiments/stage3/run_stage3.sh` with {config_label()} on commit "
+           f"{git('rev-parse', '--short', 'HEAD')} (seed 123) | `results/pilot/{RUN_DIR.name}/` | {status}. {len(rows)} "
+           f"runs on file; ${spent:.2f} at list prices on the ledger for {RUN_DIR.name}. Row written by the runner. |\n")
     with open(REPO_ROOT / "LOG.md", "a", encoding="utf-8", newline="\n") as handle:
         handle.write(row)
     return row
@@ -659,17 +704,19 @@ def projection(own: list[dict], config: dict, scenarios: list[str]) -> tuple[lis
     mean = statistics.mean(row["cost_usd"] for row in runs)
     steps = [step for path in paths for step in json.loads(path.read_text(encoding="utf-8"))["steps"]]
     cut = sum(step.get("finish_reason") == "length" for step in steps) / len(steps) if steps else 0.0
-    provider = "openai.com"
+    from loopy.agent.llm import ModelSpec
+    provider = ModelSpec.from_dict(TEACHER, config["models"][TEACHER]).provider
     left = (config["ledger_caps_usd"][provider] - (config.get("ledger_reserve_usd") or {}).get(provider, 0.0)
-            - ledger_total(LEDGER, provider))
+            - ledger_total(LEDGER, provider)
+            - config.get("reserve_for_students_usd", 0.0))  # set when the students share the teacher's stop
     projected = mean * RUN_EQUIVALENTS - sum(row["cost_usd"] for row in runs)
-    facts = {"teacher_runs": len(runs), "mean_cost_per_run_usd": round(mean, 4),
-             "projected_more_openai_spend_usd": round(projected, 2), "left_under_the_stop_usd": round(left, 2),
+    facts = {"teacher_runs": len(runs), "mean_cost_per_run_usd": round(mean, 4), "provider": provider,
+             "projected_more_spend_usd": round(projected, 2), "left_under_the_stop_usd": round(left, 2),
              "steps_cut_by_the_output_limit": round(cut, 3)}
     problems = []
     if projected > left:
         problems.append(f"the teacher costs ${mean:.3f} a run, so the stage would need about ${projected:.0f} more on "
-                        f"OpenAI and ${left:.0f} is left under the stop")
+                        f"{provider} and ${left:.0f} is left under the stop")
     if cut > MAX_CUT_OFF_SHARE:
         problems.append(f"{cut:.0%} of the teacher's replies were cut by the output limit")
     return problems, facts
@@ -677,7 +724,8 @@ def projection(own: list[dict], config: dict, scenarios: list[str]) -> tuple[lis
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("what", choices=("preflight", "students", "source", "ready", "control", "retry",
+    parser.add_argument("what", choices=("preflight", "students", "source", "teacher", "run-name", "label", "config-path",
+                                         "ready", "control", "retry",
                                          "calibration-retry", "project", "verify-result", "check", "reference",
                                          "analyze", "privacy", "log-row"))
     parser.add_argument("--model")
@@ -697,6 +745,10 @@ def main() -> int:
         return 0 if not problems else 2
     if args.what == "students":
         print(" ".join(STUDENTS))
+        return 0
+    if args.what in ("teacher", "run-name", "label", "config-path"):
+        print({"teacher": TEACHER, "run-name": RUN_DIR.name, "label": _SETUP.get("label", "STAGE 3 OPENAI TEACHER"),
+               "config-path": config_label()}[args.what])
         return 0
     if args.what == "source":
         print(SOURCE[args.model])
