@@ -36,6 +36,19 @@ ESTIMATE = {"teacher_run": 0.03, "build_attempt": 0.04, "student_alone": 0.015, 
             "judged_check_openai": 0.02, "judged_check_nebius": 0.004}
 
 
+@dataclasses.dataclass
+class SharedCap(Budget):
+    """One provider's budget whose stop counts every provider's spend in this invocation against `max_usd`."""
+
+    partners: list = dataclasses.field(default_factory=list, repr=False, compare=False)
+
+    def check(self) -> None:
+        total = self.spent_usd + sum(partner.spent_usd for partner in self.partners)
+        if self.max_usd is not None and total >= self.max_usd:
+            raise CostCapReached(f"spent ${total:.4f} of the ${self.max_usd:.2f} cap, all providers together")
+        super().check()
+
+
 class ChargedChat:
     """A judge whose requests are charged to a budget like every other request."""
 
@@ -112,10 +125,10 @@ def main() -> int:
         raise SystemExit(f"results/demo/{run_name} already exists; pick another --run-name") from None
     (out / "raw_large").mkdir()
     ledger = REPO / "results" / "spend_ledger.jsonl"
-    budgets = {name: Budget(max_usd=args.max_usd, ledger=ledger, provider=name, run_name=run_name)
+    budgets = {name: SharedCap(max_usd=args.max_usd, ledger=ledger, provider=name, run_name=run_name)
                for name in ("nebius.com", "openai.com")}
-    budgets["nebius.com"].shares_cap_with = budgets["openai.com"]
-    budgets["openai.com"].shares_cap_with = budgets["nebius.com"]
+    budgets["nebius.com"].partners = [budgets["openai.com"]]
+    budgets["openai.com"].partners = [budgets["nebius.com"]]
 
     def budget_for(key: str) -> Budget:
         return budgets[provider(specs[key])]

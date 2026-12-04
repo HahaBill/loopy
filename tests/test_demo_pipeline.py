@@ -117,3 +117,21 @@ def test_a_student_alone_that_gives_up_fails():
     student = ScriptedChat(STUDENT, ['apis.supervisor.complete_task(status="fail")'])
     result = run_once(make_env, student, task, TODAY)
     assert result.passed is False and result.summary()["checks"]["moved"] is False
+
+
+def test_the_demo_cap_counts_both_providers():
+    import sys
+    from pathlib import Path
+
+    import pytest
+
+    from loopy.agent.react import CostCapReached
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "demo"))
+    from run_demo import SharedCap
+    nebius, openai = SharedCap(max_usd=1.0, provider="nebius.com"), SharedCap(max_usd=1.0, provider="openai.com")
+    nebius.partners, openai.partners = [openai], [nebius]
+    nebius.add(0.6)
+    openai.check()  # 0.6 of 1.0
+    openai.add(0.5)
+    with pytest.raises(CostCapReached):
+        nebius.check()  # 1.1 of 1.0, though each provider alone is under the cap
