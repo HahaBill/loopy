@@ -38,6 +38,12 @@ from loopy.demo.contract import SUPERVISOR
 
 WORKER = Path(__file__).with_name("sandbox_worker.py")
 KEEP_FOR_PYTHON = ("SYSTEMROOT", "WINDIR")  # Windows needs these to start Python; nothing secret
+MAX_MESSAGE_CHARS = 1_000_000  # the longest line read from the worker; the worker keeps its own output far shorter
+OVERSIZE = "\x00oversize"  # what the reader queues instead of a line that is too long
+
+
+class StepStopped(Exception):
+    """The step had to be stopped by the parent: it ran out of time or sent something too large."""
 
 
 @dataclass
@@ -90,9 +96,15 @@ class SandboxedEnvironment:
         lines = self._lines
         stdout = self._process.stdout
 
-        def pump() -> None:
+        def pump() -> None:  # never holds more than one bounded line: a worker cannot fill this process's memory
             assert stdout is not None
-            for line in stdout:
+            while True:
+                line = stdout.readline(MAX_MESSAGE_CHARS + 1)
+                if not line:
+                    break
+                if not line.endswith("\n"):
+                    lines.put(OVERSIZE)
+                    break
                 lines.put(line)
             lines.put(None)
 
@@ -124,8 +136,10 @@ class SandboxedEnvironment:
         self._process.stdin.flush()
 
     def _read(self, timeout: float) -> dict[str, Any] | None:
-        """The worker's next message; None if it ended. Raises queue.Empty on timeout."""
+        """The worker's next message; None if it ended. Raises queue.Empty on timeout, StepStopped if too long."""
         line = self._lines.get(timeout=max(timeout, 0.0))
+        if line == OVERSIZE:
+            raise StepStopped(f"the code sent a message longer than {MAX_MESSAGE_CHARS} characters")
         return None if line is None else json.loads(line)
 
     # ---- the environment
@@ -136,7 +150,7 @@ class SandboxedEnvironment:
             self._send({"type": "reset"})
             try:
                 reply = self._read(30.0)
-            except queue.Empty:
+            except (queue.Empty, StepStopped):
                 reply = None
             if reply is None or reply.get("type") != "ok":
                 self._stop()
@@ -150,25 +164,51 @@ class SandboxedEnvironment:
             self._start()
         self._send({"type": "exec", "code": code, "cell": next(self._cells), "timeout": self.timeout_seconds})
         deadline = time.monotonic() + self.timeout_seconds + self.grace_seconds
+        gone = "Changes it made in the apps stay; the variables it defined are gone."
         while True:
             try:
                 message = self._read(deadline - time.monotonic())
+                if message is None:
+                    self._stop()
+                    return Execution(f"{FAILED_PREFIX} the code ended the Python process. {gone}",
+                                     self.task_completed)
+                if message.get("type") == "call":
+                    self._send(self._serve(message, deadline))
+                elif message.get("type") == "done":
+                    return Execution(str(message.get("output", "")), self.task_completed)
             except queue.Empty:
                 self._stop()
                 return Execution(f"{FAILED_PREFIX} TimeoutError: the code ran longer than "
-                                 f"{self.timeout_seconds:g} seconds and was stopped. Changes it made in the apps "
-                                 "stay; the variables it defined are gone.", self.task_completed)
-            if message is None:
+                                 f"{self.timeout_seconds:g} seconds and was stopped. {gone}", self.task_completed)
+            except StepStopped as stopped:
                 self._stop()
-                return Execution(f"{FAILED_PREFIX} the code ended the Python process. Changes it made in the apps "
-                                 "stay; the variables it defined are gone.", self.task_completed)
-            if message.get("type") == "call":
-                self._send(self._serve(message))
-            elif message.get("type") == "done":
-                return Execution(str(message.get("output", "")), self.task_completed)
+                return Execution(f"{FAILED_PREFIX} {stopped}, so the step was stopped. {gone}", self.task_completed)
 
     # ---- the APIs
-    def _serve(self, message: dict[str, Any]) -> dict[str, Any]:
+    @staticmethod
+    def _within(deadline: float, call: Any, *args: Any, **kwargs: Any) -> Any:
+        """Run one backend call, but give up when the step's time is up (a stalled request cannot hold the step).
+
+        A call given up on keeps running in its thread until the backend's own request timeout ends it, so a real
+        backend must set one on every request (10 seconds is plenty)."""
+        box: queue.Queue = queue.Queue(maxsize=1)
+
+        def target() -> None:
+            try:
+                box.put((True, call(*args, **kwargs)))
+            except BaseException as error:  # noqa: BLE001 - handed back to the caller below
+                box.put((False, error))
+
+        threading.Thread(target=target, daemon=True).start()
+        try:
+            ok, value = box.get(timeout=max(deadline - time.monotonic(), 0.0))
+        except queue.Empty:
+            raise StepStopped("an app call took longer than the step's time limit") from None
+        if ok:
+            return value
+        raise value
+
+    def _serve(self, message: dict[str, Any], deadline: float) -> dict[str, Any]:
         app, api = message.get("app"), message.get("api")
         args, kwargs = message.get("args") or [], message.get("kwargs") or {}
         try:
@@ -179,8 +219,10 @@ class SandboxedEnvironment:
             elif app == "supervisor":
                 value = self._supervisor(api, args, kwargs)
             else:
-                value = getattr(self.backend, api)(*args, **kwargs)
+                value = self._within(deadline, getattr(self.backend, api), *args, **kwargs)
             return {"type": "result", "ok": True, "value": json.loads(json.dumps(value, default=str))}
+        except StepStopped:
+            raise
         except ApiError as error:
             return {"type": "result", "ok": False, "error": str(error)}
         except TypeError as error:  # wrong or missing arguments

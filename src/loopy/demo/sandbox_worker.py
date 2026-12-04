@@ -31,6 +31,8 @@ import types
 PROTOCOL_IN, PROTOCOL_OUT = sys.stdin, sys.stdout  # taken before any agent code runs
 SUCCESS_OUTPUT = "Execution successful."
 FAILED_PREFIX = "Execution failed."
+MAX_OUTPUT_CHARS = 100_000  # what a step's output may keep; the agent is shown far less (output_char_limit)
+MAX_CALL_CHARS = 200_000  # the largest API call the worker will send; the parent refuses longer messages anyway
 
 ALLOWED_MODULES = ("datetime", "json", "re", "math", "collections", "itertools", "functools", "calendar", "time",
                    "random", "statistics", "decimal", "fractions", "copy", "textwrap", "heapq", "bisect", "enum",
@@ -112,8 +114,40 @@ def receive():
     return json.loads(line)
 
 
+class BoundedOutput(io.TextIOBase):
+    """Captures what the code prints, keeping at most `limit` characters and counting the rest."""
+
+    def __init__(self, limit):
+        self.limit, self.kept, self.size, self.dropped = limit, [], 0, 0
+
+    def writable(self):
+        return True
+
+    def write(self, text):
+        text = str(text)
+        room = self.limit - self.size
+        if room > 0:
+            self.kept.append(text[:room])
+            self.size += min(len(text), room)
+        self.dropped += max(len(text) - max(room, 0), 0)
+        return len(text)
+
+    def getvalue(self):
+        text = "".join(self.kept)
+        return text + (f"\n... [{self.dropped} more characters of output were not kept]" if self.dropped else "")
+
+
+def bounded(text):
+    return text if len(text) <= MAX_OUTPUT_CHARS else text[:MAX_OUTPUT_CHARS] + "\n... [output cut]"
+
+
 def call(app, api, args, kwargs):
-    send({"type": "call", "app": app, "api": api, "args": list(args), "kwargs": kwargs})
+    message = json.dumps({"type": "call", "app": app, "api": api, "args": list(args), "kwargs": kwargs},
+                         default=str)
+    if len(message) > MAX_CALL_CHARS:
+        raise ValueError(f"the arguments of apis.{app}.{api} are too large ({len(message)} characters)")
+    PROTOCOL_OUT.write(message + "\n")
+    PROTOCOL_OUT.flush()
     reply = receive()
     if not reply.get("ok"):
         raise ApiError(reply.get("error", "the call failed"))
@@ -169,7 +203,7 @@ def refuse_internals(tree):
 def run(code, cell, namespace, timeout):
     filename = f"<cell {cell}>"
     linecache.cache[filename] = (len(code), None, code.splitlines(True), filename)
-    buffer = io.StringIO()
+    buffer = BoundedOutput(MAX_OUTPUT_CHARS)
     deadline = time.monotonic() + timeout
 
     def tracer(frame, event, arg):
@@ -193,6 +227,7 @@ def run(code, cell, namespace, timeout):
         frames = [frame for frame in traceback.extract_tb(error.__traceback__) if frame.filename.startswith("<cell")]
         text = "Traceback (most recent call last):\n" + "".join(traceback.format_list(frames))
         text += "".join(traceback.format_exception_only(type(error), error))
+        text = bounded(text)  # a huge error message; what was printed is bounded already
         printed = buffer.getvalue().rstrip()
         if printed:
             text += f"\nPrinted before the error:\n{printed}"

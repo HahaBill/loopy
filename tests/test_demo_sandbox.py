@@ -191,3 +191,50 @@ def test_the_usual_standard_library_still_works(env):
             "print(d, time.strptime('2026', '%Y').tm_year, P(1, 2).x, C.RED.name, random.Random(1).random() < 1,\n"
             "      statistics.mean([1, 2, 3]), re.findall('[0-9]', 'a1'), json.dumps([1]))")
     assert env.execute(code).output == "2026-12-07 2026 1 RED True 2 ['1'] [1]"
+
+
+# ------------------------------------------------------------------------------------------------ size and time
+
+def test_endless_printing_is_kept_short(env):
+    out = env.execute("for i in range(50000):\n    print('line', i)").output
+    assert len(out) < 110_000 and "more characters of output were not kept" in out
+    assert env.execute("print(7)").output == "7"
+
+
+def test_a_huge_error_message_is_kept_short(env):
+    out = env.execute("raise ValueError('x' * 500000)").output
+    assert failed(out) and len(out) < 110_000
+
+
+def test_huge_api_arguments_are_refused_in_the_worker(env):
+    out = env.execute("apis.todoist.create_task(access_token='t', content='x' * 300000)").output
+    assert failed(out) and "too large" in out
+
+
+def test_the_parent_refuses_a_message_that_is_too_long(env):
+    from loopy.demo.sandbox import OVERSIZE, StepStopped
+    env._lines.put(OVERSIZE)
+    with pytest.raises(StepStopped):
+        env._read(1.0)
+
+
+def test_a_stalled_app_call_cannot_hold_the_step():
+    import time as clock
+
+    from loopy.demo.fake_todoist import FakeTodoistApp
+    from loopy.demo.sandbox import SandboxedEnvironment
+
+    class Stalls(FakeTodoistApp):
+        def show_projects(self, *args, **kwargs):
+            clock.sleep(5)
+            return super().show_projects(*args, **kwargs)
+
+    env = SandboxedEnvironment(Stalls(), timeout_seconds=0.5, grace_seconds=0.5)
+    env.reset(BY_ID["reschedule_1"].seed(TODAY))
+    env.execute(LOGIN)
+    started = clock.monotonic()
+    out = env.execute("apis.todoist.show_projects(access_token=token)").output
+    assert clock.monotonic() - started < 3
+    assert failed(out) and "took longer than the step's time limit" in out
+    assert env.execute("print(8)").output == "8"
+    env.close()
