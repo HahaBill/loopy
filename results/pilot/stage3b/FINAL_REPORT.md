@@ -215,6 +215,68 @@ The accuracy label does move, and it moves for both new teachers. GLM's "the str
 
 The function-fix counts are a third pattern. GLM fixed 99 of 122 failures, DeepSeek 74, Sol 63. Price and solo pass rate both increase from GLM to DeepSeek to Sol. Function fixes do not. On these families, the cheapest teacher wrote the functions that fixed the most failures.
 
+## How the three teachers wrote
+
+The three teachers were given the same instructions. A function must be one `workflow(apis, ...)` with a parameter for every value that can change, no `complete_task` inside it, and a docstring. A note must be at most 12 lines, must name the first step where the student went wrong, must say whether that miss was procedural or a capability miss, and must not include the full solution or values that fit only this version. [Compile prompt](../../../src/loopy/skills/compile.py) · [Note prompt](../../../src/loopy/skills/coach.py)
+
+The text they wrote is not in git. A function and a note quote the AppWorld task, so they stay in `raw_large/`, which git ignores. GLM's 23 functions are in `results/pilot/functions_encrypted/glm-5.3-flash_stage1.tar.gz.enc`. The password is not in the repository. Sol's functions were not added as an archive. DeepSeek's functions and every teacher's notes are only in the `raw_large/skills/` folders on the machines that ran them. A line-by-line diff needs those folders, opened locally. What follows is the difference the build records do hold.
+
+### Functions: how much they wrote
+
+Output tokens on the final build record, summed over the attempts in that record. A short number is a short reply. It is not a count of lines in the saved file.
+
+| | DeepSeek | Sol | GLM |
+|---|---:|---:|---:|
+| Validated functions | 18 of 23 | 23 of 23 | 23 of 23 |
+| Validated on the first reply | 9 of 18 | 13 of 23 | 11 of 23 |
+| Output tokens, median | 9,967 | 1,314 | 31,785 |
+| Output tokens, shortest to longest | 2,260 to 75,303 | 427 to 6,419 | 1,908 to 308,806 |
+| Mean attempts on a validated function | 1.67 | 1.52 | 1.87 |
+
+Sol writes a short function and usually finishes it in one or two tries. GLM writes a long one. DeepSeek sits between them when the function validates, and it is the only one of the three that failed to deliver a function on a family the other two finished.
+
+The families where the length gap is largest:
+
+| Family | DeepSeek | Sol | GLM |
+|---|---|---|---|
+| `a30375d` | Cut off. One reply, 248,283 output tokens, no whole function. | Built on the first reply, 603 tokens. | Built on the third attempt, 36,649 tokens. |
+| `13547f5` | Built on the third attempt, 75,303 tokens. | Built on the first reply, 427 tokens. | Built on the first reply, 3,873 tokens. |
+| `986aa4e` | Three attempts, 69,212 tokens, then rejected: the function called `complete_task`. | Built on the second attempt, 4,217 tokens. | Built on the second attempt, 120,785 tokens. |
+| `042a9fc` | No function. The teacher failed version 1. | Built on the second attempt, 2,911 tokens. | Built on the third attempt, 308,806 tokens. |
+| `f861c32` | Built on the first reply, 10,847 tokens. | Built on the second attempt, 3,383 tokens. | Built on the second attempt, 158,997 tokens. |
+
+Sol's working style is to compress the solution into a small function. GLM's is to keep writing. DeepSeek sometimes does the same and runs past the output limit (`a30375d`) or breaks the format rule (`986aa4e`). [DeepSeek build records](teach.jsonl) · [Sol build records](https://github.com/HahaBill/loopy/blob/a0a6687aa2aed805e9114110f2374af1c09fb6af/results/pilot/stage3/teach.jsonl) · [GLM build records](../stage1/teach.jsonl)
+
+### Notes: where they said the student went wrong
+
+The note text is not in the build record. The record does keep the teacher's diagnosis: the step number of the student's first wrong step, and whether the miss was procedural (wrong steps or wrong order) or a capability miss (right steps, broken code).
+
+On the notes that validated, for the four students:
+
+| | DeepSeek | Sol | GLM |
+|---|---:|---:|---:|
+| Validated notes | 32 | 33 | 43 |
+| Called the miss procedural | 24 | 28 | 34 |
+| Called the miss a capability miss | 8 | 5 | 9 |
+| First wrong step, median | 4 | 4 | 7 |
+| First wrong step, mean | 7.31 | 3.94 | 8.65 |
+
+All three mostly say the student took a wrong step, not that the student was unable to carry out a right one. On the 59 student–family pairs that all three tried, they agreed on that label 46 times.
+
+They do not agree on where the run first went wrong. Of the 21 notes all three validated, they named the same step 6 times. The median gap between the earliest and latest step they named is 5. Sol points earlier. GLM points later. DeepSeek's median matches Sol's, and its mean is pulled up by late steps that match GLM.
+
+Five validated notes where DeepSeek and GLM named the same step and Sol named an earlier one:
+
+| Student | Family | DeepSeek | Sol | GLM | Label DeepSeek / Sol / GLM |
+|---|---|---:|---:|---:|---|
+| Nemotron | `2c544f9` | 13 | 2 | 13 | procedural / procedural / procedural |
+| Nemotron | `b6d1104` | 16 | 8 | 16 | procedural / procedural / procedural |
+| MiniMax | `3aa1a22` | 10 | 7 | 10 | capability / procedural / capability |
+| MiniMax | `5a83b05` | 12 | 6 | 12 | procedural / procedural / procedural |
+| GPT-OSS | `552869a` | 4 | 3 | 4 | procedural / procedural / procedural |
+
+Sol's note strategy is to treat an early step as the fork. DeepSeek and GLM more often let the student run further before they call a step the first mistake. That is a difference in the diagnosis. It is not yet a difference in the sentences of the note, which are not in this checkout.
+
 ## Limits
 
 The 23 families were chosen because GLM had already built a working function on version 1. That selection favors GLM's functions. A ranking of teachers would need families that were not picked that way.
