@@ -84,6 +84,8 @@ class SandboxedEnvironment:
         self._lines: queue.Queue[str | None] = queue.Queue()
         self._folder: str | None = None
         self._finalizer: weakref.finalize | None = None
+        self._inflight: list[threading.Thread] = []  # backend calls a stopped step left running
+        self.settle_seconds = 60.0  # how long to wait for them before the account counts as unknown
 
     # ---- the worker
     def _start(self) -> None:
@@ -143,7 +145,19 @@ class SandboxedEnvironment:
         return None if line is None else json.loads(line)
 
     # ---- the environment
+    def _settle(self) -> None:
+        """Wait for backend calls that a stopped step left running. Fail closed if one never ends: a late write
+        must not land after the account is graded, reset or used by the next step."""
+        deadline = time.monotonic() + self.settle_seconds
+        for thread in self._inflight:
+            thread.join(max(deadline - time.monotonic(), 0.0))
+        self._inflight = [thread for thread in self._inflight if thread.is_alive()]
+        if self._inflight:
+            raise RuntimeError("an app call from a stopped step is still running, so the account's state is unknown; "
+                               "it is neither graded nor reset")
+
     def reset(self, seed: dict[str, Any]) -> None:
+        self._settle()
         self.backend.reset(seed)
         self.task_completed, self.answer, self.status = False, None, None
         if self._process is not None and self._process.poll() is None:
@@ -156,9 +170,11 @@ class SandboxedEnvironment:
                 self._stop()
 
     def read_state(self) -> dict[str, Any]:
+        self._settle()
         return self.backend.read_state(self.today)
 
     def execute(self, code: str) -> Execution:
+        self._settle()
         if self._process is None or self._process.poll() is not None:
             self._stop()
             self._start()
@@ -185,12 +201,12 @@ class SandboxedEnvironment:
                 return Execution(f"{FAILED_PREFIX} {stopped}, so the step was stopped. {gone}", self.task_completed)
 
     # ---- the APIs
-    @staticmethod
-    def _within(deadline: float, call: Any, *args: Any, **kwargs: Any) -> Any:
+    def _within(self, deadline: float, call: Any, *args: Any, **kwargs: Any) -> Any:
         """Run one backend call, but give up when the step's time is up (a stalled request cannot hold the step).
 
         A call given up on keeps running in its thread until the backend's own request timeout ends it, so a real
-        backend must set one on every request (10 seconds is plenty)."""
+        backend must set one on every request (10 seconds is plenty). `_settle` waits for it before the account is
+        read, reset or used by another step."""
         box: queue.Queue = queue.Queue(maxsize=1)
 
         def target() -> None:
@@ -199,10 +215,12 @@ class SandboxedEnvironment:
             except BaseException as error:  # noqa: BLE001 - handed back to the caller below
                 box.put((False, error))
 
-        threading.Thread(target=target, daemon=True).start()
+        thread = threading.Thread(target=target, daemon=True)
+        thread.start()
         try:
             ok, value = box.get(timeout=max(deadline - time.monotonic(), 0.0))
         except queue.Empty:
+            self._inflight.append(thread)  # settled before the account is read, reset or used again
             raise StepStopped("an app call took longer than the step's time limit") from None
         if ok:
             return value

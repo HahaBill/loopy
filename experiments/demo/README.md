@@ -76,7 +76,9 @@ py experiments/demo/run_demo.py --env your_module:TodoistBackend --kinds resched
 ```
 
 Teacher GLM-5.3-Flash (its functions fixed the most failures in every teacher comparison), students gpt-oss-120b and
-Gemma 3 27B (the weakest), judge GPT-6.2 Sol (neither the teacher nor a student of the run). All three kinds cost
+Gemma 3 27B (the weakest), judge GPT-6.2 Sol (neither the teacher nor a student of the run). A judge is required
+for reschedule and digest: a function is built only on a confirmed pass, and their note and layout checks
+need one. Until the OpenAI key is in `.env`, `--judge deepseek-v4.1-flash` works on Nebius. All three kinds cost
 about $0.70 at list prices without the judge, plus about $0.02 per judged check with Sol. Every priced request goes
 into `results/spend_ledger.jsonl`. Rows go to `results/demo/<run>/runs.jsonl`; whole runs stay in `raw_large/`.
 

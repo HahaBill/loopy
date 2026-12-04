@@ -154,15 +154,28 @@ def test_reset_starts_clean(env):
 
 # ------------------------------------------------------------------------------------------------ the guard
 
-def test_the_guard_refuses_files_processes_network_and_new_imports(monkeypatch):
+def test_the_guard_refuses_files_processes_network_and_new_imports():
     from loopy.demo import sandbox_worker as worker  # importing it arms nothing: only main() does
-    monkeypatch.setattr(worker, "ARMED", True)
+    guard = worker.make_guard()
     for event in ("open", "os.listdir", "os.system", "os.remove", "subprocess.Popen", "socket.connect",
                   "ctypes.dlopen", "_winapi.CreateProcess", "import", "shutil.rmtree", "urllib.Request"):
         with pytest.raises(PermissionError):
-            worker.audit(event, ())
+            guard(event, ())
     for event in ("exec", "compile", "time.sleep", "sys.settrace", "sys._getframe"):
-        worker.audit(event, ())  # what the worker and the allowed modules need
+        guard(event, ())  # what the worker and the allowed modules need
+
+
+def test_the_guard_keeps_its_list_when_the_module_list_changes(monkeypatch):
+    from loopy.demo import sandbox_worker as worker
+    guard = worker.make_guard()
+    monkeypatch.setattr(worker, "DENIED_EVENTS", ())
+    with pytest.raises(PermissionError):
+        guard("open", ())
+
+
+def test_match_statements_are_refused(env):
+    out = env.execute("match 1:\n    case int(real=r):\n        print(r)").output
+    assert failed(out) and "match statements are not allowed here" in out
 
 
 def test_the_worker_proves_its_guard_before_running_code(env):
@@ -237,4 +250,48 @@ def test_a_stalled_app_call_cannot_hold_the_step():
     assert clock.monotonic() - started < 3
     assert failed(out) and "took longer than the step's time limit" in out
     assert env.execute("print(8)").output == "8"
+    env.close()
+
+
+def test_a_late_app_write_lands_before_the_account_is_read():
+    import time as clock
+
+    from loopy.demo.fake_todoist import FakeTodoistApp
+    from loopy.demo.sandbox import SandboxedEnvironment
+
+    class SlowWrite(FakeTodoistApp):
+        def update_task(self, *args, **kwargs):
+            clock.sleep(1.5)
+            return super().update_task(*args, **kwargs)
+
+    env = SandboxedEnvironment(SlowWrite(), timeout_seconds=0.3, grace_seconds=0.3)
+    env.reset(BY_ID["reschedule_1"].seed(TODAY))
+    env.execute(LOGIN)
+    out = env.execute("t = apis.todoist.show_tasks(access_token=token)[0]\n"
+                      "apis.todoist.update_task(access_token=token, task_id=t['task_id'], description='late')").output
+    assert failed(out) and "took longer" in out
+    assert any(task["description"] == "late" for task in env.read_state()["tasks"])  # waited for the write
+    env.close()
+
+
+def test_an_app_call_that_never_ends_leaves_the_account_unknown():
+    import time as clock
+
+    from loopy.demo.fake_todoist import FakeTodoistApp
+    from loopy.demo.sandbox import SandboxedEnvironment
+
+    class Hangs(FakeTodoistApp):
+        def show_projects(self, *args, **kwargs):
+            clock.sleep(5)
+            return super().show_projects(*args, **kwargs)
+
+    env = SandboxedEnvironment(Hangs(), timeout_seconds=0.3, grace_seconds=0.3)
+    env.settle_seconds = 0.5
+    env.reset(BY_ID["reschedule_1"].seed(TODAY))
+    env.execute(LOGIN)
+    env.execute("apis.todoist.show_projects(access_token=token)")
+    with pytest.raises(RuntimeError, match="state is unknown"):
+        env.read_state()
+    with pytest.raises(RuntimeError, match="state is unknown"):
+        env.reset(BY_ID["reschedule_1"].seed(TODAY))
     env.close()

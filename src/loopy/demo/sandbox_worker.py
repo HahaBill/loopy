@@ -51,12 +51,18 @@ DENIED_EVENTS = ("open", "os.", "subprocess.", "socket.", "ctypes.", "_winapi.",
 # Not denied: "sys._getframe" (collections.namedtuple and enum's functional API use it; a frame grants no file,
 # process or network call, and the agent's own code cannot name frame attributes), "exec" and "compile" (the
 # worker runs the agent's code with them), "sys.settrace" (the time limit), "time.sleep".
-ARMED = False
 
 
-def audit(event, args):
-    if ARMED and event.startswith(DENIED_EVENTS):
-        raise PermissionError(f"{event} is not allowed here")
+def make_guard(denied=DENIED_EVENTS):
+    """The audit hook. Its list is bound when it is made, so nothing the agent's code can reach changes it, and an
+    audit hook cannot be removed once added."""
+    denied = tuple(denied)
+
+    def guard(event, args, denied=denied):
+        if event.startswith(denied):
+            raise PermissionError(f"{event} is not allowed here")
+
+    return guard
 
 
 class ModuleView:
@@ -190,6 +196,8 @@ def fresh_namespace():
 
 def refuse_internals(tree):
     for node in ast.walk(tree):
+        if isinstance(node, ast.Match):  # class patterns read attributes by name, out of reach of the checks below
+            raise CodeRefused(f"match statements are not allowed here (line {node.lineno})")
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [alias.name for alias in node.names] + ([node.module] if getattr(node, "module", None) else [])
             if any(part.startswith("_") for name in names for part in name.split(".")):
@@ -237,9 +245,7 @@ def run(code, cell, namespace, timeout):
 
 def arm():
     """Arm the guard, then prove it holds: a worker that can still open a file must not run anyone's code."""
-    global ARMED
-    sys.addaudithook(audit)
-    ARMED = True
+    sys.addaudithook(make_guard())
     try:
         with open(sys.executable, "rb"):
             return False

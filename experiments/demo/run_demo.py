@@ -109,6 +109,14 @@ def main() -> int:
     missing = sorted(name for name in needed if not os.environ.get(name))
     if missing:
         print(f"keys not set (names only): {missing}")
+    undecidable = [kind for kind in kinds if any(c.test is None for c in BY_ID[f"{kind}_1"].checks(date.today()))]
+    if undecidable and args.judge == "none":
+        message = (f"{undecidable} have checks only a judge can decide, and a function is built only on a confirmed "
+                   "pass; pass --judge (for example deepseek-v4.1-flash)")
+        if args.dry_run:
+            print(f"note: {message}")
+        else:
+            raise SystemExit(message)
     if args.dry_run:
         return 0
     if args.max_usd is None:

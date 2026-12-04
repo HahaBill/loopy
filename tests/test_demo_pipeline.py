@@ -14,6 +14,9 @@ from loopy.skills.compile import parse_compile_reply
 TODAY = date.today()
 TEACHER = ModelSpec(key="teacher", role="cloud", name="teacher")
 STUDENT = ModelSpec(key="student", role="small", name="student")
+# A judge that agrees and quotes text every overdue note in these tests contains, so its "yes" can be checked.
+JUDGE = ScriptedChat(ModelSpec(key="judge", role="cloud", name="judge"),
+                     lambda _messages: "ANSWER: yes\nEVIDENCE: because it was overdue")
 
 WORKFLOW = '''def workflow(apis, project_name, label, days_from_today):
     """Move every overdue task of one project to a day counted from today, label it, and say why in its description.
@@ -59,33 +62,48 @@ def make_env() -> FakeTodoistEnvironment:
     return FakeTodoistEnvironment(today=TODAY)
 
 
-def teacher_run():
+def teacher_run(judge=JUDGE):
     task = BY_ID["reschedule_1"]
     teacher = ScriptedChat(TEACHER, [task.reference])
-    return run_once(make_env, teacher, task, TODAY)
+    return run_once(make_env, teacher, task, TODAY, judge=judge)
 
 
 def test_the_teacher_run_is_graded_from_the_state():
-    result = teacher_run()
+    result = teacher_run(judge=None)
     assert result.trace.stop_reason == "completed"
     assert result.passed is None  # every code check passed; the note check waits for a judge or a person
     assert all(passed for check, passed in result.summary()["checks"].items() if check != "notes_say_why")
+    assert teacher_run().passed is True  # with a judge, confirmed
+
+
+def test_nothing_is_built_on_an_unconfirmed_teacher_run():
+    built = build_function(make_env, TEACHER, BY_ID["reschedule_1"], teacher_run(judge=None), TODAY,
+                           budget=Budget(), make_chat=lambda _spec: ScriptedChat(TEACHER, []))
+    assert built.status == "teacher_unconfirmed" and built.workflow is None
+
+
+def test_nothing_is_built_on_an_unconfirmed_validation():
+    chat = ScriptedChat(TEACHER, [compile_reply("<")])
+    built = build_function(make_env, TEACHER, BY_ID["reschedule_1"], teacher_run(), TODAY, budget=Budget(),
+                           make_chat=lambda _spec: chat)  # no judge for the validation
+    assert built.status == "validation_unconfirmed" and built.workflow is None
+    assert built.attempts[0]["checks"]["notes_say_why"] is None
 
 
 def test_a_wrong_function_is_repaired_then_kept():
     replies = [compile_reply("<="), compile_reply("<")]  # first try also moves tasks due today
     chat = ScriptedChat(TEACHER, replies)
     built = build_function(make_env, TEACHER, BY_ID["reschedule_1"], teacher_run(), TODAY, budget=Budget(),
-                           make_chat=lambda _spec: chat)
+                           make_chat=lambda _spec: chat, judge=JUDGE)
     assert built.status == "built"
-    assert [a["passed"] for a in built.attempts] == [False, None]
+    assert [a["passed"] for a in built.attempts] == [False, True]
     assert "it ran, but the apps did not end in the right state" in chat.calls[1][-1]["content"]
 
 
 def test_a_function_that_never_passes_is_not_kept():
     chat = ScriptedChat(TEACHER, [compile_reply("<=")] * 3)
     built = build_function(make_env, TEACHER, BY_ID["reschedule_1"], teacher_run(), TODAY, budget=Budget(),
-                           make_chat=lambda _spec: chat)
+                           make_chat=lambda _spec: chat, judge=JUDGE)
     assert built.status == "failed_validation" and built.workflow is None and len(built.attempts) == 3
 
 
@@ -100,14 +118,14 @@ def test_no_function_without_a_teacher_pass():
 
 def test_the_student_uses_the_function_on_versions_2_and_3():
     workflow = parse_compile_reply(compile_reply("<"))
-    assert validate(make_env, BY_ID["reschedule_1"], workflow, TODAY).passed is None
+    assert validate(make_env, BY_ID["reschedule_1"], workflow, TODAY, judge=JUDGE).passed is True
     calls = {2: 'result = workflow(apis, project_name="Home", label="moved", days_from_today=2)',
              3: 'result = workflow(apis, project_name="Work", label="catch-up", days_from_today=0)'}
     for version, call in calls.items():
         student = ScriptedChat(STUDENT, [call + "\nprint(result)", "apis.supervisor.complete_task()"])
-        result = use_function(make_env, student, BY_ID[f"reschedule_{version}"], workflow, TODAY)
+        result = use_function(make_env, student, BY_ID[f"reschedule_{version}"], workflow, TODAY, judge=JUDGE)
         assert result.trace.stop_reason == "completed" and len(result.trace.steps) == 2
-        assert result.passed is None, result.summary()
+        assert result.passed is True, result.summary()
         shown = student.calls[0][-2]["content"]  # the guidance sits right before the task
         assert "def workflow(apis, project_name, label, days_from_today):" in shown
 

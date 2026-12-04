@@ -59,7 +59,8 @@ class RunResult:
 @dataclass
 class BuildResult:
     task_id: str
-    status: str  # "built", "failed_validation", "cut_off", "cost_cap", "no_teacher_pass"
+    status: str  # built, failed_validation, validation_unconfirmed, cut_off, cost_cap, no_teacher_pass,
+    #              teacher_unconfirmed
     workflow: CompiledWorkflow | None
     attempts: list[dict[str, Any]] = field(default_factory=list)
     cost_usd: float = 0.0
@@ -84,9 +85,13 @@ def run_once(make_env: MakeEnv, model: ChatModel, task: DemoTask, today: date, *
 def build_function(make_env: MakeEnv, teacher: ModelSpec, task: DemoTask, teacher_run: RunResult, today: date, *,
                    budget: Budget, judge: ChatModel | None = None, max_repairs: int = 2,
                    make_chat: Callable[[ModelSpec], ChatModel] = PydanticAIChat) -> BuildResult:
-    """The experiments' compile step. A function counts only if no check fails on version 1 in a fresh account."""
-    if teacher_run.passed is False or teacher_run.trace is None:
-        return BuildResult(task.task_id, "no_teacher_pass", None)
+    """The experiments' compile step. A function counts only if every check passes on version 1 in a fresh account.
+
+    A check nobody has decided (a judged check without a judge) is not a pass: the teacher's run and the validation
+    must both be confirmed passes, or nothing is built and the unresolved result stays in the record."""
+    if teacher_run.trace is None or teacher_run.passed is not True:
+        status = "no_teacher_pass" if teacher_run.passed is False else "teacher_unconfirmed"
+        return BuildResult(task.task_id, status, None)
     steps = [dataclasses.asdict(step) for step in teacher_run.trace.steps]
     messages = [{"role": "user", "content": build_compile_prompt(task.instruction, steps)}]
     result = BuildResult(task.task_id, "failed_validation", None)
@@ -105,9 +110,13 @@ def build_function(make_env: MakeEnv, teacher: ModelSpec, task: DemoTask, teache
                                                      f"{error}. Reply again in exactly the required format."}]
             continue
         check = validate(make_env, task, workflow, today, judge=judge)
-        result.attempts.append({"attempt": attempt, "passed": check.passed, "output": check.output[:2000]})
-        if check.passed is not False:
+        result.attempts.append({"attempt": attempt, "passed": check.passed, "output": check.output[:2000],
+                                "checks": {v.check_id: v.passed for v in check.verdicts}})
+        if check.passed is True:
             result.status, result.workflow = "built", workflow
+            return result
+        if check.passed is None:  # no check failed, but one is undecided: not built, kept for a person to review
+            result.status = "validation_unconfirmed"
             return result
         messages += [{"role": "assistant", "content": reply.text},
                      {"role": "user", "content": build_repair_prompt(check.output, passed_checker=False)}]
