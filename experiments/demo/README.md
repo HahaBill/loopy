@@ -18,8 +18,9 @@ function's signature and docstring.
 | The tasks: three kinds, three versions each, their start states and checks | Alfredo | done, `src/loopy/demo/tasks.py` |
 | The grader | Alfredo | done, `src/loopy/eval/demo_grade.py` |
 | An in-memory Todoist with the same APIs, for tests and as the reference | Alfredo | done, `src/loopy/demo/fake_todoist.py` |
+| The sandbox: agent code in its own process, no keys | Alfredo | done, `src/loopy/demo/sandbox.py` |
 | The runner: teacher, function, students, grading, spend cap | Alfredo | done, `experiments/demo/run_demo.py` |
-| **The adapter: real Todoist behind the same APIs** | **Bill** | to do |
+| **The backend: real Todoist behind the same twelve APIs** | **Bill** | to do |
 | The judge model and the OpenAI key | Bill sends a capped key, Alfredo puts it in `.env` | to do |
 
 Decision at **Saturday Dec 5, 9 PM**: if one task does not run start to finish on the real account by then, the demo
@@ -27,29 +28,21 @@ runs on AppWorld (that one already works).
 
 ## What the adapter has to be
 
-A callable, for example `make_env()` in your own module, that returns an object with:
+A backend class in your own module, `TodoistBackend` say, with the same methods as `FakeTodoistApp` in
+`src/loopy/demo/fake_todoist.py`:
 
 - `reset(seed)`: empty the throwaway account, then create exactly what `seed` describes (projects, sections, labels,
   tasks). The Inbox cannot be deleted, so empty it instead. The seed format is in `src/loopy/demo/contract.py`.
-- `execute(code)`: run one step of the agent's Python, in a namespace that persists between steps, with `apis` defined.
-  Return an object with `.output` (what the code printed; `"Execution successful."` if it printed nothing;
-  `"Execution failed. "` followed by the traceback on an error) and `.task_completed` (True once the code has called
-  `apis.supervisor.complete_task()`).
-- `read_state()`: the account now, in the format in `contract.py`: names instead of ids, dates as YYYY-MM-DD.
-- `supervisor`: a dict with `first_name`, `last_name`, `email`, `phone_number` (made up, for the prompt).
+- `read_state(today)`: the account now, in the same format: names instead of ids, dates as YYYY-MM-DD.
+- The twelve APIs in `TODOIST_APIS` (`src/loopy/demo/apis.py`), as methods with the same names, parameters and return
+  shapes, raising `ApiError` with a message that says what to fix. `login(username, password)` is ours, not
+  Todoist's: check the made-up password (`PASSWORD` in `apis.py`) and return a token of your own. The real Todoist
+  token stays in `.env`, read by your backend.
 
-`apis` has three apps, as in AppWorld:
-
-- `apis.api_docs`: `show_app_descriptions()`, `show_api_descriptions(app_name)`, `show_api_doc(app_name, api_name)`.
-- `apis.supervisor`: `show_profile()`, `show_account_passwords()` (a made-up password for "todoist"),
-  `complete_task(answer=None, status="success")`.
-- `apis.todoist`: the twelve APIs in `TODOIST_APIS` in `fake_todoist.py`, with the same parameters and the same return
-  shapes. `login(username, password)` is ours, not Todoist's: check the made-up password and return a token of your
-  own. The real Todoist token stays in `.env` and never reaches the agent.
-
-The simplest way to get all of this right: copy `FakeTodoistEnvironment` and replace `FakeTodoistApp`'s storage with
-calls to Todoist's API (v1). Everything above the storage (docs, supervisor, paging, error messages, the restricted
-`execute`) can stay as it is. Paging is ours too: fetch everything from Todoist, then cut pages of `page_limit`.
+That is all. `loopy.demo.sandbox` does the rest: it runs the agent's code in a separate worker process with no keys
+in its environment, serves `api_docs` and `supervisor`, and passes each `todoist` call to your backend. The simplest
+way to write the backend: copy `FakeTodoistApp` and replace its dictionaries with calls to Todoist's API (v1). Paging
+is ours: fetch everything from Todoist, then cut pages of `page_limit`.
 
 Things to check on the throwaway account before building on them (from third-party docs, not checked by us):
 labels and sections on the free plan, and moving a task into a section (`POST /api/v1/tasks/{id}/move` with
@@ -58,26 +51,28 @@ labels and sections on the free plan, and moving a task into a section (`POST /a
 ## Safety
 
 - A throwaway Todoist account only, made for this. Nothing personal in it, ever.
-- The agent's code is written by a model. Run `execute` in its own process (a subprocess per run is enough), with
-  only the adapter in reach, the module allowlist and the time limit from the fake. The fake's restrictions keep tests
-  from touching the machine by accident; they are not a sandbox.
+- The agent's code is written by a model, so it never runs in the process that holds a key. The worker starts with
+  `python -I`, an environment with nothing in it but what Windows needs to start Python, and an empty temporary
+  folder. It reaches the account only through the twelve APIs. Inside it, imports come from a short list, `open`,
+  `eval`, `exec`, `getattr` and the like are gone, paths into Python's internals are refused, and a step that runs too
+  long is stopped (the worker is killed if it must be; the account keeps its changes).
 - No API that sends anything outside the account (no sharing, no email, no invites).
 
 ## Is the adapter ready?
 
 ```
-py experiments/demo/acceptance.py --env your_module:make_env
+py experiments/demo/acceptance.py --env your_module:TodoistBackend
 ```
 
 For every task it checks that `reset` recreates the seed exactly, that the task's reference solution passes every code
-check through your `execute`, and that doing nothing fails. No model is called. The in-memory app passes all nine
+check through your backend, and that doing nothing fails. No model is called. The in-memory app passes all nine
 (`py experiments/demo/acceptance.py`).
 
 ## Running the demo
 
 ```
 py experiments/demo/run_demo.py --dry-run                                  # the plan and the cost; sends nothing
-py experiments/demo/run_demo.py --env your_module:make_env --kinds reschedule --judge gpt-6.2-sol --max-usd 2
+py experiments/demo/run_demo.py --env your_module:TodoistBackend --kinds reschedule --judge gpt-6.2-sol --max-usd 2
 ```
 
 Teacher GLM-5.3-Flash (its functions fixed the most failures in every teacher comparison), students gpt-oss-120b and

@@ -105,7 +105,12 @@ def main() -> int:
 
     run_name = args.run_name or "demo_" + datetime.now().strftime("%Y%m%d_%H%M%S")
     out = REPO / "results" / "demo" / run_name
-    (out / "raw_large").mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        out.mkdir()  # a new folder for every invocation: an earlier run's rows and files are never overwritten
+    except FileExistsError:
+        raise SystemExit(f"results/demo/{run_name} already exists; pick another --run-name") from None
+    (out / "raw_large").mkdir()
     ledger = REPO / "results" / "spend_ledger.jsonl"
     budgets = {name: Budget(max_usd=args.max_usd, ledger=ledger, provider=name, run_name=run_name)
                for name in ("nebius.com", "openai.com")}

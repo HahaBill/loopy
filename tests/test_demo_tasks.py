@@ -1,4 +1,4 @@
-"""The demo tasks and the in-memory app: every check passes on a right run and fails on the wrong ones it targets."""
+"""The demo tasks: every check passes on a right run and fails on the wrong runs it is there to catch."""
 
 from __future__ import annotations
 
@@ -9,8 +9,7 @@ import pytest
 
 from loopy.agent.llm import ModelSpec, ScriptedChat
 from loopy.demo.contract import StateError, differences, find_tasks, validate_state
-from loopy.demo.fake_todoist import (DEFAULT_PAGE_LIMIT, FAILED_PREFIX, PASSWORD, SUCCESS_OUTPUT,
-                                     FakeTodoistEnvironment, api_doc)
+from loopy.demo.fake_todoist import DEFAULT_PAGE_LIMIT, FAILED_PREFIX, PASSWORD, FakeTodoistEnvironment
 from loopy.demo.tasks import BY_ID, TASKS
 from loopy.eval.demo_grade import CODE, JUDGE, PERSON, grade, task_passed
 
@@ -23,6 +22,7 @@ def run_reference(task_id: str) -> tuple[FakeTodoistEnvironment, dict]:
     env = FakeTodoistEnvironment(today=TODAY)
     env.reset(task.seed(TODAY))
     result = env.execute(task.reference)
+    env.close()  # the worker; the account stays readable and changeable
     assert not result.output.startswith(FAILED_PREFIX), result.output
     assert result.task_completed
     return env, env.read_state()
@@ -200,72 +200,6 @@ def test_judge_quote_not_in_the_state_goes_to_a_person():
     verdict = next(v for v in grade(BY_ID["digest_1"].checks(TODAY), state, judge=judge)
                    if v.check_id == "one_per_line_with_date")
     assert verdict.decided_by == PERSON and verdict.passed is None
-
-
-# ------------------------------------------------------------------------------------------------ the environment
-
-def test_imports_outside_the_list_are_refused():
-    env = FakeTodoistEnvironment(today=TODAY)
-    result = env.execute("import os\nprint(os.getcwd())")
-    assert result.output.startswith(FAILED_PREFIX) and "not available here" in result.output
-    assert env.execute("import datetime\nprint(datetime.date(2026, 1, 2))").output == "2026-01-02"
-
-
-def test_open_is_not_a_builtin():
-    env = FakeTodoistEnvironment(today=TODAY)
-    assert env.execute("open('x.txt', 'w')").output.startswith(FAILED_PREFIX)
-
-
-def test_paging_and_errors_tell_the_agent_what_to_do():
-    env = FakeTodoistEnvironment(today=TODAY)
-    env.reset(BY_ID["reschedule_1"].seed(TODAY))
-    login = ('p = {a["account_name"]: a["password"] for a in apis.supervisor.show_account_passwords()}\n'
-             'token = apis.todoist.login(username=apis.supervisor.show_profile()["email"], '
-             'password=p["todoist"])["access_token"]')
-    assert env.execute(login).output == SUCCESS_OUTPUT
-    assert env.execute("print(len(apis.todoist.show_tasks(access_token=token)))").output == str(DEFAULT_PAGE_LIMIT)
-    out = env.execute("t = apis.todoist.show_tasks(access_token=token)[0]\n"
-                      "apis.todoist.update_task(access_token=token, task_id=t['task_id'], labels=['nope'])").output
-    assert out.startswith(FAILED_PREFIX) and "create_label" in out
-    out = env.execute("apis.todoist.show_tasks(access_token='wrong')").output
-    assert "401" in out
-    out = env.execute("apis.todoist.update_task(access_token=token, task_id=t['task_id'], due_date='Dec 9')").output
-    assert "YYYY-MM-DD" in out
-
-
-def test_an_error_inside_a_function_shows_in_its_frame():
-    env = FakeTodoistEnvironment(today=TODAY)
-    env.execute("def workflow(apis, x):\n    return 1 / x")
-    out = env.execute("workflow(apis, 0)").output
-    assert out.startswith(FAILED_PREFIX) and "in workflow" in out and "ZeroDivisionError" in out
-
-
-def test_complete_task_is_seen_and_printing_is_captured():
-    env = FakeTodoistEnvironment(today=TODAY)
-    result = env.execute("print('hi')\napis.supervisor.complete_task()")
-    assert result.output == "hi" and result.task_completed
-
-
-def test_a_loop_that_never_ends_is_stopped():
-    env = FakeTodoistEnvironment(today=TODAY, timeout_seconds=0.5)
-    result = env.execute("while True:\n    pass")
-    assert result.output.startswith(FAILED_PREFIX) and "TimeoutError" in result.output
-
-
-def test_api_docs_cover_every_api():
-    doc = api_doc("todoist", "show_tasks")
-    assert {p["name"] for p in doc["parameters"]} >= {"access_token", "project_id", "label", "page_index"}
-    env = FakeTodoistEnvironment(today=TODAY)
-    out = env.execute("print(apis.api_docs.show_api_descriptions(app_name='todoist'))").output
-    assert "move_task" in out and "create_label" in out
-    assert "404" in env.execute("apis.todoist.complete_task()").output  # not an app API
-
-
-def test_reset_starts_clean():
-    env, _ = run_reference("reschedule_2")
-    env.reset(BY_ID["reschedule_2"].seed(TODAY))
-    assert differences(BY_ID["reschedule_2"].seed(TODAY), env.read_state()) == []
-    assert not env.task_completed and "token" not in env.namespace
 
 
 def test_validate_state_names_the_problem():

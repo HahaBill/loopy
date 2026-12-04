@@ -27,6 +27,13 @@ from loopy.skills.teach import complete_uncut, stop_status
 MakeEnv = Callable[[], Any]  # returns an object with reset, execute, read_state and supervisor (loopy.demo.contract)
 
 
+def close(env: Any) -> None:
+    """Stop the environment's worker, if it has one."""
+    closer = getattr(env, "close", None)
+    if callable(closer):
+        closer()
+
+
 @dataclass
 class RunResult:
     task_id: str
@@ -62,11 +69,14 @@ def run_once(make_env: MakeEnv, model: ChatModel, task: DemoTask, today: date, *
              guidance: str | None = None, preload_code: str | None = None, judge: ChatModel | None = None,
              budget: Budget | None = None, max_steps: int = 50, output_char_limit: int = 8000) -> RunResult:
     env = make_env()
-    env.reset(task.seed(today))
-    trace = run_task(env, model, task.instruction, env.supervisor, max_steps=max_steps,
-                     output_char_limit=output_char_limit, guidance=guidance, preload_code=preload_code,
-                     forecast=False, budget=budget)
-    state = env.read_state()
+    try:
+        env.reset(task.seed(today))
+        trace = run_task(env, model, task.instruction, env.supervisor, max_steps=max_steps,
+                         output_char_limit=output_char_limit, guidance=guidance, preload_code=preload_code,
+                         forecast=False, budget=budget)
+        state = env.read_state()
+    finally:
+        close(env)
     verdicts = grade(task.checks(today), state, judge=judge)
     return RunResult(task.task_id, model.spec.key, arm, task_passed(verdicts), verdicts, state, trace)
 
@@ -108,9 +118,12 @@ def validate(make_env: MakeEnv, task: DemoTask, workflow: CompiledWorkflow, toda
              judge: ChatModel | None = None) -> RunResult:
     """Run the function with the call it was built with, in a fresh account, and grade the account."""
     env = make_env()
-    env.reset(task.seed(today))
-    execution = env.execute(workflow.validation_code())
-    state = env.read_state()
+    try:
+        env.reset(task.seed(today))
+        execution = env.execute(workflow.validation_code())
+        state = env.read_state()
+    finally:
+        close(env)
     verdicts = grade(task.checks(today), state, judge=judge)
     return RunResult(task.task_id, "function", "validation", task_passed(verdicts), verdicts, state,
                      output=execution.output)

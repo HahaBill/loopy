@@ -1,0 +1,201 @@
+"""The demo environment: the account stays here, the agent's code runs in a separate worker process.
+
+    env = SandboxedEnvironment(backend)   # backend: the in-memory app, or the real Todoist adapter
+    env.reset(seed); env.execute(code); env.read_state(); env.supervisor; env.close()
+
+The backend holds the account and whatever credentials it needs; it never leaves this process. The worker
+(sandbox_worker.py) is started with `python -I`, an environment with no keys or tokens in it (only what Windows needs
+to start Python), and a new empty working folder. It can reach the account only by asking for one API call at a time,
+and only the APIs in loopy.demo.apis are served. `api_docs` and `supervisor` are answered here; `todoist` calls go to
+the backend's methods of the same names.
+
+A step that runs past `timeout_seconds` is stopped inside the worker. One that does not stop (a C call such as a long
+sleep) is ended by killing the worker after a further `grace_seconds`: the account keeps every change made so far, the
+variables the code defined are lost, and the agent is told so.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import weakref
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from loopy.demo.apis import (FAILED_PREFIX, PASSWORD, ApiError, api_descriptions, api_doc, app_descriptions,
+                             need_api)
+from loopy.demo.contract import SUPERVISOR
+
+WORKER = Path(__file__).with_name("sandbox_worker.py")
+KEEP_FOR_PYTHON = ("SYSTEMROOT", "WINDIR")  # Windows needs these to start Python; nothing secret
+
+
+@dataclass
+class Execution:
+    output: str
+    task_completed: bool
+
+
+def worker_environment() -> dict[str, str]:
+    """Only what Python needs to start. No keys, no tokens, no paths into the repository."""
+    return {name: os.environ[name] for name in KEEP_FOR_PYTHON if name in os.environ}
+
+
+def _kill(process: subprocess.Popen | None, folder: str | None) -> None:
+    if process is not None and process.poll() is None:
+        process.kill()
+        try:
+            process.wait(timeout=5)
+        except Exception:
+            pass
+    if folder:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+class SandboxedEnvironment:
+    def __init__(self, backend: Any, *, supervisor: dict[str, str] | None = None, today: date | None = None,
+                 timeout_seconds: float = 30.0, grace_seconds: float = 5.0, python: str | None = None) -> None:
+        self.backend = backend
+        self.supervisor = dict(supervisor or SUPERVISOR)
+        self.today = today or date.today()
+        self.timeout_seconds = timeout_seconds
+        self.grace_seconds = grace_seconds
+        self.python = python or sys.executable
+        self.worker_env = worker_environment()
+        self.task_completed, self.answer, self.status = False, None, None
+        self._cells = itertools.count(1)
+        self._process: subprocess.Popen | None = None
+        self._lines: queue.Queue[str | None] = queue.Queue()
+        self._folder: str | None = None
+        self._finalizer: weakref.finalize | None = None
+
+    # ---- the worker
+    def _start(self) -> None:
+        self._folder = tempfile.mkdtemp(prefix="loopy-demo-worker-")
+        self._lines = queue.Queue()
+        self._process = subprocess.Popen(
+            [self.python, "-I", str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, encoding="ascii", cwd=self._folder, env=self.worker_env)
+        self._finalizer = weakref.finalize(self, _kill, self._process, self._folder)
+        lines = self._lines
+        stdout = self._process.stdout
+
+        def pump() -> None:
+            assert stdout is not None
+            for line in stdout:
+                lines.put(line)
+            lines.put(None)
+
+        threading.Thread(target=pump, daemon=True).start()
+        ready = self._read(60.0)
+        if ready is None or ready.get("type") != "ready":
+            self._stop()
+            raise RuntimeError("the demo worker did not start")
+
+    def _stop(self) -> None:
+        if self._finalizer is not None:
+            self._finalizer()  # kills the worker and removes its folder, once
+        self._process, self._finalizer, self._folder = None, None, None
+
+    def close(self) -> None:
+        if self._process is not None and self._process.poll() is None and self._process.stdin is not None:
+            try:
+                self._send({"type": "quit"})
+            except OSError:
+                pass
+        self._stop()
+
+    def _send(self, message: dict[str, Any]) -> None:
+        assert self._process is not None and self._process.stdin is not None
+        self._process.stdin.write(json.dumps(message, default=str) + "\n")
+        self._process.stdin.flush()
+
+    def _read(self, timeout: float) -> dict[str, Any] | None:
+        """The worker's next message; None if it ended. Raises queue.Empty on timeout."""
+        line = self._lines.get(timeout=max(timeout, 0.0))
+        return None if line is None else json.loads(line)
+
+    # ---- the environment
+    def reset(self, seed: dict[str, Any]) -> None:
+        self.backend.reset(seed)
+        self.task_completed, self.answer, self.status = False, None, None
+        if self._process is not None and self._process.poll() is None:
+            self._send({"type": "reset"})
+            try:
+                reply = self._read(30.0)
+            except queue.Empty:
+                reply = None
+            if reply is None or reply.get("type") != "ok":
+                self._stop()
+
+    def read_state(self) -> dict[str, Any]:
+        return self.backend.read_state(self.today)
+
+    def execute(self, code: str) -> Execution:
+        if self._process is None or self._process.poll() is not None:
+            self._stop()
+            self._start()
+        self._send({"type": "exec", "code": code, "cell": next(self._cells), "timeout": self.timeout_seconds})
+        deadline = time.monotonic() + self.timeout_seconds + self.grace_seconds
+        while True:
+            try:
+                message = self._read(deadline - time.monotonic())
+            except queue.Empty:
+                self._stop()
+                return Execution(f"{FAILED_PREFIX} TimeoutError: the code ran longer than "
+                                 f"{self.timeout_seconds:g} seconds and was stopped. Changes it made in the apps "
+                                 "stay; the variables it defined are gone.", self.task_completed)
+            if message is None:
+                self._stop()
+                return Execution(f"{FAILED_PREFIX} the code ended the Python process. Changes it made in the apps "
+                                 "stay; the variables it defined are gone.", self.task_completed)
+            if message.get("type") == "call":
+                self._send(self._serve(message))
+            elif message.get("type") == "done":
+                return Execution(str(message.get("output", "")), self.task_completed)
+
+    # ---- the APIs
+    def _serve(self, message: dict[str, Any]) -> dict[str, Any]:
+        app, api = message.get("app"), message.get("api")
+        args, kwargs = message.get("args") or [], message.get("kwargs") or {}
+        try:
+            need_api(app, api)
+            if app == "api_docs":
+                value = {"show_app_descriptions": app_descriptions, "show_api_descriptions": api_descriptions,
+                         "show_api_doc": api_doc}[api](*args, **kwargs)
+            elif app == "supervisor":
+                value = self._supervisor(api, args, kwargs)
+            else:
+                value = getattr(self.backend, api)(*args, **kwargs)
+            return {"type": "result", "ok": True, "value": json.loads(json.dumps(value, default=str))}
+        except ApiError as error:
+            return {"type": "result", "ok": False, "error": str(error)}
+        except TypeError as error:  # wrong or missing arguments
+            text = str(error).replace(f"{type(self.backend).__name__}.", "")
+            return {"type": "result", "ok": False, "error": f"422: {app}.{api}: {text}"}
+        except Exception as error:  # the app broke; the agent should see that, the harness should not crash
+            return {"type": "result", "ok": False, "error": f"500: {app}.{api} failed: {type(error).__name__}"}
+
+    def _supervisor(self, api: str, args: list[Any], kwargs: dict[str, Any]) -> Any:
+        if api == "show_profile":
+            return dict(self.supervisor)
+        if api == "show_account_passwords":
+            return [{"account_name": "todoist", "password": PASSWORD}]
+
+        def complete_task(answer: Any = None, status: str = "success") -> dict[str, str]:
+            if status not in ("success", "fail"):
+                raise ApiError('422: status must be "success" or "fail"')
+            self.task_completed, self.answer, self.status = True, answer, status
+            return {"message": "Marked the active task complete."}
+
+        return complete_task(*args, **kwargs)

@@ -1,6 +1,8 @@
 """What an app environment must provide for the demo, and the state format the checks read.
 
-An environment is one throwaway account of one app, driven the way the agent drives AppWorld:
+An environment is one throwaway account of one app, driven the way the agent drives AppWorld. For a real app only a
+backend has to be written (the account's API methods, `reset` and `read_state`); loopy.demo.sandbox wraps it into an
+environment and runs the agent's code in a separate process. The environment's interface:
 
     env.reset(seed)        empty the account, then create exactly what `seed` describes
     env.execute(code)      run one step of the agent's Python with `apis` defined; returns an object with

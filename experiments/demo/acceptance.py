@@ -1,7 +1,7 @@
 """Acceptance test for a demo environment. No model is called and nothing is paid.
 
     py experiments/demo/acceptance.py                                   # the in-memory app
-    py experiments/demo/acceptance.py --env my_adapter:make_env         # an adapter: a callable that returns an env
+    py experiments/demo/acceptance.py --env my_adapter:TodoistBackend   # a backend class (or a callable making one)
 
 For each of the nine demo tasks it checks the three things an environment must get right:
   1. reset: after `reset(seed)`, `read_state()` equals the seed exactly (nothing missing, nothing left over);
@@ -24,18 +24,26 @@ sys.path.insert(0, str(REPO / "src"))
 
 from loopy.demo.contract import StateError, differences, validate_state  # noqa: E402
 from loopy.demo.fake_todoist import FAILED_PREFIX, FakeTodoistEnvironment  # noqa: E402
+from loopy.demo.sandbox import SandboxedEnvironment  # noqa: E402
 from loopy.demo.tasks import TASKS  # noqa: E402
 from loopy.eval.demo_grade import CODE, grade, task_passed  # noqa: E402
 
 
 def env_factory(spec: str):
+    """'fake', or module:callable returning a backend (wrapped in the sandbox here) or a whole environment."""
     if spec == "fake":
         return FakeTodoistEnvironment
     module, _, name = spec.partition(":")
     if not name:
         raise SystemExit("--env takes 'fake' or 'module:callable'")
     sys.path.insert(0, str(Path.cwd()))
-    return getattr(importlib.import_module(module), name)
+    make = getattr(importlib.import_module(module), name)
+
+    def build():
+        made = make()
+        return made if hasattr(made, "execute") else SandboxedEnvironment(made)
+
+    return build
 
 
 def main() -> int:
@@ -45,7 +53,11 @@ def main() -> int:
     args = parser.parse_args()
     make_env = env_factory(args.env)
     wanted = set(args.tasks.split(",")) if args.tasks else None
+    known = {task.task_id for task in TASKS}
+    if wanted is not None and wanted - known:
+        raise SystemExit(f"unknown task ids: {sorted(wanted - known)}; the tasks are {sorted(known)}")
     today = date.today()
+    checked = 0
     bad = 0
     print(f"{'task':<14} {'reset':<6} {'reference':<10} {'nothing':<8} seconds")
     for task in TASKS:
@@ -77,13 +89,20 @@ def main() -> int:
             notes.append("the reference never reached apis.supervisor.complete_task()")
         env.reset(seed)
         nothing_ok = task_passed(grade(task.checks(today), env.read_state())) is False
+        closer = getattr(env, "close", None)
+        if callable(closer):
+            closer()
+        checked += 1
         word = {True: "ok", False: "FAIL"}
         print(f"{task.task_id:<14} {word[reset_ok]:<6} {word[reference_ok]:<10} {word[nothing_ok]:<8} "
               f"{time.monotonic() - started:.1f}")
         for note in notes:
             print(f"    {note}")
         bad += not (reset_ok and reference_ok and nothing_ok)
-    print("ready for the demo" if not bad else f"{bad} task(s) not ready")
+    if checked == 0:
+        print("no task was checked")
+        return 1
+    print(f"ready for the demo ({checked} task(s) checked)" if not bad else f"{bad} of {checked} task(s) not ready")
     return 1 if bad else 0
 
 

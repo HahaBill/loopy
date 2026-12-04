@@ -1,155 +1,22 @@
-"""An in-memory to-do app with the demo's interface: the reference for the real Todoist adapter, and the test bed.
+"""An in-memory Todoist account: the reference backend for the real adapter, and the test bed.
 
-The agent sees three apps through `apis`, as in AppWorld: `api_docs` (how to find the other APIs), `supervisor` (the
-user's profile and passwords, and `complete_task`) and `todoist`. The real adapter must offer the same APIs with the
-same parameters and return shapes (`TODOIST_APIS` below is the list); then a function built against one runs on the
-other, and `experiments/demo/acceptance.py` proves the adapter does what this fake does.
-
-The code the agent writes runs with a restricted set of builtins and modules and a time limit. That keeps a test
-from touching the machine by accident. It is not a security boundary: the real adapter must run agent code in its own
-process, with nothing in reach but a throwaway account.
+`FakeTodoistApp` implements every API in loopy.demo.apis.TODOIST_APIS the way the real adapter must: the same
+parameters, the same return shapes, an `ApiError` that says what to fix. The real adapter is this class with its
+storage replaced by calls to Todoist. `FakeTodoistEnvironment` puts it behind the sandbox, so the agent's code runs
+in its own process here exactly as it will against the real account.
 """
 
 from __future__ import annotations
 
-import builtins
-import contextlib
-import io
 import itertools
-import linecache
-import sys
-import time
-import traceback
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Callable
+from typing import Any
 
+from loopy.demo.apis import (DEFAULT_PAGE_LIMIT, FAILED_PREFIX, MAX_PAGE_LIMIT, PASSWORD, SUCCESS_OUTPUT,  # noqa: F401
+                             TODOIST_APIS, ApiError, api_doc)
 from loopy.demo.contract import SUPERVISOR, validate_state
-
-PASSWORD = "demo-pass-41"
-DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT = 5, 20
-SUCCESS_OUTPUT = "Execution successful."
-FAILED_PREFIX = "Execution failed."  # must match loopy.agent.react.EXECUTION_FAILED_PREFIX
-
-
-class ApiError(Exception):
-    """What the app answers when a call is wrong. The message says what to fix."""
-
-
-ApiError.__module__ = "apis"  # tracebacks show "apis.ApiError: ...", not this file's path
-
-
-# ------------------------------------------------------------------------------------------------ the API list
-
-def _p(name: str, kind: str, description: str, required: bool = True, default: Any = None) -> dict[str, Any]:
-    return {"name": name, "type": kind, "required": required, "default": default, "description": description}
-
-
-_TOKEN = _p("access_token", "string", "From todoist.login.")
-_PAGE = [_p("page_index", "integer", "Which page of results, starting at 0.", False, 0),
-         _p("page_limit", "integer", f"Results per page, at most {MAX_PAGE_LIMIT}.", False, DEFAULT_PAGE_LIMIT)]
-_TASK = {"task_id": "integer", "content": "string", "description": "string", "project_id": "integer",
-         "section_id": "integer or null", "labels": ["string"], "due_date": "string YYYY-MM-DD or null"}
-
-TODOIST_APIS: dict[str, dict[str, Any]] = {
-    "login": {"description": "Log in to Todoist and get an access token for the other APIs.",
-              "parameters": [_p("username", "string", "The account's email address."),
-                             _p("password", "string", "The account's password.")],
-              "success": {"access_token": "string"}},
-    "show_projects": {"description": "List your projects, including the Inbox. Paged.",
-                      "parameters": [_TOKEN] + _PAGE,
-                      "success": [{"project_id": "integer", "name": "string"}]},
-    "show_sections": {"description": "List the sections of one project. Paged.",
-                      "parameters": [_TOKEN, _p("project_id", "integer", "The project.")] + _PAGE,
-                      "success": [{"section_id": "integer", "project_id": "integer", "name": "string"}]},
-    "create_section": {"description": "Create a section in a project.",
-                       "parameters": [_TOKEN, _p("project_id", "integer", "The project."),
-                                      _p("name", "string", "The section's name.")],
-                       "success": {"message": "string", "section_id": "integer"}},
-    "show_labels": {"description": "List your labels. Paged.",
-                    "parameters": [_TOKEN] + _PAGE,
-                    "success": [{"label_id": "integer", "name": "string"}]},
-    "create_label": {"description": "Create a label. A task can only carry labels that exist.",
-                     "parameters": [_TOKEN, _p("name", "string", "The label's name.")],
-                     "success": {"message": "string", "label_id": "integer"}},
-    "show_tasks": {"description": "List open tasks, optionally only those of one project, one section or with one "
-                                  "label. Paged.",
-                   "parameters": [_TOKEN, _p("project_id", "integer", "Only this project.", False),
-                                  _p("section_id", "integer", "Only this section.", False),
-                                  _p("label", "string", "Only tasks carrying this label name.", False)] + _PAGE,
-                   "success": [_TASK]},
-    "show_task": {"description": "Show one task.",
-                  "parameters": [_TOKEN, _p("task_id", "integer", "The task.")],
-                  "success": _TASK},
-    "create_task": {"description": "Create a task. Without project_id it goes to the Inbox.",
-                    "parameters": [_TOKEN, _p("content", "string", "The task's title."),
-                                   _p("project_id", "integer", "The project.", False),
-                                   _p("section_id", "integer", "A section of that project.", False),
-                                   _p("description", "string", "Longer text under the title.", False, ""),
-                                   _p("due_date", "string", "YYYY-MM-DD.", False),
-                                   _p("labels", "list[string]", "Label names; each must exist.", False)],
-                    "success": {"message": "string", "task_id": "integer"}},
-    "update_task": {"description": "Change a task's title, description, due date or labels. Only the fields you pass "
-                                   "change. labels replaces the whole list.",
-                    "parameters": [_TOKEN, _p("task_id", "integer", "The task."),
-                                   _p("content", "string", "New title.", False),
-                                   _p("description", "string", "New description.", False),
-                                   _p("due_date", "string", "New due date, YYYY-MM-DD.", False),
-                                   _p("labels", "list[string]", "The new full list of label names.", False)],
-                    "success": {"message": "string"}},
-    "move_task": {"description": "Move a task to a section (and so to that section's project), or to a project "
-                                 "outside any section.",
-                  "parameters": [_TOKEN, _p("task_id", "integer", "The task."),
-                                 _p("project_id", "integer", "Move to this project, outside sections.", False),
-                                 _p("section_id", "integer", "Move into this section.", False)],
-                  "success": {"message": "string"}},
-    "delete_task": {"description": "Delete a task for good.",
-                    "parameters": [_TOKEN, _p("task_id", "integer", "The task.")],
-                    "success": {"message": "string"}},
-}
-
-SUPERVISOR_APIS: dict[str, dict[str, Any]] = {
-    "show_profile": {"description": "Show your supervisor's name, email and phone number.", "parameters": [],
-                     "success": {"first_name": "string", "last_name": "string", "email": "string",
-                                 "phone_number": "string"}},
-    "show_account_passwords": {"description": "Show your supervisor's app account passwords.", "parameters": [],
-                               "success": [{"account_name": "string", "password": "string"}]},
-    "complete_task": {"description": "Mark the assigned task as done. Pass answer if the task asks for information. "
-                                     'Pass status="fail" to give up.',
-                      "parameters": [_p("answer", "any", "The answer, if the task asks for one.", False),
-                                     _p("status", "string", '"success" or "fail".', False, "success")],
-                      "success": {"message": "string"}},
-}
-
-API_DOCS_APIS: dict[str, dict[str, Any]] = {
-    "show_app_descriptions": {"description": "List the apps you can use.", "parameters": [],
-                              "success": [{"name": "string", "description": "string"}]},
-    "show_api_descriptions": {"description": "List the APIs of one app.",
-                              "parameters": [_p("app_name", "string", "The app.")], "success": ["string"]},
-    "show_api_doc": {"description": "Show one API's parameters and what it returns.",
-                     "parameters": [_p("app_name", "string", "The app."), _p("api_name", "string", "The API.")],
-                     "success": {"app_name": "string", "api_name": "string", "description": "string",
-                                 "parameters": "list", "response_schemas": "dict"}},
-}
-
-APPS = {"api_docs": ("An app to search and explore API documentation.", API_DOCS_APIS),
-        "supervisor": ("An app to access your supervisor's personal information and account passwords, and to "
-                       "mark the assigned task done.", SUPERVISOR_APIS),
-        "todoist": ("A to-do app: projects, sections, labels, and tasks with descriptions and due dates.",
-                    TODOIST_APIS)}
-
-
-def api_doc(app_name: str, api_name: str) -> dict[str, Any]:
-    if app_name not in APPS:
-        raise ApiError(f"404: no app named {app_name!r}; see api_docs.show_app_descriptions()")
-    apis = APPS[app_name][1]
-    if api_name not in apis:
-        raise ApiError(f"404: app {app_name!r} has no API named {api_name!r}; "
-                       f"see api_docs.show_api_descriptions(app_name={app_name!r})")
-    spec = apis[api_name]
-    return {"app_name": app_name, "api_name": api_name, "description": spec["description"],
-            "parameters": spec["parameters"],
-            "response_schemas": {"success": spec["success"], "failure": {"message": "string"}}}
+from loopy.demo.sandbox import SandboxedEnvironment
 
 
 # ------------------------------------------------------------------------------------------------ the app
@@ -380,133 +247,9 @@ class FakeTodoistApp:
         return {"message": "Task deleted."}
 
 
-# ------------------------------------------------------------------------------------------------ what the agent sees
+class FakeTodoistEnvironment(SandboxedEnvironment):
+    """The demo environment on the in-memory account. `app` is the account, for tests that change it directly."""
 
-class _App:
-    """`apis.<app>`: only the APIs on the app's list are reachable."""
-
-    def __init__(self, name: str, calls: dict[str, Callable[..., Any]]) -> None:
-        self._name, self._calls = name, calls
-
-    def __getattr__(self, api_name: str) -> Callable[..., Any]:
-        if api_name.startswith("_") or api_name not in self._calls:
-            raise ApiError(f"404: app {self._name!r} has no API named {api_name!r}; "
-                           f"see api_docs.show_api_descriptions(app_name={self._name!r})")
-        return self._calls[api_name]
-
-    def __dir__(self) -> list[str]:
-        return sorted(self._calls)
-
-
-class _Apis:
-    def __init__(self, apps: dict[str, _App]) -> None:
-        self._apps = apps
-
-    def __getattr__(self, app_name: str) -> _App:
-        if app_name.startswith("_") or app_name not in self._apps:
-            raise ApiError(f"404: no app named {app_name!r}; see api_docs.show_app_descriptions()")
-        return self._apps[app_name]
-
-    def __dir__(self) -> list[str]:
-        return sorted(self._apps)
-
-
-ALLOWED_MODULES = {"datetime", "json", "re", "math", "collections", "itertools", "functools", "calendar", "time",
-                   "random", "string", "statistics", "decimal", "fractions", "typing", "dataclasses", "copy",
-                   "zoneinfo", "operator", "textwrap", "heapq", "bisect", "enum", "pprint"}
-BLOCKED_BUILTINS = {"open", "exec", "eval", "compile", "input", "breakpoint", "help", "exit", "quit", "globals",
-                    "locals", "vars", "memoryview", "__import__"}
-
-
-def _guarded_import(name: str, globals_: Any = None, locals_: Any = None, fromlist: Any = (), level: int = 0):
-    if level != 0 or name.split(".")[0] not in ALLOWED_MODULES:
-        raise ImportError(f"module {name!r} is not available here; use the standard library modules for dates, "
-                          "text and math, and the apps through `apis`")
-    return builtins.__import__(name, globals_, locals_, fromlist, level)
-
-
-@dataclass
-class Execution:
-    output: str
-    task_completed: bool
-
-
-class FakeTodoistEnvironment:
-    """The demo environment on the in-memory app: reset, execute, read_state, supervisor."""
-
-    def __init__(self, today: date | None = None, timeout_seconds: float = 30.0) -> None:
-        self.app = FakeTodoistApp()
-        self.supervisor = dict(SUPERVISOR)
-        self.today = today or date.today()
-        self.timeout_seconds = timeout_seconds
-        self._cells = itertools.count(1)
-        self._fresh_namespace()
-
-    def _fresh_namespace(self) -> None:
-        self.task_completed, self.answer, self.status = False, None, None
-        safe = {name: getattr(builtins, name) for name in dir(builtins) if name not in BLOCKED_BUILTINS}
-        safe["__import__"] = _guarded_import
-        self.namespace: dict[str, Any] = {"__builtins__": safe, "__name__": "__main__", "apis": self._apis()}
-
-    def _apis(self) -> _Apis:
-        app = self.app
-
-        def complete_task(answer: Any = None, status: str = "success") -> dict[str, str]:
-            if status not in ("success", "fail"):
-                raise ApiError('422: status must be "success" or "fail"')
-            self.task_completed, self.answer, self.status = True, answer, status
-            return {"message": "Marked the active task complete."}
-
-        docs = {"show_app_descriptions": lambda: [{"name": name, "description": text}
-                                                  for name, (text, _) in APPS.items()],
-                "show_api_descriptions": lambda app_name: [f"{name} : {spec['description']}"
-                                                           for name, spec in APPS[app_name][1].items()]
-                if app_name in APPS else api_doc(app_name, ""),
-                "show_api_doc": api_doc}
-        supervisor = {"show_profile": lambda: dict(self.supervisor),
-                      "show_account_passwords": lambda: [{"account_name": "todoist", "password": PASSWORD}],
-                      "complete_task": complete_task}
-        todoist = {name: getattr(app, name) for name in TODOIST_APIS}
-        return _Apis({"api_docs": _App("api_docs", docs), "supervisor": _App("supervisor", supervisor),
-                      "todoist": _App("todoist", todoist)})
-
-    def reset(self, seed: dict[str, Any]) -> None:
-        self.app.reset(seed)
-        self._fresh_namespace()
-
-    def read_state(self) -> dict[str, Any]:
-        return self.app.read_state(self.today)
-
-    def execute(self, code: str) -> Execution:
-        filename = f"<cell {next(self._cells)}>"
-        linecache.cache[filename] = (len(code), None, code.splitlines(True), filename)
-        buffer = io.StringIO()
-        deadline = time.monotonic() + self.timeout_seconds
-        previous = sys.gettrace()
-
-        def tracer(frame: Any, event: str, arg: Any) -> Any:
-            if time.monotonic() > deadline:
-                raise TimeoutError(f"the code ran longer than {self.timeout_seconds:g} seconds")
-            return tracer
-
-        try:
-            compiled = compile(code, filename, "exec")
-            with contextlib.redirect_stdout(buffer):
-                sys.settrace(tracer)
-                try:
-                    exec(compiled, self.namespace)
-                finally:
-                    sys.settrace(previous)
-        except BaseException as error:  # noqa: BLE001 - every failure of the agent's code goes back to the agent
-            if isinstance(error, KeyboardInterrupt):
-                raise
-            frames = [frame for frame in traceback.extract_tb(error.__traceback__)
-                      if frame.filename.startswith("<cell")]
-            text = "Traceback (most recent call last):\n" + "".join(traceback.format_list(frames))
-            text += "".join(traceback.format_exception_only(type(error), error))
-            printed = buffer.getvalue().rstrip()
-            if printed:
-                text += f"\nPrinted before the error:\n{printed}"
-            return Execution(output=f"{FAILED_PREFIX} {text}".rstrip(), task_completed=self.task_completed)
-        printed = buffer.getvalue().rstrip()
-        return Execution(output=printed or SUCCESS_OUTPUT, task_completed=self.task_completed)
+    def __init__(self, today: date | None = None, timeout_seconds: float = 30.0, grace_seconds: float = 5.0) -> None:
+        super().__init__(FakeTodoistApp(), today=today, timeout_seconds=timeout_seconds, grace_seconds=grace_seconds)
+        self.app = self.backend
