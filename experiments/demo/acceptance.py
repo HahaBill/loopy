@@ -81,8 +81,11 @@ def main() -> int:
         if execution.output.startswith(FAILED_PREFIX):
             notes.append(execution.output[:600])
         state = env.read_state()
-        verdicts = grade(task.checks(today), state)
-        failed = [v.check_id for v in verdicts if v.decided_by == CODE and v.passed is not True]
+        checks = task.checks(today)
+        verdicts = grade(checks, state)
+        coded = {check.id for check in checks if check.test is not None}
+        # every check that has code must answer yes; one that raised went to a person and is a failure here
+        failed = [v.check_id for v in verdicts if v.check_id in coded and v.passed is not True]
         reference_ok = execution.task_completed and not failed
         if failed:
             notes.append(f"code checks not passed: {failed}")

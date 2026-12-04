@@ -18,7 +18,7 @@ from datetime import date
 from typing import Any, Callable
 
 from loopy.agent.llm import ChatModel, ModelSpec, PydanticAIChat
-from loopy.agent.react import Budget, RunTrace, run_task
+from loopy.agent.react import Budget, CostCapReached, RunTrace, run_task
 from loopy.demo.tasks import DemoTask
 from loopy.eval.demo_grade import Verdict, grade, task_passed
 from loopy.skills.compile import CompiledWorkflow, build_compile_prompt, build_repair_prompt, parse_compile_reply
@@ -78,7 +78,13 @@ def run_once(make_env: MakeEnv, model: ChatModel, task: DemoTask, today: date, *
         state = env.read_state()
     finally:
         close(env)
-    verdicts = grade(task.checks(today), state, judge=judge)
+    # A run the cap stopped is kept ungraded by the judge (whose request the cap would refuse too); if the cap is
+    # reached while grading, the run is kept the same way. Either way its trace and state survive for the record.
+    try:
+        verdicts = grade(task.checks(today), state, judge=None if trace.stop_reason == "cost_cap" else judge)
+    except CostCapReached as error:
+        verdicts = grade(task.checks(today), state, judge=None)
+        trace.stop_reason, trace.error = "cost_cap", f"during grading: {error}"
     return RunResult(task.task_id, model.spec.key, arm, task_passed(verdicts), verdicts, state, trace)
 
 

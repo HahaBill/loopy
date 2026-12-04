@@ -178,3 +178,22 @@ def test_a_run_the_cap_stops_says_so_instead_of_failing_quietly():
     result = run_once(make_env, student, task, TODAY, budget=Budget(max_usd=0.0))
     assert result.trace.stop_reason == "cost_cap" and not student.calls  # nothing was sent
     # run_demo.py reads this stop reason: the row is marked stopped_by_cap and the run ends with exit status 2
+
+
+def test_a_run_the_cap_stops_is_kept_without_asking_the_judge():
+    from loopy.agent.react import CostCapReached
+
+    class Refuses:
+        spec = ModelSpec(key="judge", role="cloud", name="judge")
+
+        def complete(self, messages):
+            raise CostCapReached("the judge's request would pass the cap")
+
+    task = BY_ID["reschedule_2"]  # has a judged check
+    student = ScriptedChat(STUDENT, ["apis.supervisor.complete_task()"])
+    stopped = run_once(make_env, student, task, TODAY, judge=Refuses(), budget=Budget(max_usd=0.0))
+    assert stopped.trace.stop_reason == "cost_cap" and stopped.state["tasks"]  # judge never asked
+    student = ScriptedChat(STUDENT, ["apis.supervisor.complete_task()"])
+    graded = run_once(make_env, student, task, TODAY, judge=Refuses())  # the cap is reached while grading
+    assert graded.trace.stop_reason == "cost_cap" and "during grading" in graded.trace.error
+    assert graded.state["tasks"] and graded.summary()["checks"]["notes_say_why"] is None
