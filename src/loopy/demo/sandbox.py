@@ -210,7 +210,15 @@ class SandboxedEnvironment:
         line = self._lines.get(timeout=max(timeout, 0.0))
         if line == OVERSIZE:
             raise StepStopped(f"the code sent a message longer than {MAX_MESSAGE_CHARS} characters")
-        return None if line is None else json.loads(line)
+        if line is None:
+            return None
+        try:
+            message = json.loads(line)
+        except ValueError:
+            message = None
+        if not isinstance(message, dict):  # a worker whose messages cannot be read is not trusted to go on
+            raise StepStopped("the worker sent a message that could not be read")
+        return message
 
     # ---- the environment
     def _settle(self) -> None:

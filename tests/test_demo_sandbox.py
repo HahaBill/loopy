@@ -188,7 +188,7 @@ def test_the_worker_proves_its_guard_before_running_code(env):
 ])
 def test_modules_never_hand_out_another_module(env, code):
     out = env.execute(code).output
-    assert failed(out) and "is a module; it is not available here" in out
+    assert failed(out) and "not available here" in out and "AttributeError" in out
 
 
 @pytest.mark.parametrize("code", ["import _strptime", "from _strptime import _strptime_datetime", "import json._x"])
@@ -312,3 +312,25 @@ def test_the_worker_cannot_start_processes_on_windows(env):
     handle = wintypes.HANDLE(int(env._process._handle))
     assert ctypes.WinDLL("kernel32").IsProcessInJob(handle, None, ctypes.byref(in_job))
     assert in_job.value
+
+
+def test_the_json_classes_the_worker_writes_with_are_out_of_reach(env):
+    out = env.execute("import json\njson.JSONEncoder.encode = lambda self, o: 'broken'").output
+    assert failed(out) and "not available here" in out
+    assert env.execute("import json\nprint(json.dumps({'a': 1}), json.loads('[2]'))").output == '{"a": 1} [2]'
+
+
+def test_output_that_grows_when_escaped_still_fits(env):
+    result = env.execute("print('\U0001F600' * 90000)\napis.supervisor.complete_task()")
+    assert not failed(result.output) and result.task_completed
+    assert env.execute("print(10)").output == "10"
+
+
+def test_an_unreadable_worker_message_stops_the_step(env):
+    from loopy.demo.sandbox import StepStopped
+    env._lines.put("not json\n")
+    with pytest.raises(StepStopped, match="could not be read"):
+        env._read(1.0)
+    env._lines.put("[1, 2]\n")
+    with pytest.raises(StepStopped, match="could not be read"):
+        env._read(1.0)

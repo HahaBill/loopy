@@ -33,6 +33,7 @@ SUCCESS_OUTPUT = "Execution successful."
 FAILED_PREFIX = "Execution failed."
 MAX_OUTPUT_CHARS = 100_000  # what a step's output may keep; the agent is shown far less (output_char_limit)
 MAX_CALL_CHARS = 200_000  # the largest API call the worker will send; the parent refuses longer messages anyway
+MAX_DONE_CHARS = 500_000  # a step's reply as sent (JSON escapes can make text up to 12 times longer)
 
 ALLOWED_MODULES = ("datetime", "json", "re", "math", "collections", "itertools", "functools", "calendar", "time",
                    "random", "statistics", "decimal", "fractions", "copy", "textwrap", "heapq", "bisect", "enum",
@@ -65,6 +66,11 @@ def make_guard(denied=DENIED_EVENTS):
     return guard
 
 
+# Modules the worker itself relies on show the agent only what cannot reach the worker's own machinery: the
+# json classes are what the worker's messages are written with, and a class can be changed.
+ONLY = {"json": {"dumps", "loads", "JSONDecodeError"}}
+
+
 class ModuleView:
     """What `import <module>` gives the agent: the module's public functions, classes and values, never a module."""
 
@@ -72,9 +78,10 @@ class ModuleView:
         object.__setattr__(self, "_module", module)
 
     def __getattr__(self, name):
-        if name.startswith("_"):
-            raise AttributeError(name)
-        value = getattr(object.__getattribute__(self, "_module"), name)
+        module = object.__getattribute__(self, "_module")
+        if name.startswith("_") or (module.__name__ in ONLY and name not in ONLY[module.__name__]):
+            raise AttributeError(f"{name} is not available here")
+        value = getattr(module, name)
         if isinstance(value, types.ModuleType):
             raise AttributeError(f"{name} is a module; it is not available here")
         return value
@@ -85,7 +92,8 @@ class ModuleView:
     def __dir__(self):
         module = object.__getattribute__(self, "_module")
         return [n for n in dir(module) if not n.startswith("_")
-                and not isinstance(getattr(module, n, None), types.ModuleType)]
+                and not isinstance(getattr(module, n, None), types.ModuleType)
+                and (module.__name__ not in ONLY or n in ONLY[module.__name__])]
 
     def __repr__(self):
         return f"<module {object.__getattribute__(self, '_module').__name__!r}>"
@@ -260,8 +268,10 @@ def main():
         message = receive()
         kind = message.get("type")
         if kind == "exec":
-            send({"type": "done", "output": run(message["code"], message["cell"], namespace,
-                                                float(message["timeout"]))})
+            output = run(message["code"], message["cell"], namespace, float(message["timeout"]))
+            while len(json.dumps(output)) > MAX_DONE_CHARS:  # the size as sent, escapes included
+                output = output[: len(output) // 2] + "\n... [output cut]"
+            send({"type": "done", "output": output})
         elif kind == "reset":
             namespace = fresh_namespace()
             send({"type": "ok"})
