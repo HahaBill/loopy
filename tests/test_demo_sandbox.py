@@ -356,3 +356,14 @@ def test_an_exception_whose_message_never_ends_is_described_anyway(env):
     out = env.execute(code).output
     assert failed(out) and ("str() failed" in out or "could not be described" in out)
     assert env.execute("print(12)").output == "12"
+
+
+def test_a_refused_update_changes_nothing(env):
+    env.execute(LOGIN)
+    out = env.execute("t = apis.todoist.show_tasks(access_token=token)[0]\n"
+                      "apis.todoist.update_task(access_token=token, task_id=t['task_id'], content='new title', "
+                      "description='new text', due_date='not a date')").output
+    assert failed(out) and "YYYY-MM-DD" in out
+    contents = [task["content"] for task in env.read_state()["tasks"]]
+    assert "new title" not in contents
+    assert not any(task["description"] == "new text" for task in env.read_state()["tasks"])

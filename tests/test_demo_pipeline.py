@@ -170,3 +170,11 @@ def test_the_demo_cap_stops_before_a_request_that_could_pass_it():
     budget.add(0.15)
     with pytest.raises(CostCapReached, match="would pass"):
         budget.check()  # 0.75 spent: the next request could reach 1.05
+
+
+def test_a_run_the_cap_stops_says_so_instead_of_failing_quietly():
+    task = BY_ID["section_2"]  # code checks only: an interrupted run would otherwise grade as a plain fail
+    student = ScriptedChat(STUDENT, ["apis.supervisor.complete_task()"])
+    result = run_once(make_env, student, task, TODAY, budget=Budget(max_usd=0.0))
+    assert result.trace.stop_reason == "cost_cap" and not student.calls  # nothing was sent
+    # run_demo.py reads this stop reason: the row is marked stopped_by_cap and the run ends with exit status 2

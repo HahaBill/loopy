@@ -212,16 +212,19 @@ class FakeTodoistApp:
                     description: str | None = None, due_date: str | None = None, labels: list[str] | None = None):
         self._check_token(access_token)
         t = self._task(task_id)
+        # Every field is checked before any is written: a refused call changes nothing.
+        if content is not None and (not isinstance(content, str) or not content.strip()):
+            raise ApiError("422: content must be a non-empty string")
+        due = None if due_date is None else self._need_date(due_date)
+        names = None if labels is None else self._need_labels(labels)
         if content is not None:
-            if not isinstance(content, str) or not content.strip():
-                raise ApiError("422: content must be a non-empty string")
             t.content = content
         if description is not None:
             t.description = str(description)
-        if due_date is not None:
-            t.due = self._need_date(due_date)
-        if labels is not None:
-            t.labels = self._need_labels(labels)
+        if due is not None:
+            t.due = due
+        if names is not None:
+            t.labels = names
         return {"message": "Task updated."}
 
     def move_task(self, access_token: str, task_id: int, project_id: int | None = None,

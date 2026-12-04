@@ -175,9 +175,16 @@ def main() -> int:
     rows_path = out / "runs.jsonl"
     table: list[tuple[str, int, str, str, str]] = []
 
+    def stop_if_capped(result) -> None:
+        """run_task ends a run at the cap without raising: record it as stopped, not graded, and stop here."""
+        if result.trace is not None and result.trace.stop_reason == "cost_cap":
+            raise CostCapReached(f"{result.task_id}, {result.model}, {result.arm}: {result.trace.error}")
+
     def record(result, kind: str, version: int) -> None:
         row = {"run_name": run_name, "kind": kind, "version": version, "time": datetime.now().isoformat(),
                "env": args.env, **result.summary()}
+        if result.trace is not None and result.trace.stop_reason == "cost_cap":
+            row["passed"], row["stopped_by_cap"] = None, True  # interrupted, so not a pass or a fail
         with rows_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row) + "\n")
         if result.trace is not None:
@@ -195,10 +202,13 @@ def main() -> int:
             taught = run_once(make_env, teacher, v1, today, judge=judge, budget=budget_for(teacher_key),
                               max_steps=config["max_steps"], output_char_limit=config["output_char_limit"])
             record(taught, kind, 1)
+            stop_if_capped(taught)
             print(render(taught.verdicts))
             built = build_function(make_env, build_spec, v1, taught, today, budget=budget_for(teacher_key),
                                    judge=judge)
             print(f"function: {built.status} after {len(built.attempts)} attempt(s), ${built.cost_usd:.4f}")
+            if built.status == "cost_cap":
+                raise CostCapReached(f"{kind}: the spend cap stopped the function build")
             if built.workflow is not None:
                 (out / f"{kind}_function.py").write_text(built.workflow.source + "\n", encoding="utf-8")
             for version in (2, 3):
@@ -207,11 +217,13 @@ def main() -> int:
                     alone = run_once(make_env, student, task, today, judge=judge, budget=budget_for(key),
                                      max_steps=config["max_steps"], output_char_limit=config["output_char_limit"])
                     record(alone, kind, version)
+                    stop_if_capped(alone)
                     helped = "no function"
                     if built.workflow is not None:
                         with_fn = use_function(make_env, student, task, built.workflow, today, judge=judge,
                                                budget=budget_for(key), max_steps=config["max_steps"])
                         record(with_fn, kind, version)
+                        stop_if_capped(with_fn)
                         helped = words[with_fn.passed]
                         print(f"\n--- {task.task_id}, {key} with the function\n{render(with_fn.verdicts)}")
                     print(f"\n--- {task.task_id}, {key} alone\n{render(alone.verdicts)}")
