@@ -1,0 +1,66 @@
+{
+  "name": "demo",
+  "notes": [
+    "The real-app demo (experiments/demo/README.md). Model entries are copied unchanged from the experiments: GLM-5.3-Flash from stage 1, the students from stage 3b, GPT-6.2 Sol from stage 3, DeepSeek-V4.1-Flash from stage 1.",
+    "Teacher GLM-5.3-Flash: its functions fixed the most failures in every teacher comparison (99 of 122). Students gpt-oss-120b and Gemma 3 27B: the weakest, the ones a function helped most. The judge must be neither the teacher nor the student of the run: GPT-6.2 Sol on OpenAI when a key is set, DeepSeek-V4.1-Flash on Nebius otherwise.",
+    "Function builds use 16,000 output tokens per request, as in the experiments' builds (teach_max_tokens)."
+  ],
+  "max_steps": 50,
+  "output_char_limit": 8000,
+  "build_max_tokens": 16000,
+  "teacher": "glm-5.3-flash",
+  "students": ["gpt-oss-120b", "gemma-3-27b"],
+  "models": {
+    "glm-5.3-flash": {
+      "role": "cloud",
+      "name": "zai-org/GLM-5.3-Flash",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.15,
+      "usd_per_mtok_out": 0.5,
+      "max_tokens": 4000,
+      "context_budget_tokens": 400000
+    },
+    "gpt-oss-120b": {
+      "role": "small",
+      "name": "openai/gpt-oss-120b",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.15,
+      "usd_per_mtok_out": 0.6,
+      "max_tokens": 4000,
+      "context_budget_tokens": 110000
+    },
+    "gemma-3-27b": {
+      "role": "small",
+      "name": "google/gemma-3-27b-it",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.1,
+      "usd_per_mtok_out": 0.3,
+      "context_budget_tokens": 90000
+    },
+    "gpt-6.2-sol": {
+      "role": "cloud",
+      "name": "gpt-6.2-sol",
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "usd_per_mtok_in": 2.0,
+      "usd_per_mtok_out": 10.0,
+      "usd_per_mtok_cached_in": 0.1,
+      "max_tokens": 16000,
+      "context_budget_tokens": 400000,
+      "temperature": null
+    },
+    "deepseek-v4.1-flash": {
+      "role": "cloud",
+      "name": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.3,
+      "usd_per_mtok_out": 1.2,
+      "max_tokens": 4000,
+      "context_budget_tokens": 400000
+    }
+  }
+}

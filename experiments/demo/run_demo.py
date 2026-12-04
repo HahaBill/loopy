@@ -1,0 +1,179 @@
+"""Run the demo: Loopy on the to-do app, graded from the app's state.
+
+    py experiments/demo/run_demo.py --dry-run                         # the plan and the cost estimate; sends nothing
+    py experiments/demo/run_demo.py --env fake --max-usd 2            # real models on the in-memory app
+    py experiments/demo/run_demo.py --env my_adapter:make_env --kinds reschedule --judge gpt-6.2-sol --max-usd 2
+
+For each kind of task: the teacher runs version 1 alone. If no check fails, it turns that run into one function,
+kept only if it solves version 1 again in a fresh account (two repairs at most, as in the experiments). Then each
+student runs versions 2 and 3 alone and with the function. Every run starts from a reset account and is graded from
+the account's state after the run, never from what the model said. Spend stops at --max-usd, and every priced request
+goes into results/spend_ledger.jsonl like the experiments' requests.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import sys
+from datetime import date, datetime
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from acceptance import env_factory  # noqa: E402
+from loopy.agent.llm import ModelSpec, PydanticAIChat, Reply, load_env_file  # noqa: E402
+from loopy.agent.react import Budget, CostCapReached  # noqa: E402
+from loopy.demo.pipeline import build_function, run_once, use_function  # noqa: E402
+from loopy.demo.tasks import BY_ID, FAMILIES  # noqa: E402
+from loopy.eval.demo_grade import render  # noqa: E402
+
+# Rough list-price dollars per call, from the experiments' means (stage 1 to 3b), for --dry-run only.
+ESTIMATE = {"teacher_run": 0.03, "build_attempt": 0.04, "student_alone": 0.015, "student_function": 0.005,
+            "judged_check_openai": 0.02, "judged_check_nebius": 0.004}
+
+
+class ChargedChat:
+    """A judge whose requests are charged to a budget like every other request."""
+
+    def __init__(self, spec: ModelSpec, budget: Budget) -> None:
+        self.spec, self.budget, self.inner = spec, budget, PydanticAIChat(spec)
+
+    def complete(self, messages) -> Reply:
+        self.budget.check()
+        reply = self.inner.complete(messages)
+        self.budget.add(self.spec.cost_usd(reply.input_tokens, reply.output_tokens))
+        return reply
+
+
+def provider(spec: ModelSpec) -> str:
+    return "openai.com" if "openai.com" in (spec.base_url or "") else "nebius.com"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--config", default=str(Path(__file__).with_name("config.json")))
+    parser.add_argument("--env", default="fake", help="'fake' or module:callable returning an environment")
+    parser.add_argument("--kinds", default=",".join(FAMILIES), help=f"comma-separated, from {FAMILIES}")
+    parser.add_argument("--teacher", default=None)
+    parser.add_argument("--students", default=None, help="comma-separated model keys")
+    parser.add_argument("--judge", default="none", help="a model key, or none (judged checks then go to a person)")
+    parser.add_argument("--max-usd", type=float, default=None, help="hard stop for this invocation (required)")
+    parser.add_argument("--run-name", default=None)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    specs = {key: ModelSpec.from_dict(key, value) for key, value in config["models"].items()}
+    teacher_key = args.teacher or config["teacher"]
+    student_keys = args.students.split(",") if args.students else config["students"]
+    kinds = args.kinds.split(",")
+    for key in [teacher_key, *student_keys] + ([args.judge] if args.judge != "none" else []):
+        if key not in specs:
+            raise SystemExit(f"unknown model {key!r}; the config has {sorted(specs)}")
+    if args.judge in [teacher_key, *student_keys]:
+        raise SystemExit("the judge must be neither the teacher nor a student of the run")
+    if any(kind not in FAMILIES for kind in kinds):
+        raise SystemExit(f"--kinds takes names from {FAMILIES}")
+
+    judged = sum(1 for kind in kinds if any(c.test is None for c in BY_ID[f"{kind}_1"].checks(date.today())))
+    runs_per_kind = 1 + 2 * len(student_keys) * 2
+    judge_rate = ESTIMATE["judged_check_openai" if args.judge != "none" and provider(specs[args.judge]) ==
+                          "openai.com" else "judged_check_nebius"] if args.judge != "none" else 0.0
+    estimate = (len(kinds) * (ESTIMATE["teacher_run"] + 3 * ESTIMATE["build_attempt"]
+                              + 2 * len(student_keys) * (ESTIMATE["student_alone"] + ESTIMATE["student_function"]))
+                + judged * runs_per_kind * judge_rate)
+    print(f"kinds {kinds} | teacher {teacher_key} | students {student_keys} | judge {args.judge} | env {args.env}")
+    print(f"{len(kinds) * runs_per_kind} model runs and up to {3 * len(kinds)} function builds; "
+          f"about ${estimate:.2f} at list prices (at most three build attempts per kind)")
+    load_env_file(REPO / ".env")
+    import os
+    needed = {specs[k].api_key_env for k in [teacher_key, *student_keys] + ([args.judge] if args.judge != "none"
+                                                                             else [])} - {None}
+    missing = sorted(name for name in needed if not os.environ.get(name))
+    if missing:
+        print(f"keys not set (names only): {missing}")
+    if args.dry_run:
+        return 0
+    if args.max_usd is None:
+        raise SystemExit("set --max-usd: a live run needs a hard stop")
+    if missing:
+        raise SystemExit("set the missing keys in .env first")
+
+    run_name = args.run_name or "demo_" + datetime.now().strftime("%Y%m%d_%H%M%S")
+    out = REPO / "results" / "demo" / run_name
+    (out / "raw_large").mkdir(parents=True, exist_ok=True)
+    ledger = REPO / "results" / "spend_ledger.jsonl"
+    budgets = {name: Budget(max_usd=args.max_usd, ledger=ledger, provider=name, run_name=run_name)
+               for name in ("nebius.com", "openai.com")}
+    budgets["nebius.com"].shares_cap_with = budgets["openai.com"]
+    budgets["openai.com"].shares_cap_with = budgets["nebius.com"]
+
+    def budget_for(key: str) -> Budget:
+        return budgets[provider(specs[key])]
+
+    make_env = env_factory(args.env)
+    judge = ChargedChat(specs[args.judge], budget_for(args.judge)) if args.judge != "none" else None
+    teacher = PydanticAIChat(specs[teacher_key])
+    students = {key: PydanticAIChat(specs[key]) for key in student_keys}
+    build_spec = dataclasses.replace(specs[teacher_key],
+                                     max_tokens=max(specs[teacher_key].max_tokens, config["build_max_tokens"]))
+    today = date.today()
+    rows_path = out / "runs.jsonl"
+    table: list[tuple[str, int, str, str, str]] = []
+
+    def record(result, kind: str, version: int) -> None:
+        row = {"run_name": run_name, "kind": kind, "version": version, "time": datetime.now().isoformat(),
+               "env": args.env, **result.summary()}
+        with rows_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+        if result.trace is not None:
+            raw = {"steps": [dataclasses.asdict(step) for step in result.trace.steps], "state": result.state,
+                   "stop_reason": result.trace.stop_reason, "error": result.trace.error}
+            name = f"{kind}_{version}__{result.model}__{result.arm}.json"
+            (out / "raw_large" / name).write_text(json.dumps(raw, indent=1, default=str), encoding="utf-8")
+
+    words = {True: "pass", False: "fail", None: "ask a person"}
+    try:
+        for kind in kinds:
+            v1 = BY_ID[f"{kind}_1"]
+            print(f"\n=== {kind}: the teacher on version 1\n{v1.instruction}")
+            taught = run_once(make_env, teacher, v1, today, judge=judge, budget=budget_for(teacher_key),
+                              max_steps=config["max_steps"], output_char_limit=config["output_char_limit"])
+            record(taught, kind, 1)
+            print(render(taught.verdicts))
+            built = build_function(make_env, build_spec, v1, taught, today, budget=budget_for(teacher_key),
+                                   judge=judge)
+            print(f"function: {built.status} after {len(built.attempts)} attempt(s), ${built.cost_usd:.4f}")
+            if built.workflow is not None:
+                (out / f"{kind}_function.py").write_text(built.workflow.source + "\n", encoding="utf-8")
+            for version in (2, 3):
+                task = BY_ID[f"{kind}_{version}"]
+                for key, student in students.items():
+                    alone = run_once(make_env, student, task, today, judge=judge, budget=budget_for(key),
+                                     max_steps=config["max_steps"], output_char_limit=config["output_char_limit"])
+                    record(alone, kind, version)
+                    helped = "no function"
+                    if built.workflow is not None:
+                        with_fn = use_function(make_env, student, task, built.workflow, today, judge=judge,
+                                               budget=budget_for(key), max_steps=config["max_steps"])
+                        record(with_fn, kind, version)
+                        helped = words[with_fn.passed]
+                        print(f"\n--- {task.task_id}, {key} with the function\n{render(with_fn.verdicts)}")
+                    print(f"\n--- {task.task_id}, {key} alone\n{render(alone.verdicts)}")
+                    table.append((kind, version, key, words[alone.passed], helped))
+    except CostCapReached as error:
+        print(f"\nstopped: {error}")
+    spent = sum(b.spent_usd for b in budgets.values())
+    print(f"\n{'kind':<11} {'version':<8} {'student':<14} {'alone':<13} with the function")
+    for kind, version, key, alone, helped in table:
+        print(f"{kind:<11} {version:<8} {key:<14} {alone:<13} {helped}")
+    print(f"spent ${spent:.4f} at list prices | rows: {rows_path.relative_to(REPO)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
