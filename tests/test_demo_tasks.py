@@ -222,3 +222,30 @@ def test_an_overdue_task_without_a_note_fails_noted():
     broken = copy.deepcopy(state)
     find_tasks(broken, "Work", "Reply to the vendor")[0]["description"] = ""
     assert code_verdicts("reschedule_3", broken)["noted"] is False
+
+
+def test_an_extra_label_fails_rest_unchanged_in_a_digest():
+    _, state = run_reference("digest_2")
+    broken = copy.deepcopy(state)
+    broken["labels"].append({"name": "stray"})
+    assert code_verdicts("digest_2", broken)["rest_unchanged"] is False
+
+
+def test_an_extra_section_fails_rest_unchanged_in_reschedule():
+    _, state = run_reference("reschedule_1")
+    broken = copy.deepcopy(state)
+    broken["sections"].append({"project": "Errands", "name": "Later"})
+    assert code_verdicts("reschedule_1", broken)["rest_unchanged"] is False
+
+
+def test_a_second_extra_section_fails_rest_unchanged_in_section():
+    _, state = run_reference("section_1")
+    broken = copy.deepcopy(state)
+    broken["sections"].append({"project": "Work", "name": "Waiting on others"})
+    assert code_verdicts("section_1", broken)["rest_unchanged"] is False
+
+
+def test_doing_nothing_leaves_the_structure_alone_in_every_kind():
+    for task_id in ("reschedule_1", "section_1", "digest_1"):
+        seed = BY_ID[task_id].seed(TODAY) | {"meta": {"today": TODAY.isoformat()}}
+        assert code_verdicts(task_id, seed)["rest_unchanged"] is True, task_id

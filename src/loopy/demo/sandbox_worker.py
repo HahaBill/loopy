@@ -220,35 +220,46 @@ def run(code, cell, namespace, timeout):
     filename = f"<cell {cell}>"
     linecache.cache[filename] = (len(code), None, code.splitlines(True), filename)
     buffer = BoundedOutput(MAX_OUTPUT_CHARS)
-    deadline = time.monotonic() + timeout
+    limit = [time.monotonic() + timeout]
 
     def tracer(frame, event, arg):
-        if time.monotonic() > deadline:
+        if time.monotonic() > limit[0]:
             raise TimeoutError(f"the code ran longer than {timeout:g} seconds")
         return tracer
 
-    try:
-        tree = ast.parse(code, filename)
-        refuse_internals(tree)
-        compiled = compile(tree, filename, "exec")
-        with contextlib.redirect_stdout(buffer):
-            sys.settrace(tracer)
+    text = None
+    # Everything that can run the agent's code happens in here, with its output captured and the time limit on:
+    # the code itself, and the error's message, since str() of an exception the agent defined is the agent's code.
+    with contextlib.redirect_stdout(buffer):
+        sys.settrace(tracer)
+        try:
             try:
-                exec(compiled, namespace)
-            finally:
-                sys.settrace(None)
-    except BaseException as error:  # noqa: BLE001 - every failure of the agent's code goes back to the agent
-        if isinstance(error, KeyboardInterrupt):
-            raise
-        frames = [frame for frame in traceback.extract_tb(error.__traceback__) if frame.filename.startswith("<cell")]
-        text = "Traceback (most recent call last):\n" + "".join(traceback.format_list(frames))
-        text += "".join(traceback.format_exception_only(type(error), error))
-        text = bounded(text)  # a huge error message; what was printed is bounded already
-        printed = buffer.getvalue().rstrip()
-        if printed:
-            text += f"\nPrinted before the error:\n{printed}"
-        return f"{FAILED_PREFIX} {text}".rstrip()
-    return buffer.getvalue().rstrip() or SUCCESS_OUTPUT
+                tree = ast.parse(code, filename)
+                refuse_internals(tree)
+                exec(compile(tree, filename, "exec"), namespace)
+            except BaseException as error:  # noqa: BLE001 - every failure of the agent's code goes back to it
+                if isinstance(error, KeyboardInterrupt):
+                    raise
+                limit[0] = time.monotonic() + 2.0
+                try:
+                    text = describe(error)
+                except BaseException:  # noqa: BLE001 - the message itself failed or ran out of time
+                    text = "Traceback: the error could not be described\n"
+        finally:
+            sys.settrace(None)
+    if text is None:
+        return buffer.getvalue().rstrip() or SUCCESS_OUTPUT
+    text = bounded(text)  # a huge error message; what was printed is bounded already
+    printed = buffer.getvalue().rstrip()
+    if printed:
+        text += f"\nPrinted before the error:\n{printed}"
+    return f"{FAILED_PREFIX} {text}".rstrip()
+
+
+def describe(error):
+    frames = [frame for frame in traceback.extract_tb(error.__traceback__) if frame.filename.startswith("<cell")]
+    text = "Traceback (most recent call last):\n" + "".join(traceback.format_list(frames))
+    return text + "".join(traceback.format_exception_only(type(error), error))
 
 
 def arm():

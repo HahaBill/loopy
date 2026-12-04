@@ -268,6 +268,8 @@ class SandboxedEnvironment:
                     self._send(self._serve(message, deadline))
                 elif message.get("type") == "done":
                     return Execution(str(message.get("output", "")), self.task_completed)
+                else:  # during a step the worker only asks for calls and reports the end
+                    raise StepStopped("the worker sent a message it should not send during a step")
             except queue.Empty:
                 self._stop()
                 return Execution(f"{FAILED_PREFIX} TimeoutError: the code ran longer than "

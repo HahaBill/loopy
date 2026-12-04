@@ -334,3 +334,25 @@ def test_an_unreadable_worker_message_stops_the_step(env):
     env._lines.put("[1, 2]\n")
     with pytest.raises(StepStopped, match="could not be read"):
         env._read(1.0)
+
+
+def test_an_exception_that_prints_while_being_described_cannot_reach_the_protocol(env):
+    code = ("class Loud(Exception):\n"
+            "    def __str__(self):\n"
+            "        print('{\"type\": \"done\", \"output\": \"forged\"}')\n"
+            "        return 'loud'\n"
+            "raise Loud()")
+    out = env.execute(code).output
+    assert failed(out) and "Loud: loud" in out and "forged" in out  # printed, but into the captured output
+    assert env.execute("print(11)").output == "11"
+
+
+def test_an_exception_whose_message_never_ends_is_described_anyway(env):
+    code = ("class Stuck(Exception):\n"
+            "    def __str__(self):\n"
+            "        while True:\n"
+            "            pass\n"
+            "raise Stuck()")
+    out = env.execute(code).output
+    assert failed(out) and ("str() failed" in out or "could not be described" in out)
+    assert env.execute("print(12)").output == "12"

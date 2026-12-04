@@ -111,6 +111,18 @@ def _unchanged_except(seed: dict[str, Any], state: dict[str, Any], changed: set[
     return True
 
 
+def _same_structure(seed: dict[str, Any], state: dict[str, Any], labels_added: tuple[str, ...] = (),
+                    sections_added: tuple[tuple[str, str], ...] = ()) -> bool:
+    """No project, section or label added or removed, other than the ones the task itself may add."""
+    def keeps(before: list, now: list, allowed: tuple) -> bool:
+        return len(now) == len(set(now)) and set(before) <= set(now) <= set(before) | set(allowed)
+
+    return (sorted(p["name"] for p in state["projects"]) == sorted(p["name"] for p in seed["projects"])
+            and keeps([l["name"] for l in seed["labels"]], [l["name"] for l in state["labels"]], labels_added)
+            and keeps([(x["project"], x["name"]) for x in seed["sections"]],
+                      [(x["project"], x["name"]) for x in state["sections"]], sections_added))
+
+
 # ------------------------------------------------------------------------------------------------ kind 1: reschedule
 
 def reschedule(version: int, project: str, label: str, offset: int) -> DemoTask:
@@ -150,7 +162,9 @@ def reschedule(version: int, project: str, label: str, offset: int) -> DemoTask:
                   labeled),
             Check("noted", "Was the description of each of them changed?", noted),
             Check("rest_unchanged", "Is every other task, in every project, exactly as it was (due date, labels, "
-                                    "section, title, description)?", lambda s: _unchanged_except(start, s, changed)),
+                                    "section, title, description), with no project, section or label added or "
+                                    f"removed other than \"{label}\"?",
+                  lambda s: _unchanged_except(start, s, changed) and _same_structure(start, s, (label,))),
             Check("no_tasks_added_or_deleted", "Is the list of tasks the same as before (none added or deleted)?",
                   lambda s: task_keys(s) == task_keys(start)),
             Check("notes_say_why", f"In the {project} project, does the description of each of the tasks {listed} "
@@ -205,7 +219,7 @@ def digest(version: int, project: str, title: str, offset: int, window: int,
             return t is not None and not any(name.lower() in t["description"].lower() for name in outside)
 
         def nothing_else(state: dict[str, Any]) -> bool:  # copies of the new task are the "created" check's job
-            return (_unchanged_except(start, state, set())
+            return (_unchanged_except(start, state, set()) and _same_structure(start, state)
                     and [key for key in task_keys(state) if key != ("Inbox", title)] == task_keys(start))
 
         listed = ", ".join(f'"{n}"' for n in inside)
@@ -217,8 +231,8 @@ def digest(version: int, project: str, title: str, offset: int, window: int,
                                            f"{high}: {listed}?", lists_inside),
             Check("leaves_out_the_rest", "Does it leave out every other task (overdue, later, undated, or in another "
                                          "project)?", leaves_out),
-            Check("rest_unchanged", "Is everything else exactly as it was, with no other task added or deleted?",
-                  nothing_else),
+            Check("rest_unchanged", "Is everything else exactly as it was, with no other task, project, section or "
+                                    "label added or deleted?", nothing_else),
             Check("one_per_line_with_date", f"In the description of the task \"{title}\", is each listed task on a "
                                             "line of its own, together with its due date?", part="tasks"),
         ]
@@ -277,7 +291,10 @@ def section(version: int, project: str, label: str, name: str,
                               "their due dates kept?", moved_in),
             Check("label_removed", f"Is \"{label}\" gone from those tasks, with their other labels kept?", unlabeled),
             Check("rest_unchanged", f"Is every other task exactly as it was, including tasks in other projects "
-                                    f"that carry \"{label}\"?", lambda s: _unchanged_except(start, s, changed)),
+                                    f"that carry \"{label}\", with no other project, section or label added or "
+                                    "removed?",
+                  lambda s: _unchanged_except(start, s, changed)
+                  and _same_structure(start, s, sections_added=((project, name),))),
             Check("no_tasks_added_or_deleted", "Is the list of tasks the same as before (none added or deleted)?",
                   lambda s: task_keys(s) == task_keys(start)),
         ]
