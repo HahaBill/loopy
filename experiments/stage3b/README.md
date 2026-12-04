@@ -45,7 +45,8 @@ wrong, stop and message me.
 ## When it finishes
 
 It writes `results/pilot/stage3b/analysis_stage3.json` without printing the result, and adds a row to `LOG.md` with your
-name. Then, with `LOOPY_STAGE3_CONFIG` still set:
+name. The written comparison with GLM-5.3-Flash and GPT-6.2 Sol is `results/pilot/stage3b/FINAL_REPORT.md`. Then, with
+`LOOPY_STAGE3_CONFIG` still set:
 
 ```
 .venv/bin/python experiments/stage3/stage3.py privacy     # must print nothing
