@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import math
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -94,6 +95,9 @@ def main() -> int:
     teacher_key = args.teacher or config["teacher"]
     student_keys = args.students.split(",") if args.students else config["students"]
     kinds = args.kinds.split(",")
+    for name, chosen in (("--students", student_keys), ("--kinds", kinds)):
+        if len(set(chosen)) != len(chosen):  # a repeat would write a second run over the first one's files
+            raise SystemExit(f"{name} names something twice: {chosen}")
     for key in [teacher_key, *student_keys] + ([args.judge] if args.judge != "none" else []):
         if key not in specs:
             raise SystemExit(f"unknown model {key!r}; the config has {sorted(specs)}")
@@ -129,8 +133,8 @@ def main() -> int:
             raise SystemExit(message)
     if args.dry_run:
         return 0
-    if args.max_usd is None:
-        raise SystemExit("set --max-usd: a live run needs a hard stop")
+    if args.max_usd is None or not math.isfinite(args.max_usd) or args.max_usd <= 0:
+        raise SystemExit("set --max-usd to a positive number: a live run needs a hard stop")
     if missing:
         raise SystemExit("set the missing keys in .env first")
 
@@ -149,7 +153,9 @@ def main() -> int:
     budgets["openai.com"].partners = [budgets["nebius.com"]]
     worst = max([worst_request_usd(specs[teacher_key], output_tokens=CEILING_TOKENS)]  # a build can double to this
                 + [worst_request_usd(specs[key]) for key in student_keys]
-                + ([worst_request_usd(specs[args.judge], input_tokens=STATE_LIMIT_CHARS // 2 + 2_000)]
+                # a judged prompt is at most the state's limit plus the instructions and the question; no token is
+                # shorter than one byte, and a character is at most four bytes
+                + ([worst_request_usd(specs[args.judge], input_tokens=4 * (STATE_LIMIT_CHARS + 4_000))]
                    if args.judge != "none" else []))
     if worst >= args.max_usd:
         raise SystemExit(f"--max-usd {args.max_usd} is below one worst-case request (${worst:.4f})")
