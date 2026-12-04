@@ -29,7 +29,8 @@ from loopy.agent.llm import ModelSpec, PydanticAIChat, Reply, load_env_file  # n
 from loopy.agent.react import Budget, CostCapReached  # noqa: E402
 from loopy.demo.pipeline import build_function, run_once, use_function  # noqa: E402
 from loopy.demo.tasks import BY_ID, FAMILIES  # noqa: E402
-from loopy.eval.demo_grade import render  # noqa: E402
+from loopy.eval.demo_grade import STATE_LIMIT_CHARS, render  # noqa: E402
+from loopy.skills.teach import CEILING_TOKENS  # noqa: E402
 
 # Rough list-price dollars per call, from the experiments' means (stage 1 to 3b), for --dry-run only.
 ESTIMATE = {"teacher_run": 0.03, "build_attempt": 0.04, "student_alone": 0.015, "student_function": 0.005,
@@ -41,12 +42,21 @@ class SharedCap(Budget):
     """One provider's budget whose stop counts every provider's spend in this invocation against `max_usd`."""
 
     partners: list = dataclasses.field(default_factory=list, repr=False, compare=False)
+    next_request_usd: float = 0.0  # the most one request of this run can cost: the cap holds before it is sent
 
     def check(self) -> None:
         total = self.spent_usd + sum(partner.spent_usd for partner in self.partners)
-        if self.max_usd is not None and total >= self.max_usd:
-            raise CostCapReached(f"spent ${total:.4f} of the ${self.max_usd:.2f} cap, all providers together")
+        if self.max_usd is not None and total + self.next_request_usd > self.max_usd:
+            raise CostCapReached(f"spent ${total:.4f}; the next request could cost up to "
+                                 f"${self.next_request_usd:.4f}, which would pass the ${self.max_usd:.2f} cap "
+                                 "(all providers together)")
         super().check()
+
+
+def worst_request_usd(spec: ModelSpec, *, output_tokens: int | None = None, input_tokens: int | None = None) -> float:
+    """List price of the largest single request a model can make in this run."""
+    prompt = input_tokens if input_tokens is not None else (spec.context_budget_tokens or 128_000)
+    return spec.cost_usd(prompt, output_tokens if output_tokens is not None else spec.max_tokens)
 
 
 class ChargedChat:
@@ -137,6 +147,14 @@ def main() -> int:
                for name in ("nebius.com", "openai.com")}
     budgets["nebius.com"].partners = [budgets["openai.com"]]
     budgets["openai.com"].partners = [budgets["nebius.com"]]
+    worst = max([worst_request_usd(specs[teacher_key], output_tokens=CEILING_TOKENS)]  # a build can double to this
+                + [worst_request_usd(specs[key]) for key in student_keys]
+                + ([worst_request_usd(specs[args.judge], input_tokens=STATE_LIMIT_CHARS // 2 + 2_000)]
+                   if args.judge != "none" else []))
+    if worst >= args.max_usd:
+        raise SystemExit(f"--max-usd {args.max_usd} is below one worst-case request (${worst:.4f})")
+    for budget in budgets.values():
+        budget.next_request_usd = worst
 
     def budget_for(key: str) -> Budget:
         return budgets[provider(specs[key])]

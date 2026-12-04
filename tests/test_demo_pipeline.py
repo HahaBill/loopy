@@ -153,3 +153,20 @@ def test_the_demo_cap_counts_both_providers():
     openai.add(0.5)
     with pytest.raises(CostCapReached):
         nebius.check()  # 1.1 of 1.0, though each provider alone is under the cap
+
+
+def test_the_demo_cap_stops_before_a_request_that_could_pass_it():
+    import sys
+    from pathlib import Path
+
+    import pytest
+
+    from loopy.agent.react import CostCapReached
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "demo"))
+    from run_demo import SharedCap
+    budget = SharedCap(max_usd=1.0, provider="nebius.com", next_request_usd=0.3)
+    budget.add(0.6)
+    budget.check()  # 0.6 spent, at most 0.9 after the next request
+    budget.add(0.15)
+    with pytest.raises(CostCapReached, match="would pass"):
+        budget.check()  # 0.75 spent: the next request could reach 1.05

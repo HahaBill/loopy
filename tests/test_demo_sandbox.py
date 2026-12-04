@@ -295,3 +295,20 @@ def test_an_app_call_that_never_ends_leaves_the_account_unknown():
     with pytest.raises(RuntimeError, match="state is unknown"):
         env.reset(BY_ID["reschedule_1"].seed(TODAY))
     env.close()
+
+
+def test_the_worker_has_an_os_memory_limit(env):
+    out = env.execute("x = bytearray(3 * 1024 ** 3)").output  # 3 GB, past the 1 GB limit
+    assert failed(out) and ("MemoryError" in out or "ended the Python process" in out)
+    assert env.execute("print(9)").output == "9"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the job object is Windows only")
+def test_the_worker_cannot_start_processes_on_windows(env):
+    assert env.execute("print(1)").output == "1"
+    import ctypes
+    from ctypes import wintypes
+    in_job = wintypes.BOOL()
+    handle = wintypes.HANDLE(int(env._process._handle))
+    assert ctypes.WinDLL("kernel32").IsProcessInJob(handle, None, ctypes.byref(in_job))
+    assert in_job.value

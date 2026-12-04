@@ -9,7 +9,9 @@ to start Python), and a new empty working folder. It can reach the account only 
 and only the APIs in loopy.demo.apis are served. `api_docs` and `supervisor` are answered here; `todoist` calls go to
 the backend's methods of the same names.
 
-A step that runs past `timeout_seconds` is stopped inside the worker. One that does not stop (a C call such as a long
+The worker is also held by the operating system: at most 1 GB of memory and no child processes (a job object on
+Windows, resource limits elsewhere); if those limits cannot be set, no code runs. A step that runs past
+`timeout_seconds` is stopped inside the worker. One that does not stop (a C call such as a long
 sleep) is ended by killing the worker after a further `grace_seconds`: the account keeps every change made so far, the
 variables the code defined are lost, and the agent is told so.
 """
@@ -37,6 +39,7 @@ from loopy.demo.apis import (FAILED_PREFIX, PASSWORD, ApiError, api_descriptions
 from loopy.demo.contract import SUPERVISOR
 
 WORKER = Path(__file__).with_name("sandbox_worker.py")
+MEMORY_LIMIT_BYTES = 1 << 30  # 1 GB per worker, enforced by the operating system
 KEEP_FOR_PYTHON = ("SYSTEMROOT", "WINDIR")  # Windows needs these to start Python; nothing secret
 MAX_MESSAGE_CHARS = 1_000_000  # the longest line read from the worker; the worker keeps its own output far shorter
 OVERSIZE = "\x00oversize"  # what the reader queues instead of a line that is too long
@@ -57,13 +60,61 @@ def worker_environment() -> dict[str, str]:
     return {name: os.environ[name] for name in KEEP_FOR_PYTHON if name in os.environ}
 
 
-def _kill(process: subprocess.Popen | None, folder: str | None) -> None:
+def _limit_memory_windows(process: subprocess.Popen, limit: int) -> Any:
+    """Put the worker in a Windows job object: at most `limit` bytes of memory, no child processes, and killed
+    when the job's handle closes. Returns the handle; raises if any step fails (the caller then refuses to run)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class BasicLimits(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_ulonglong) for name in
+                    ("ReadOperationCount", "WriteOperationCount", "OtherOperationCount", "ReadTransferCount",
+                     "WriteTransferCount", "OtherTransferCount")]
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", BasicLimits), ("IoInfo", IoCounters),
+                    ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                    ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        raise OSError(ctypes.get_last_error(), "CreateJobObjectW failed")
+    limits = ExtendedLimits()
+    limits.BasicLimitInformation.LimitFlags = 0x100 | 0x2000 | 0x8  # process memory, kill on close, process count
+    limits.BasicLimitInformation.ActiveProcessLimit = 1
+    limits.ProcessMemoryLimit = limit
+    if not kernel32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        raise OSError(ctypes.get_last_error(), "SetInformationJobObject failed")
+    if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(int(process._handle))):
+        raise OSError(ctypes.get_last_error(), "AssignProcessToJobObject failed")
+    return job
+
+
+def _close_job(job: Any) -> None:
+    if job:
+        import ctypes
+        ctypes.WinDLL("kernel32").CloseHandle(job)
+
+
+def _kill(process: subprocess.Popen | None, folder: str | None, job: Any = None) -> None:
     if process is not None and process.poll() is None:
         process.kill()
         try:
             process.wait(timeout=5)
         except Exception:
             pass
+    _close_job(job)
     if folder:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -76,7 +127,9 @@ class SandboxedEnvironment:
         self.today = today or date.today()
         self.timeout_seconds = timeout_seconds
         self.grace_seconds = grace_seconds
-        self.python = python or sys.executable
+        # The base interpreter, not a virtual environment's launcher (which runs Python as a child process the
+        # memory limit would not cover). The worker needs only the standard library.
+        self.python = python or getattr(sys, "_base_executable", None) or sys.executable
         self.worker_env = worker_environment()
         self.task_completed, self.answer, self.status = False, None, None
         self._cells = itertools.count(1)
@@ -91,10 +144,25 @@ class SandboxedEnvironment:
     def _start(self) -> None:
         self._folder = tempfile.mkdtemp(prefix="loopy-demo-worker-")
         self._lines = queue.Queue()
+        posix_limit = None
+        if os.name != "nt":
+            def posix_limit() -> None:  # runs in the child before Python starts
+                import resource
+                resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
+                resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
         self._process = subprocess.Popen(
             [self.python, "-I", str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, encoding="ascii", cwd=self._folder, env=self.worker_env)
-        self._finalizer = weakref.finalize(self, _kill, self._process, self._folder)
+            stderr=subprocess.DEVNULL, text=True, encoding="ascii", cwd=self._folder, env=self.worker_env,
+            preexec_fn=posix_limit)
+        job = None
+        if os.name == "nt":
+            try:  # before the worker is sent any code; if the limit cannot be set, no code runs
+                job = _limit_memory_windows(self._process, MEMORY_LIMIT_BYTES)
+            except Exception:
+                _kill(self._process, self._folder)
+                self._process = None
+                raise RuntimeError("could not put the demo worker under a memory limit; refusing to run code")
+        self._finalizer = weakref.finalize(self, _kill, self._process, self._folder, job)
         lines = self._lines
         stdout = self._process.stdout
 
