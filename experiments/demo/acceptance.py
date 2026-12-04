@@ -4,7 +4,8 @@
     py experiments/demo/acceptance.py --env my_adapter:TodoistBackend   # a backend class (or a callable making one)
 
 For each of the nine demo tasks it checks the three things an environment must get right:
-  1. reset: after `reset(seed)`, `read_state()` equals the seed exactly (nothing missing, nothing left over);
+  1. reset: after `reset(seed)`, `read_state()` equals the seed exactly (nothing missing, nothing left over), both on
+     the first reset and on a second one after the reference solution has changed the account;
   2. the APIs: the task's reference solution, run through `execute`, passes every code check;
   3. the checks bite: right after a reset, doing nothing fails.
 An adapter is ready for the demo when every row says ok. The reference solutions are in loopy/demo/tasks.py.
@@ -87,8 +88,13 @@ def main() -> int:
             notes.append(f"code checks not passed: {failed}")
         if not execution.task_completed:
             notes.append("the reference never reached apis.supervisor.complete_task()")
-        env.reset(seed)
-        nothing_ok = task_passed(grade(task.checks(today), env.read_state())) is False
+        env.reset(seed)  # now from an account the reference changed: everything must come back
+        after = env.read_state()
+        again = differences(seed, after)
+        if again:
+            reset_ok = False
+            notes += ["after the reference ran, reset left: " + line for line in again]
+        nothing_ok = task_passed(grade(task.checks(today), after)) is False
         closer = getattr(env, "close", None)
         if callable(closer):
             closer()

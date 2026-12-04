@@ -142,6 +142,7 @@ def main() -> int:
             (out / "raw_large" / name).write_text(json.dumps(raw, indent=1, default=str), encoding="utf-8")
 
     words = {True: "pass", False: "fail", None: "ask a person"}
+    stopped = None
     try:
         for kind in kinds:
             v1 = BY_ID[f"{kind}_1"]
@@ -171,12 +172,19 @@ def main() -> int:
                     print(f"\n--- {task.task_id}, {key} alone\n{render(alone.verdicts)}")
                     table.append((kind, version, key, words[alone.passed], helped))
     except CostCapReached as error:
-        print(f"\nstopped: {error}")
+        stopped = str(error)
+        print(f"\nstopped by the spend cap: {error}")
+        with rows_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"run_name": run_name, "stopped": stopped,
+                                     "time": datetime.now().isoformat()}) + "\n")
     spent = sum(b.spent_usd for b in budgets.values())
     print(f"\n{'kind':<11} {'version':<8} {'student':<14} {'alone':<13} with the function")
     for kind, version, key, alone, helped in table:
         print(f"{kind:<11} {version:<8} {key:<14} {alone:<13} {helped}")
     print(f"spent ${spent:.4f} at list prices | rows: {rows_path.relative_to(REPO)}")
+    if stopped:
+        print("the run did not finish, so the table above is partial")
+        return 2
     return 0
 
 

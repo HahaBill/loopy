@@ -150,3 +150,44 @@ def test_reset_starts_clean(env):
     assert differences(BY_ID["reschedule_2"].seed(TODAY), env.read_state()) == []
     assert not env.task_completed
     assert env.execute("print('token' in dir())").output == "False"
+
+
+# ------------------------------------------------------------------------------------------------ the guard
+
+def test_the_guard_refuses_files_processes_network_and_new_imports(monkeypatch):
+    from loopy.demo import sandbox_worker as worker  # importing it arms nothing: only main() does
+    monkeypatch.setattr(worker, "ARMED", True)
+    for event in ("open", "os.listdir", "os.system", "os.remove", "subprocess.Popen", "socket.connect",
+                  "ctypes.dlopen", "_winapi.CreateProcess", "import", "shutil.rmtree", "urllib.Request"):
+        with pytest.raises(PermissionError):
+            worker.audit(event, ())
+    for event in ("exec", "compile", "time.sleep", "sys.settrace", "sys._getframe"):
+        worker.audit(event, ())  # what the worker and the allowed modules need
+
+
+def test_the_worker_proves_its_guard_before_running_code(env):
+    assert env.execute("print(6)").output == "6"  # the parent refuses a worker whose guard does not block files
+
+
+@pytest.mark.parametrize("code", [
+    "import calendar\nprint(calendar.sys)", "import enum\nprint(enum.bltns)", "import json\nprint(json.codecs)",
+    "import datetime\nprint(datetime.sys)", "import statistics\nprint(statistics.random)",
+])
+def test_modules_never_hand_out_another_module(env, code):
+    out = env.execute(code).output
+    assert failed(out) and "is a module; it is not available here" in out
+
+
+@pytest.mark.parametrize("code", ["import _strptime", "from _strptime import _strptime_datetime", "import json._x"])
+def test_underscore_modules_cannot_be_imported(env, code):
+    assert "CodeRefused" in env.execute(code).output
+
+
+def test_the_usual_standard_library_still_works(env):
+    code = ("import datetime, time, collections, enum, random, statistics, re, json\n"
+            "d = datetime.datetime.strptime('2026-12-07', '%Y-%m-%d').date()\n"
+            "P = collections.namedtuple('P', 'x y')\n"
+            "C = enum.Enum('C', 'RED GREEN')\n"
+            "print(d, time.strptime('2026', '%Y').tm_year, P(1, 2).x, C.RED.name, random.Random(1).random() < 1,\n"
+            "      statistics.mean([1, 2, 3]), re.findall('[0-9]', 'a1'), json.dumps([1]))")
+    assert env.execute(code).output == "2026-12-07 2026 1 RED True 2 ['1'] [1]"

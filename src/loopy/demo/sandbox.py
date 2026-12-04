@@ -101,6 +101,9 @@ class SandboxedEnvironment:
         if ready is None or ready.get("type") != "ready":
             self._stop()
             raise RuntimeError("the demo worker did not start")
+        if ready.get("guarded") is not True:  # fail closed: no agent code runs where files can still be opened
+            self._stop()
+            raise RuntimeError("the demo worker could still open files after arming its guard; refusing to run code")
 
     def _stop(self) -> None:
         if self._finalizer is not None:
