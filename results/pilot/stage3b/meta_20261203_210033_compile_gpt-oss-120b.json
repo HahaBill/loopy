@@ -1,0 +1,91 @@
+{
+  "command": "experiments/pilot/run_arm.py --config experiments/stage3b/config.json --run-name stage3b --label STAGE 3B DEEPSEEK TEACHER --condition compile --model gpt-oss-120b --tasks 0d01c76_2,0d01c76_3,13547f5_2,13547f5_3,166f4ff_2,166f4ff_3,2c544f9_2,2c544f9_3,31dc501_2,31dc501_3,3aa1a22_2,3aa1a22_3,3b8fb7a_2,3b8fb7a_3,522e5e5_2,522e5e5_3,552869a_2,552869a_3,59fae45_2,59fae45_3,5a83b05_2,5a83b05_3,83a7951_2,83a7951_3,8749218_2,8749218_3,90adc3f_2,90adc3f_3,b6d1104_2,b6d1104_3,d194965_2,d194965_3,dac78d9_2,dac78d9_3,f861c32_2,f861c32_3 --repeat 1 --max-usd 1 --skills-dir results/pilot/stage3b/raw_large/skills/shared",
+  "condition": "compile",
+  "environment": {
+    "platform": "macOS-26.4.1-arm64-arm-64bit",
+    "pydantic_ai": "2.78.0",
+    "python": "3.11.5"
+  },
+  "git": {
+    "branch": "alfredo/stage3-openai-teacher",
+    "commit": "521d1bf72baeb1329865583b40485264abbfabf2",
+    "dirty_files": [
+      "M results/spend_ledger.jsonl",
+      "?? results/env_gate/20261203_003831.json",
+      "?? results/pilot/stage3b/"
+    ]
+  },
+  "label": "STAGE 3B DEEPSEEK TEACHER",
+  "max_usd": 1.0,
+  "model": {
+    "api_key_env": "NEBIUS_API_KEY",
+    "base_url": "https://api.tokenfactory.nebius.com/v1",
+    "context_budget_tokens": 110000,
+    "extra_body": null,
+    "key": "gpt-oss-120b",
+    "max_tokens": 4000,
+    "name": "openai/gpt-oss-120b",
+    "request_timeout": 180.0,
+    "role": "small",
+    "seed": 123,
+    "temperature": 0.0,
+    "usd_per_mtok_cached_in": null,
+    "usd_per_mtok_in": 0.15,
+    "usd_per_mtok_out": 0.6
+  },
+  "model_key": "gpt-oss-120b",
+  "provider": "nebius.com",
+  "repeat": 1,
+  "run_name": "stage3b",
+  "settings": {
+    "appworld_timeout_seconds": 100,
+    "max_steps": 50,
+    "output_char_limit": 8000
+  },
+  "sha256": {
+    "config": "51239ba1a6e2433f1e13b4114fb2822d03b57c88fb3bd10ac3655fd8d64f6811",
+    "prompt": "5e72480bd4c033ea4c3d65e092ffb3ff16401fda255c8649eb8ac848ed219147",
+    "react.py": "07e3c421813c4d4127d68c5c95e776533762401468820247e3be00191cde2878",
+    "run_arm.py": "455bd45ecec0cab658acf19ecbee9b99d2acd511c67537148b9235898ec5635f",
+    "scenarios": "1cee923b140cb5c7504ae2ef5d8298a1067144c118e1144938450acc9c8709ed"
+  },
+  "started": "2026-12-03T21:00:33-05:00",
+  "task_ids": [
+    "0d01c76_2",
+    "0d01c76_3",
+    "13547f5_2",
+    "13547f5_3",
+    "166f4ff_2",
+    "166f4ff_3",
+    "2c544f9_2",
+    "2c544f9_3",
+    "31dc501_2",
+    "31dc501_3",
+    "3aa1a22_2",
+    "3aa1a22_3",
+    "3b8fb7a_2",
+    "3b8fb7a_3",
+    "522e5e5_2",
+    "522e5e5_3",
+    "552869a_2",
+    "552869a_3",
+    "59fae45_2",
+    "59fae45_3",
+    "5a83b05_2",
+    "5a83b05_3",
+    "83a7951_2",
+    "83a7951_3",
+    "8749218_2",
+    "8749218_3",
+    "90adc3f_2",
+    "90adc3f_3",
+    "b6d1104_2",
+    "b6d1104_3",
+    "d194965_2",
+    "d194965_3",
+    "dac78d9_2",
+    "dac78d9_3",
+    "f861c32_2",
+    "f861c32_3"
+  ]
+}
