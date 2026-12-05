@@ -1,0 +1,80 @@
+{
+  "name": "stage3c",
+  "teacher": "qwen3.8-27b",
+  "label": "STAGE 3C QWEN TEACHER",
+  "split": "test_normal",
+  "scenario_file": "experiments/stage2/scenarios_part_a.json",
+  "max_steps": 50,
+  "output_char_limit": 8000,
+  "appworld_timeout_seconds": 100,
+  "max_usd_per_invocation": 8.0,
+  "ledger_caps_usd": {
+    "nebius.com": 144.1
+  },
+  "ledger_reserve_usd": {
+    "nebius.com": 1.0
+  },
+  "ledger_baseline_usd": {
+    "nebius.com": 79.1
+  },
+  "reserve_for_students_usd": 15.0,
+  "teacher_prices_checked_on": "2026-12-05",
+  "notes": [
+    "DRAFT, not approved. Stage 3c: stage 3 with Qwen3.8-27B as the teacher, suggested by Bill. Drafted Dec 5, 2026 for Bill and Alfredo to review. Run with LOOPY_STAGE3_CONFIG=experiments/stage3c/config.json bash experiments/stage3/run_stage3.sh.",
+    "The teacher entry is Qwen3.8-27B's stage 1 entry (a student there) with role cloud: temperature 0, seed 123, 4000 output tokens, like every teacher before Sol. The four student entries are copied unchanged from stage 3b.",
+    "Prices read from Nebius's model page on 2026-12-05 (public endpoint, base flavour): $0.45 in, $0.10 cached in, $3.00 out, unchanged from stage 1. Nebius describes it as a reasoning model. The cached price only feeds the secondary billed_with_cached_input measure; spending stops and the primary measures use list prices, as in 3b.",
+    "Hard stop: the ledger stood at 79.10 dollars on nebius.com after stage 3b. First set to 40 dollars (copied from 3b); the calibration check on Dec 5 stopped the run (Qwen costs $0.226 a run at list price, projected $40.39 more vs $23.32 left). Raised to 65 dollars on Dec 5 after Harsh checked with the team; 85% of Qwen's input was cached, so the billed cost is about 40% of list. New requests stop 1 dollar before it. The calibration check keeps 15 dollars aside for the students."
+  ],
+  "models": {
+    "qwen3.8-27b": {
+      "role": "cloud",
+      "name": "Qwen/Qwen3.8-27B",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.45,
+      "usd_per_mtok_out": 3.0,
+      "max_tokens": 4000,
+      "context_budget_tokens": 400000,
+      "usd_per_mtok_cached_in": 0.1
+    },
+    "gpt-oss-120b": {
+      "role": "small",
+      "name": "openai/gpt-oss-120b",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.15,
+      "usd_per_mtok_out": 0.6,
+      "max_tokens": 4000,
+      "context_budget_tokens": 110000
+    },
+    "gemma-3-27b": {
+      "role": "small",
+      "name": "google/gemma-3-27b-it",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.1,
+      "usd_per_mtok_out": 0.3,
+      "context_budget_tokens": 90000
+    },
+    "minimax-m3.1-flash": {
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "role": "small",
+      "max_tokens": 4000,
+      "context_budget_tokens": 400000,
+      "name": "MiniMaxAI/MiniMax-M3.1-Flash",
+      "usd_per_mtok_in": 0.15,
+      "usd_per_mtok_out": 0.6
+    },
+    "nemotron-3-super-120b": {
+      "role": "small",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "max_tokens": 4000,
+      "name": "nvidia/nemotron-3-super-120b-a12b",
+      "usd_per_mtok_in": 0.3,
+      "usd_per_mtok_out": 0.9,
+      "context_budget_tokens": 200000
+    }
+  }
+}

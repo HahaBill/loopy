@@ -1,0 +1,58 @@
+{
+  "command": "experiments/pilot/run_arm.py --config experiments/stage3c/config.json --run-name stage3c --label STAGE 3C QWEN TEACHER --condition cloud_alone --model qwen3.8-27b --tasks 042a9fc_1,042a9fc_2,042a9fc_3 --repeat 1 --max-usd 6",
+  "condition": "cloud_alone",
+  "environment": {
+    "platform": "macOS-26.4.1-arm64-arm-64bit",
+    "pydantic_ai": "2.78.0",
+    "python": "3.11.5"
+  },
+  "git": {
+    "branch": "harsh/stage3c-qwen-setup",
+    "commit": "f0c1d5dbaca90e01ea6f3fa080bffdb7d947ad66",
+    "dirty_files": [
+      "M results/spend_ledger.jsonl",
+      "?? experiments/stage3c/",
+      "?? results/env_gate/20261203_003831.json"
+    ]
+  },
+  "label": "STAGE 3C QWEN TEACHER",
+  "max_usd": 6.0,
+  "model": {
+    "api_key_env": "NEBIUS_API_KEY",
+    "base_url": "https://api.tokenfactory.nebius.com/v1",
+    "context_budget_tokens": 400000,
+    "extra_body": null,
+    "key": "qwen3.8-27b",
+    "max_tokens": 4000,
+    "name": "Qwen/Qwen3.8-27B",
+    "request_timeout": 180.0,
+    "role": "cloud",
+    "seed": 123,
+    "temperature": 0.0,
+    "usd_per_mtok_cached_in": 0.1,
+    "usd_per_mtok_in": 0.45,
+    "usd_per_mtok_out": 3.0
+  },
+  "model_key": "qwen3.8-27b",
+  "provider": "nebius.com",
+  "repeat": 1,
+  "run_name": "stage3c",
+  "settings": {
+    "appworld_timeout_seconds": 100,
+    "max_steps": 50,
+    "output_char_limit": 8000
+  },
+  "sha256": {
+    "config": "bf40807e6a5996a5916e23a66360d22533bad83a32afe95769fc34fefa63d3c3",
+    "prompt": "5e72480bd4c033ea4c3d65e092ffb3ff16401fda255c8649eb8ac848ed219147",
+    "react.py": "07e3c421813c4d4127d68c5c95e776533762401468820247e3be00191cde2878",
+    "run_arm.py": "455bd45ecec0cab658acf19ecbee9b99d2acd511c67537148b9235898ec5635f",
+    "scenarios": "1cee923b140cb5c7504ae2ef5d8298a1067144c118e1144938450acc9c8709ed"
+  },
+  "started": "2026-12-05T12:48:59-05:00",
+  "task_ids": [
+    "042a9fc_1",
+    "042a9fc_2",
+    "042a9fc_3"
+  ]
+}

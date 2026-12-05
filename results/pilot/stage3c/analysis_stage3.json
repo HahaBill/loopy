@@ -1,0 +1,972 @@
+{
+  "status": "COMPLETE",
+  "teacher": "qwen3.8-27b",
+  "teacher_model_name": "Qwen/Qwen3.8-27B",
+  "n_scenarios": 23,
+  "config": {
+    "sha256": "12b159e3eac24986b65f7cb3fe0bc7f177c5e2009c9dfd8ebbfaa4f7dd2e3a51",
+    "teacher_entry": {
+      "role": "cloud",
+      "name": "Qwen/Qwen3.8-27B",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.45,
+      "usd_per_mtok_out": 3.0,
+      "max_tokens": 4000,
+      "context_budget_tokens": 400000,
+      "usd_per_mtok_cached_in": 0.1
+    },
+    "teacher_prices_checked_on": "2026-12-05"
+  },
+  "list_price": {
+    "cost_question": {
+      "all_four": {
+        "students": [
+          "gpt-oss-120b",
+          "gemma-3-27b",
+          "minimax-m3.1-flash",
+          "nemotron-3-super-120b"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 58,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -1.0451163955413385,
+            "3": -0.26811124846847956,
+            "10": 0.0038405530070212412,
+            "30": 0.08154106771430736
+          },
+          "function": {
+            "1": -1.1543738472145333,
+            "3": -0.09587470635413875,
+            "10": 0.27459999294699977,
+            "30": 0.3804499070330388
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.5517241379310345,
+          "3": 0.4827586206896552,
+          "10": 0.3793103448275862,
+          "30": 0.3448275862068966
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.3793103448275862,
+        "interval_95": {
+          "low": 0.32727272727272727,
+          "high": 0.43859649122807015,
+          "n_undefined_resamples": 0,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "FUNCTION IS THE BETTER BUY",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 58,
+            "pay_back": 21,
+            "median_uses_to_break_even": 1.51
+          },
+          "function": {
+            "student_scenarios": 58,
+            "pay_back": 41,
+            "median_uses_to_break_even": 2.51
+          }
+        },
+        "v1_pass_rate_alone": {
+          "gpt-oss-120b": 0.043478260869565216,
+          "gemma-3-27b": 0.21739130434782608,
+          "minimax-m3.1-flash": 0.21739130434782608,
+          "nemotron-3-super-120b": 0.5652173913043478
+        }
+      },
+      "weak": {
+        "students": [
+          "gpt-oss-120b",
+          "gemma-3-27b",
+          "minimax-m3.1-flash"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 50,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -1.039224877579207,
+            "3": -0.2570888882183715,
+            "10": 0.016658708057921356,
+            "30": 0.09487230699400495
+          },
+          "function": {
+            "1": -1.0863777364003662,
+            "3": -0.015535087471695963,
+            "10": 0.3592598396533385,
+            "30": 0.4663441045462051
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.52,
+          "3": 0.46,
+          "10": 0.38,
+          "30": 0.34
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.38,
+        "interval_95": {
+          "low": 0.2909090909090909,
+          "high": 0.4716981132075472,
+          "n_undefined_resamples": 0,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "FUNCTION IS THE BETTER BUY",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 50,
+            "pay_back": 18,
+            "median_uses_to_break_even": 1.51
+          },
+          "function": {
+            "student_scenarios": 50,
+            "pay_back": 38,
+            "median_uses_to_break_even": 2.21
+          }
+        },
+        "v1_pass_rate_alone": {
+          "gpt-oss-120b": 0.043478260869565216,
+          "gemma-3-27b": 0.21739130434782608,
+          "minimax-m3.1-flash": 0.21739130434782608
+        }
+      },
+      "middle": {
+        "students": [
+          "nemotron-3-super-120b"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 8,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -1.0740841772981837,
+            "3": -0.3223066745408003,
+            "10": -0.059184548575716756,
+            "30": 0.015993201700021498
+          },
+          "function": {
+            "1": -1.488701351779481,
+            "3": -0.49089353871167263,
+            "10": -0.14166080413794058,
+            "30": -0.04188002283115977
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.75,
+          "3": 0.625,
+          "10": 0.375,
+          "30": 0.375
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.375,
+        "interval_95": {
+          "low": 0.0,
+          "high": 0.75,
+          "n_undefined_resamples": 0,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "UNDECIDED",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 8,
+            "pay_back": 3,
+            "median_uses_to_break_even": 3.57
+          },
+          "function": {
+            "student_scenarios": 8,
+            "pay_back": 3,
+            "median_uses_to_break_even": 2.93
+          }
+        },
+        "v1_pass_rate_alone": {
+          "nemotron-3-super-120b": 0.5652173913043478
+        }
+      }
+    },
+    "accuracy": {
+      "label": "UNDECIDED",
+      "quotable_as_thesis": false,
+      "point": {
+        "D_A": 0.17368421052631577,
+        "D_A_net": 0.11729323308270675,
+        "gap_F_minus_N_diff": -0.6037593984962406,
+        "F_diff": -0.43007518796992483
+      },
+      "bootstrap": {
+        "intervals_95": {
+          "D_A": {
+            "low": -0.17566150312783568,
+            "high": 0.46511163705988706
+          },
+          "D_A_net": {
+            "low": -0.35686738558687875,
+            "high": 0.48660869723789124
+          },
+          "gap_F_minus_N_diff": {
+            "low": -1.0170888532903533,
+            "high": -0.18022890868821112
+          },
+          "F_diff": {
+            "low": -0.6766819926007797,
+            "high": -0.18342164855072468
+          }
+        },
+        "n_undefined_resamples": 0,
+        "resamples": 10000,
+        "seed": 123,
+        "unit": "scenario",
+        "interval": "percentile, 2.5 to 97.5"
+      },
+      "middle_pooled": {
+        "n": 14,
+        "note": 0.5,
+        "function": 0.2857142857142857,
+        "control": 0.21428571428571427
+      },
+      "weak_pooled": {
+        "n": 95,
+        "note": 0.3263157894736842,
+        "function": 0.7157894736842105,
+        "control": 0.15789473684210525
+      }
+    },
+    "per_student": {
+      "gpt-oss-120b": {
+        "v1_passed_alone": 1,
+        "v1_pass_rate_alone": 0.043478260869565216,
+        "units": 35,
+        "note_fixed": 2,
+        "function_fixed": 26,
+        "control_fixed": 4,
+        "harm": {
+          "test_tasks_passed_alone": 3,
+          "broken_by_note": 2,
+          "of_those_with_a_note": 2,
+          "broken_by_function": 0,
+          "of_those_with_a_function": 3
+        }
+      },
+      "gemma-3-27b": {
+        "v1_passed_alone": 5,
+        "v1_pass_rate_alone": 0.21739130434782608,
+        "units": 30,
+        "note_fixed": 9,
+        "function_fixed": 19,
+        "control_fixed": 2,
+        "harm": {
+          "test_tasks_passed_alone": 5,
+          "broken_by_note": 0,
+          "of_those_with_a_note": 1,
+          "broken_by_function": 1,
+          "of_those_with_a_function": 3
+        }
+      },
+      "minimax-m3.1-flash": {
+        "v1_passed_alone": 5,
+        "v1_pass_rate_alone": 0.21739130434782608,
+        "units": 30,
+        "note_fixed": 20,
+        "function_fixed": 23,
+        "control_fixed": 9,
+        "harm": {
+          "test_tasks_passed_alone": 11,
+          "broken_by_note": 0,
+          "of_those_with_a_note": 1,
+          "broken_by_function": 2,
+          "of_those_with_a_function": 7
+        }
+      },
+      "nemotron-3-super-120b": {
+        "v1_passed_alone": 13,
+        "v1_pass_rate_alone": 0.5652173913043478,
+        "units": 14,
+        "note_fixed": 7,
+        "function_fixed": 4,
+        "control_fixed": 3,
+        "harm": {
+          "test_tasks_passed_alone": 26,
+          "broken_by_note": 4,
+          "of_those_with_a_note": 6,
+          "broken_by_function": 2,
+          "of_those_with_a_function": 19
+        }
+      }
+    },
+    "teacher_alone": {
+      "passed": 61,
+      "tasks": 69,
+      "v1_passed": 20,
+      "mean_cost_usd_all_repeats": 0.092346
+    }
+  },
+  "billed_with_cached_input": {
+    "cost_question": {
+      "all_four": {
+        "students": [
+          "gpt-oss-120b",
+          "gemma-3-27b",
+          "minimax-m3.1-flash",
+          "nemotron-3-super-120b"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 58,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -2.967610714981474,
+            "3": -1.0553817543530486,
+            "10": -0.3861016181330972,
+            "30": -0.1948787220702548
+          },
+          "function": {
+            "1": -3.8911129244847267,
+            "3": -1.2147920858214998,
+            "10": -0.27807979228936763,
+            "30": -0.010447708423045432
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.6379310344827587,
+          "3": 0.5172413793103449,
+          "10": 0.3620689655172414,
+          "30": 0.3275862068965517
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.3620689655172414,
+        "interval_95": {
+          "low": 0.30357142857142855,
+          "high": 0.42424242424242425,
+          "n_undefined_resamples": 0,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "FUNCTION IS THE BETTER BUY",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 58,
+            "pay_back": 17,
+            "median_uses_to_break_even": 5.4
+          },
+          "function": {
+            "student_scenarios": 58,
+            "pay_back": 37,
+            "median_uses_to_break_even": 5.46
+          }
+        },
+        "v1_pass_rate_alone": {
+          "gpt-oss-120b": 0.043478260869565216,
+          "gemma-3-27b": 0.21739130434782608,
+          "minimax-m3.1-flash": 0.21739130434782608,
+          "nemotron-3-super-120b": 0.5652173913043478
+        }
+      },
+      "weak": {
+        "students": [
+          "gpt-oss-120b",
+          "gemma-3-27b",
+          "minimax-m3.1-flash"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 50,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -2.8567264136355903,
+            "3": -0.9537022250274831,
+            "10": -0.28764375901464345,
+            "30": -0.097341340153833
+          },
+          "function": {
+            "1": -3.772359232136111,
+            "3": -1.0731207926380524,
+            "10": -0.12838733881372955,
+            "30": 0.1415365051360763
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.66,
+          "3": 0.5,
+          "10": 0.36,
+          "30": 0.32
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.36,
+        "interval_95": {
+          "low": 0.26785714285714285,
+          "high": 0.45454545454545453,
+          "n_undefined_resamples": 0,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "FUNCTION IS THE BETTER BUY",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 50,
+            "pay_back": 16,
+            "median_uses_to_break_even": 5.455
+          },
+          "function": {
+            "student_scenarios": 50,
+            "pay_back": 34,
+            "median_uses_to_break_even": 5.365
+          }
+        },
+        "v1_pass_rate_alone": {
+          "gpt-oss-120b": 0.043478260869565216,
+          "gemma-3-27b": 0.21739130434782608,
+          "minimax-m3.1-flash": 0.21739130434782608
+        }
+      },
+      "middle": {
+        "students": [
+          "nemotron-3-super-120b"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 8,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -3.5228950655522935,
+            "3": -1.5645706180838355,
+            "10": -0.8791570614698745,
+            "30": -0.6833246167230285
+          },
+          "function": {
+            "1": -4.485805465568543,
+            "3": -1.924250963904771,
+            "10": -1.02770688832245,
+            "30": -0.7715514381560731
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.5,
+          "3": 0.625,
+          "10": 0.375,
+          "30": 0.375
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.375,
+        "interval_95": {
+          "low": 0.0,
+          "high": 0.75,
+          "n_undefined_resamples": 0,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "UNDECIDED",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 8,
+            "pay_back": 1,
+            "median_uses_to_break_even": 5.4
+          },
+          "function": {
+            "student_scenarios": 8,
+            "pay_back": 3,
+            "median_uses_to_break_even": 6.91
+          }
+        },
+        "v1_pass_rate_alone": {
+          "nemotron-3-super-120b": 0.5652173913043478
+        }
+      }
+    },
+    "cached_price_per_mtok": 0.1
+  },
+  "reference_glm_5_3_flash_list_price": {
+    "cost_question": {
+      "all_four": {
+        "students": [
+          "gpt-oss-120b",
+          "gemma-3-27b",
+          "minimax-m3.1-flash",
+          "nemotron-3-super-120b"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 61,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -4.028756637378328,
+            "3": -1.7808973847943412,
+            "10": -0.994146646389948,
+            "30": -0.7693607211315492
+          },
+          "function": {
+            "1": -1.8357482501691837,
+            "3": -0.322606132078177,
+            "10": 0.2069936092536736,
+            "30": 0.3583078210627745
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.2459016393442623,
+          "3": 0.21311475409836064,
+          "10": 0.09836065573770492,
+          "30": 0.13114754098360656
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.09836065573770492,
+        "interval_95": {
+          "low": 0.03389830508474576,
+          "high": 0.171875,
+          "n_undefined_resamples": 0,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "FUNCTION IS THE BETTER BUY",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 61,
+            "pay_back": 9,
+            "median_uses_to_break_even": 6.39
+          },
+          "function": {
+            "student_scenarios": 61,
+            "pay_back": 44,
+            "median_uses_to_break_even": 1.8050000000000002
+          }
+        },
+        "v1_pass_rate_alone": {
+          "gpt-oss-120b": 0.043478260869565216,
+          "gemma-3-27b": 0.21739130434782608,
+          "minimax-m3.1-flash": 0.21739130434782608,
+          "nemotron-3-super-120b": 0.5652173913043478
+        }
+      },
+      "weak": {
+        "students": [
+          "gpt-oss-120b",
+          "gemma-3-27b",
+          "minimax-m3.1-flash"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 54,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -3.9353308100462137,
+            "3": -1.732307386750803,
+            "10": -0.9612491885974124,
+            "30": -0.740946846267871
+          },
+          "function": {
+            "1": -1.9199722912071406,
+            "3": -0.3847318523015837,
+            "10": 0.1526023013153598,
+            "30": 0.30612634520591586
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.24074074074074073,
+          "3": 0.2222222222222222,
+          "10": 0.09259259259259259,
+          "30": 0.12962962962962962
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.09259259259259259,
+        "interval_95": {
+          "low": 0.021265514184397174,
+          "high": 0.1724137931034483,
+          "n_undefined_resamples": 0,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "FUNCTION IS THE BETTER BUY",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 54,
+            "pay_back": 7,
+            "median_uses_to_break_even": 10.73
+          },
+          "function": {
+            "student_scenarios": 54,
+            "pay_back": 37,
+            "median_uses_to_break_even": 1.8
+          }
+        },
+        "v1_pass_rate_alone": {
+          "gpt-oss-120b": 0.043478260869565216,
+          "gemma-3-27b": 0.21739130434782608,
+          "minimax-m3.1-flash": 0.21739130434782608
+        }
+      },
+      "middle": {
+        "students": [
+          "nemotron-3-super-120b"
+        ],
+        "n_scenarios": 23,
+        "n_pairs": 7,
+        "share_of_rent_saved_by_uses": {
+          "note": {
+            "1": -4.569557841409898,
+            "3": -2.0621636063116995,
+            "10": -1.1845756240273309,
+            "30": -0.9338362005175105
+          },
+          "function": {
+            "1": -1.3482121576086703,
+            "3": 0.03701245795809127,
+            "10": 0.5218410734064578,
+            "30": 0.660363534963134
+          }
+        },
+        "note_cheaper_share_by_uses": {
+          "1": 0.2857142857142857,
+          "3": 0.14285714285714285,
+          "10": 0.14285714285714285,
+          "30": 0.14285714285714285
+        },
+        "primary_uses": 10,
+        "note_cheaper_share": 0.14285714285714285,
+        "interval_95": {
+          "low": 0.0,
+          "high": 0.5,
+          "n_undefined_resamples": 3,
+          "resamples": 10000,
+          "seed": 123,
+          "uses": 10
+        },
+        "label": "UNDECIDED",
+        "beats_renting_note_eligible": {
+          "note": {
+            "student_scenarios": 7,
+            "pay_back": 2,
+            "median_uses_to_break_even": 2.9
+          },
+          "function": {
+            "student_scenarios": 7,
+            "pay_back": 7,
+            "median_uses_to_break_even": 2.71
+          }
+        },
+        "v1_pass_rate_alone": {
+          "nemotron-3-super-120b": 0.5652173913043478
+        }
+      }
+    },
+    "accuracy": {
+      "label": "CATCHES UP",
+      "quotable_as_thesis": true,
+      "point": {
+        "D_A": 0.4642857142857143,
+        "D_A_net": 0.36111111111111116,
+        "gap_F_minus_N_diff": -0.4126984126984128,
+        "F_diff": 0.051587301587301515
+      },
+      "bootstrap": {
+        "intervals_95": {
+          "D_A": {
+            "low": 0.13723890551795942,
+            "high": 0.7213642213642214
+          },
+          "D_A_net": {
+            "low": 0.021921559803039118,
+            "high": 0.6809607351712614
+          },
+          "gap_F_minus_N_diff": {
+            "low": -0.698874562937063,
+            "high": -0.0660228780797417
+          },
+          "F_diff": {
+            "low": -0.11904761904761907,
+            "high": 0.2149532710280374
+          }
+        },
+        "n_undefined_resamples": 0,
+        "resamples": 10000,
+        "seed": 123,
+        "unit": "scenario",
+        "interval": "percentile, 2.5 to 97.5"
+      },
+      "middle_pooled": {
+        "n": 14,
+        "note": 0.7142857142857143,
+        "function": 0.8571428571428571,
+        "control": 0.21428571428571427
+      },
+      "weak_pooled": {
+        "n": 108,
+        "note": 0.25,
+        "function": 0.8055555555555556,
+        "control": 0.1111111111111111
+      }
+    },
+    "per_student": {
+      "gpt-oss-120b": {
+        "v1_passed_alone": 1,
+        "v1_pass_rate_alone": 0.043478260869565216,
+        "units": 41,
+        "note_fixed": 2,
+        "function_fixed": 33,
+        "control_fixed": 1,
+        "harm": {
+          "test_tasks_passed_alone": 3,
+          "broken_by_note": 1,
+          "of_those_with_a_note": 1,
+          "broken_by_function": 1,
+          "of_those_with_a_function": 3
+        }
+      },
+      "gemma-3-27b": {
+        "v1_passed_alone": 5,
+        "v1_pass_rate_alone": 0.21739130434782608,
+        "units": 33,
+        "note_fixed": 9,
+        "function_fixed": 24,
+        "control_fixed": 2,
+        "harm": {
+          "test_tasks_passed_alone": 5,
+          "broken_by_note": 1,
+          "of_those_with_a_note": 2,
+          "broken_by_function": 1,
+          "of_those_with_a_function": 5
+        }
+      },
+      "minimax-m3.1-flash": {
+        "v1_passed_alone": 5,
+        "v1_pass_rate_alone": 0.21739130434782608,
+        "units": 34,
+        "note_fixed": 16,
+        "function_fixed": 30,
+        "control_fixed": 9,
+        "harm": {
+          "test_tasks_passed_alone": 11,
+          "broken_by_note": 0,
+          "of_those_with_a_note": 2,
+          "broken_by_function": 0,
+          "of_those_with_a_function": 11
+        }
+      },
+      "nemotron-3-super-120b": {
+        "v1_passed_alone": 13,
+        "v1_pass_rate_alone": 0.5652173913043478,
+        "units": 14,
+        "note_fixed": 10,
+        "function_fixed": 12,
+        "control_fixed": 3,
+        "harm": {
+          "test_tasks_passed_alone": 26,
+          "broken_by_note": 0,
+          "of_those_with_a_note": 4,
+          "broken_by_function": 2,
+          "of_those_with_a_function": 26
+        }
+      }
+    },
+    "teacher_alone": {
+      "passed": 65,
+      "tasks": 69,
+      "v1_passed": 23,
+      "mean_cost_usd_all_repeats": 0.022136
+    }
+  },
+  "functions": {
+    "built": 18,
+    "failed_validation": 2,
+    "skipped_cloud_failed": 3
+  },
+  "notes": {
+    "gpt-oss-120b": {
+      "failed_validation": 16,
+      "built": 3,
+      "skipped_small_passed": 1,
+      "skipped_cloud_failed": 3
+    },
+    "gemma-3-27b": {
+      "built": 9,
+      "failed_validation": 7,
+      "skipped_small_passed": 5,
+      "skipped_cloud_failed": 2
+    },
+    "minimax-m3.1-flash": {
+      "skipped_small_passed": 5,
+      "built": 12,
+      "failed_validation": 4,
+      "skipped_cloud_failed": 2
+    },
+    "nemotron-3-super-120b": {
+      "skipped_small_passed": 13,
+      "built": 10
+    }
+  },
+  "cost_and_steps_by_arm": {
+    "gpt-oss-120b": {
+      "small_alone": {
+        "runs": 69,
+        "passed": 4,
+        "mean_cost_usd": 0.01222,
+        "median_steps": 13,
+        "stop_reasons": {
+          "completed": 69
+        }
+      },
+      "coach_checked": {
+        "runs": 6,
+        "passed": 2,
+        "mean_cost_usd": 0.012094,
+        "median_steps": 10.5,
+        "stop_reasons": {
+          "completed": 6
+        }
+      },
+      "compile": {
+        "runs": 36,
+        "passed": 30,
+        "mean_cost_usd": 0.001895,
+        "median_steps": 2.0,
+        "stop_reasons": {
+          "completed": 36
+        }
+      },
+      "generic_note": {
+        "runs": 35,
+        "passed": 4,
+        "mean_cost_usd": 0.011989,
+        "median_steps": 13,
+        "stop_reasons": {
+          "completed": 35
+        }
+      }
+    },
+    "gemma-3-27b": {
+      "small_alone": {
+        "runs": 69,
+        "passed": 10,
+        "mean_cost_usd": 0.010487,
+        "median_steps": 14,
+        "stop_reasons": {
+          "completed": 69
+        }
+      },
+      "coach_checked": {
+        "runs": 18,
+        "passed": 10,
+        "mean_cost_usd": 0.010895,
+        "median_steps": 11.5,
+        "stop_reasons": {
+          "completed": 18
+        }
+      },
+      "compile": {
+        "runs": 36,
+        "passed": 26,
+        "mean_cost_usd": 0.002204,
+        "median_steps": 2.0,
+        "stop_reasons": {
+          "completed": 36
+        }
+      },
+      "generic_note": {
+        "runs": 30,
+        "passed": 2,
+        "mean_cost_usd": 0.012048,
+        "median_steps": 14.5,
+        "stop_reasons": {
+          "completed": 30
+        }
+      }
+    },
+    "minimax-m3.1-flash": {
+      "small_alone": {
+        "runs": 69,
+        "passed": 16,
+        "mean_cost_usd": 0.067566,
+        "median_steps": 26,
+        "stop_reasons": {
+          "completed": 48,
+          "max_steps": 21
+        }
+      },
+      "coach_checked": {
+        "runs": 24,
+        "passed": 21,
+        "mean_cost_usd": 0.029334,
+        "median_steps": 14.0,
+        "stop_reasons": {
+          "max_steps": 2,
+          "completed": 22
+        }
+      },
+      "compile": {
+        "runs": 36,
+        "passed": 29,
+        "mean_cost_usd": 0.036067,
+        "median_steps": 18.5,
+        "stop_reasons": {
+          "completed": 32,
+          "max_steps": 4
+        }
+      },
+      "generic_note": {
+        "runs": 30,
+        "passed": 9,
+        "mean_cost_usd": 0.107957,
+        "median_steps": 39.5,
+        "stop_reasons": {
+          "max_steps": 11,
+          "completed": 19
+        }
+      }
+    },
+    "nemotron-3-super-120b": {
+      "small_alone": {
+        "runs": 69,
+        "passed": 39,
+        "mean_cost_usd": 0.048443,
+        "median_steps": 15,
+        "stop_reasons": {
+          "completed": 66,
+          "max_steps": 3
+        }
+      },
+      "coach_checked": {
+        "runs": 20,
+        "passed": 9,
+        "mean_cost_usd": 0.055661,
+        "median_steps": 18.5,
+        "stop_reasons": {
+          "completed": 20
+        }
+      },
+      "compile": {
+        "runs": 36,
+        "passed": 26,
+        "mean_cost_usd": 0.026791,
+        "median_steps": 2.5,
+        "stop_reasons": {
+          "completed": 33,
+          "max_steps": 3
+        }
+      },
+      "generic_note": {
+        "runs": 14,
+        "passed": 3,
+        "mean_cost_usd": 0.062334,
+        "median_steps": 21.0,
+        "stop_reasons": {
+          "completed": 14
+        }
+      }
+    }
+  },
+  "teacher_cached_input_share": 0.8913038479612124,
+  "run_facts": {
+    "rows": 390,
+    "redone": 0,
+    "commits": [
+      "f0c1d5dbaca90e01ea6f3fa080bffdb7d947ad66"
+    ],
+    "cost_usd_on_rows_list_price": 15.760714,
+    "build_cost_usd_list_price": 10.659832,
+    "first_started": "2026-12-05T12:49:00-05:00",
+    "last_finished": "2026-12-05T16:33:30-05:00"
+  }
+}
