@@ -1,0 +1,21 @@
+{
+  "appworld": {
+    "appworld_version": "0.1.3.post1",
+    "patched": {
+      "timeout_call": false,
+      "winloop_policy": false
+    }
+  },
+  "finished": "2026-12-05T12:50:42-05:00",
+  "ledger_total_after": 79.776431,
+  "summary": {
+    "cloud_calls": 95,
+    "cost_usd": 0.677601,
+    "input_tokens": 1391546,
+    "n_passed": 3,
+    "n_runs": 3,
+    "output_tokens": 17135,
+    "pass_rate": 1.0,
+    "wall_seconds": 99.9
+  }
+}
