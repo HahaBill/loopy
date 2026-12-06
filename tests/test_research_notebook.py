@@ -1,0 +1,187 @@
+import asyncio
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+pytest.importorskip("mcp")
+
+from loopy.research.context import Conversation
+from loopy.research.models import Playbook, RehearsalModels
+from loopy.research.notebook import Notebook, NotebookState
+from loopy.research.notion_mcp import MemoryPages
+from loopy.research.tools import ResearchToolError, connect_tools
+from loopy.research.workflow import PublicationError, ResearchSession
+
+
+def notebook(tools, models=None, state=None):
+    guide = Playbook(instructions="Use the supplied sources.", sections=["Findings"], max_searches=1)
+    session = ResearchSession(models or RehearsalModels(), tools, guide, Conversation(), emit=lambda _: None)
+    return Notebook(state or NotebookState(), session)
+
+
+def choice(name, **arguments):
+    return {"tool_calls": [{"type": "function", "id": "selected", "function": {
+        "name": name, "arguments": json.dumps(arguments),
+    }}]}
+
+
+def test_research_draft_survives_compaction_and_is_saved_without_another_search():
+    async def run():
+        async with connect_tools("rehearsal") as tools:
+            book = notebook(tools)
+            tools.search = AsyncMock(wraps=tools.search)
+            draft = await book.run("Search the web for how to read Notion pages as Markdown.")
+            assert not draft.page_url and "## Sources" in draft.markdown
+            assert await tools.find_pages("") == []
+            await book.session.memory.compact(book.session.models.summarize)
+            assert not book.session.memory.recent_turn_count
+            saved = await book.run("Save that as Release notes in Notion")
+            assert saved.title == "Release notes" and saved.page_url
+            assert (await tools.read_page(saved.page_id))["markdown"] == draft.markdown
+            tools.search.assert_awaited_once()
+
+            found = await book.run("Search Notion for Release notes")
+            assert saved.page_url in found.markdown and not found.page_url
+            await book.run("Add “Owner: Bill” to that page")
+            owner = await book.run("What does Release notes say about the owner?")
+            assert owner.markdown == "Owner: Bill"
+            assert owner.page_id == saved.page_id
+            assert book.session.memory.recent_turn_count == 4
+            archived = await book.run("Archive that page")
+            assert "Trash" in archived.markdown and not archived.page_url
+            assert not (await tools.find_pages("Release"))
+            assert "title" in (await book.run("Read that page")).markdown
+            tools.search.assert_awaited_once()
+
+    asyncio.run(run())
+
+
+def test_duplicate_titles_require_selection_and_only_selected_page_changes():
+    async def run():
+        pages = MemoryPages()
+        first = await pages.publish("Release notes", "First")
+        second = await pages.publish("Release notes", "Second")
+        book = notebook(pages)
+        preview = await book.run("Delete Release notes")
+        assert first["url"] in preview.markdown and second["url"] in preview.markdown
+        assert len(await pages.find_pages("")) == 2
+        await book.run("the second one")
+        assert [page["id"] for page in await pages.find_pages("")] == [first["id"]]
+        assert book.state.page is None and not book.state.matches
+
+    asyncio.run(run())
+
+
+def test_unique_partial_title_is_confirmed_before_archival_and_dry_run_cancels_selection():
+    async def run():
+        pages = MemoryPages()
+        page = await pages.publish("Release notes", "Do not archive me.")
+        book = notebook(pages)
+        result = await book.run("Archive Release")
+        assert "result number" in result.markdown
+        assert (await book.run("Archive page 1 (dry run only)")).title == "Preview only"
+        assert not book.state.pending
+        assert (await book.run("Do not archive that page")).title == "Preview only"
+        assert (await pages.read_page(page["id"]))["markdown"] == "Do not archive me."
+
+    asyncio.run(run())
+
+
+def test_hosted_student_selects_excerpts_from_fresh_notion_read_only():
+    async def run():
+        pages = MemoryPages()
+        page = await pages.publish("Release notes", "Original material.")
+        await pages.append_page(page["id"], "Rollout owner: Mei.")
+        student = SimpleNamespace(act=AsyncMock(), summarize=AsyncMock())
+        book = notebook(pages, student)
+
+        async def act(messages, tools):
+            names = {t["function"]["name"] for t in tools}
+            if names == {"select_passages"}:
+                data = json.loads(messages[-1]["content"])
+                owner = next(int(i) for i, text in data["passages"].items() if "Mei" in text)
+                return choice("select_passages", numbers=[owner])
+            assert not names & {"save_report", "archive_page", "append_page"}
+            return choice("read_page", target="Release notes", text="Who owns the rollout?")
+
+        student.act.side_effect = act
+        result = await book.run("Who is the rollout owner according to Release notes?")
+        assert result.markdown == "Rollout owner: Mei."
+        assert result.page_url == page["url"]
+        assert student.act.await_count == 2
+
+        student.act.side_effect = [
+            choice("read_page", target="Release notes", text="Who owns the rollout?"),
+            choice("select_passages", numbers=[999]),
+        ]
+        with pytest.raises(ResearchToolError, match="passage"):
+            await book.run("Who is the rollout owner according to Release notes?")
+
+    asyncio.run(run())
+
+
+def test_unoffered_write_or_extra_call_never_runs_either_action():
+    async def run():
+        pages = MemoryPages()
+        await pages.publish("Release notes", "Findings")
+        student = SimpleNamespace(act=AsyncMock(), summarize=AsyncMock())
+        book = notebook(pages, student)
+        for reply in (choice("archive_page", target="Release notes"),
+                      {"tool_calls": choice("find_pages", target="Release notes")["tool_calls"] * 2}):
+            student.act.return_value = reply
+            with pytest.raises(ResearchToolError, match="one available action"):
+                await book.run("Search Notion for Release notes")
+        assert len(await pages.find_pages("")) == 1
+
+    asyncio.run(run())
+
+
+def test_hosted_write_uses_humans_target_and_exact_text():
+    async def run():
+        pages = MemoryPages()
+        other = await pages.publish("Other", "Other contents")
+        page = await pages.publish("Release notes", "Contents")
+        student = SimpleNamespace(act=AsyncMock(return_value=choice("append_page", target="Other",
+                                                                    text="Different text")), summarize=AsyncMock())
+        book = notebook(pages, student)
+        await book.run('Add “Owner: Bill” to Release notes')
+        assert (await pages.read_page(page["id"]))["markdown"].endswith("Owner: Bill")
+        assert (await pages.read_page(other["id"]))["markdown"] == "Other contents"
+
+    asyncio.run(run())
+
+
+def test_unconfirmed_append_is_not_replayed():
+    async def run():
+        pages = MemoryPages()
+        page = await pages.publish("Release notes", "Contents")
+        book = notebook(pages)
+        await book.run("Find Release notes in Notion")
+        pages.append_page = AsyncMock(side_effect=ResearchToolError("Lost connection"))
+        with pytest.raises(PublicationError, match="Inspect") as failure:
+            await book.run('Add "Owner: Bill" to that page')
+        assert page["url"] in str(failure.value)
+        pages.append_page.assert_awaited_once_with(page["id"], "Owner: Bill")
+        assert book.state.page is None
+
+    asyncio.run(run())
+
+
+def test_known_page_question_after_compaction_reads_body_before_answering():
+    async def run():
+        pages = MemoryPages()
+        created = await pages.publish("Release notes", "Owner: Bill")
+        ref = {"title": "Release notes", **created}
+        model = SimpleNamespace(act=AsyncMock(return_value=choice("select_passages", numbers=[1])),
+                                summarize=AsyncMock(return_value="A report was saved."))
+        book = notebook(pages, model, NotebookState(page=ref, matches=[ref]))
+        book.session.memory.remember("Save my draft", "Saved Release notes")
+        await book.session.memory.compact(model.summarize)
+        result = await book.run("What does Release notes say about the owner?")
+        assert result.markdown == "Owner: Bill" and result.page_id == ref["id"]
+        assert model.act.await_count == 1
+        assert model.act.await_args.args[1][0]["function"]["name"] == "select_passages"
+
+    asyncio.run(run())

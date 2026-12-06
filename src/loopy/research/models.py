@@ -185,7 +185,9 @@ class RehearsalModels:
                 {"heading": heading, "text": source["snippet"], "source_ids": [source["id"]]}
                 for heading, source in zip(self.headings, sources)
             ]
-            name, arguments = "publish_brief", {"title": topic[:240], "sections": sections}
+            offered = {tool["function"]["name"] for tool in tools}
+            name = "draft_brief" if "draft_brief" in offered else "publish_brief"
+            arguments = {"title": topic[:240], "sections": sections}
         return {"role": "assistant", "content": None, "tool_calls": [{
             "id": f"rehearsal_{name}_{len(messages)}", "type": "function",
             "function": {"name": name, "arguments": json.dumps(arguments)},

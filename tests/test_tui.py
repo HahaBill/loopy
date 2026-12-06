@@ -1,4 +1,5 @@
 import asyncio
+import re
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 
@@ -66,9 +67,19 @@ def test_model_errors_are_shown_in_the_chat():
     asyncio.run(scenario())
 
 
-def test_chat_research_publishes_followup_compacts_and_returns_to_ordinary_history(tmp_path, monkeypatch):
+def test_chat_research_saves_the_draft_and_reads_the_same_page_after_compaction(tmp_path, monkeypatch):
     pytest.importorskip("mcp")
+    from loopy.research.tools import ResearchTools
+
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    original = ResearchTools.publish
+    writes = []
+
+    async def publish(tools, title, markdown):
+        writes.append((title, markdown))
+        return await original(tools, title, markdown)
+
+    monkeypatch.setattr(ResearchTools, "publish", publish)
 
     async def scenario():
         app = LoopyApp(ModelChoice(offline_model(delay=0), "offline", runs_locally=True), context_budget=6200)
@@ -76,20 +87,39 @@ def test_chat_research_publishes_followup_compacts_and_returns_to_ordinary_histo
             await send(app, pilot, "hello")
             await send(app, pilot, "/research How can an AI assistant connect to Notion with MCP?")
             trace = str(app.query_one(ResearchTrace).content)
-            assert all(term in trace for term in ["Saved playbook", "Teacher instructions", "Search template",
-                                                  "Web MCP · search", "Notion MCP · read back"])
+            assert all(term in trace for term in ["Saved playbook", "Teacher instructions",
+                                                  "Search template", "Web MCP · search"])
             first = app.query(AssistantMessage).last().source
-            assert "## Sources" in first and "**Verified page**" in first
-            first_url = first.split("`")[-2]
-            assert first_url.startswith("memory://notion/")
+            assert "## Sources" in first and "memory://notion/" not in first
             await send(app, pilot, "How can I retrieve a Notion page as Markdown and verify its saved content?")
             assert "Reused playbook" in str(app.query(ResearchTrace).last().content)
-            second = app.query(AssistantMessage).last().source
-            assert "**Verified page**" in second and first_url not in second
-            assert app.research.completed == 2
-            await send(app, pilot, "/research context")
+            draft = app.query(AssistantMessage).last().source
+            assert draft != first and "## Sources" in draft and writes == []
+            assert app.research.memory.compactions >= 1
+
+            await send(app, pilot, "Save that to Notion as Release notes")
+            assert writes == [("Release notes", draft)]
+            assert "Notion MCP · read back" in str(app.query(ResearchTrace).last().content)
+            saved_url = re.search(r"memory://notion/[\w-]+", app.query(AssistantMessage).last().source).group()
+            await send(app, pilot, "Find Release notes in Notion")
+            assert saved_url in app.query(AssistantMessage).last().source
+            await send(app, pilot, "What does Release notes say about Markdown?")
+            assert "markdown" in app.query(AssistantMessage).last().source.lower()
+            assert "Notion MCP · read page" in str(app.query(ResearchTrace).last().content)
+            await send(app, pilot, "Add “Owner: Bill” to that page")
+            assert "Owner: Bill" in app.query(AssistantMessage).last().source
+
+            before = app.research.memory.compactions
+            await send(app, pilot, "/compact")
+            await send(app, pilot, "/context")
             memory = str(app.query(ResearchTrace).last().content)
-            assert "Compactions  1" in memory and first_url in memory
+            assert f"Compactions  {before + 1}" in memory and saved_url in memory
+            await send(app, pilot, "What does Release notes say about the owner?")
+            assert "Owner: Bill" in app.query(AssistantMessage).last().source
+            await send(app, pilot, "Archive that page")
+            assert "Trash" in app.query(AssistantMessage).last().source
+            await send(app, pilot, "Find Release notes in Notion")
+            assert "No matching pages" in app.query(AssistantMessage).last().source
             await send(app, pilot, "/research exit")
             await send(app, pilot, "/context")
             assert any("Compactions  0" in str(widget.content) for widget in app.query(Static))
@@ -118,6 +148,8 @@ def test_research_mode_selection_and_ambiguous_write_restore_chat(tmp_path, monk
             await send(app, pilot, "Axolotl longevity")
             assert app.research.mode == "rehearsal" and app.research.completed == 0
             await send(app, pilot, "How does MCP connect an AI assistant to Notion?")
+            interrupted.assert_not_awaited()
+            await send(app, pilot, "Save that to Notion as Release notes")
             interrupted.assert_awaited_once()
             assert app.research is None
             assert "Check the destination" in str(app.query(ErrorMessage).last().content)
@@ -148,7 +180,8 @@ def test_second_submission_and_new_chat_during_publication_do_not_replay_write(t
         app = offline_app()
         async with app.run_test() as pilot:
             prompt = app.query_one("#prompt", Input)
-            prompt.value = "/research How does MCP connect to Notion?"
+            await send(app, pilot, "/research How does MCP connect to Notion?")
+            prompt.value = "Save that to Notion as Release notes"
             await pilot.press("enter", "enter")
             await asyncio.wait_for(started.wait(), timeout=10)
             try:
@@ -157,9 +190,11 @@ def test_second_submission_and_new_chat_during_publication_do_not_replay_write(t
             finally:
                 release.set()
             await app.workers.wait_for_complete()
-            assert writes == ["How does MCP connect to Notion?"]
-            assert "Verified page" in app.query_one(AssistantMessage).source
+            assert writes == ["Release notes"]
+            assert "memory://notion/" in app.query(AssistantMessage).last().source
             await pilot.press("ctrl+n")
             assert app.research is None and not app.query(AssistantMessage)
+            await send(app, pilot, "/research Find Release notes in Notion")
+            assert "No matching pages" in app.query(AssistantMessage).last().source
 
     asyncio.run(scenario())

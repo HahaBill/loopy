@@ -12,7 +12,7 @@ from .chat import MODES, context_text, playbook_lines, playbook_path as _playboo
 SAMPLE_QUESTION = "How does MCP connect an AI assistant to Notion?"
 
 
-def _brief(console: Console, result) -> None:
+def _brief(console: Console, result, *, page_label: str = "Verified page") -> None:
     console.print()
     console.print(_text(result.title, "bold cyan"))
     for line in result.markdown.splitlines():
@@ -22,12 +22,14 @@ def _brief(console: Console, result) -> None:
             console.print(_text(line[3:], "bold"))
         else:
             console.print(_text(line))
-    console.print(_text(f"Verified page  {result.page_url}", "bold green"))
+    if result.page_url:
+        console.print(_text(f"{page_label}  {result.page_url}", "bold green"))
 
 
 async def _run(args, console: Console) -> None:
     from .context import Conversation
     from .models import model_pair
+    from .notebook import Notebook, NotebookState
     from .tools import connect_tools
     from .workflow import PublicationError, ResearchSession, load_playbook
 
@@ -46,11 +48,13 @@ async def _run(args, console: Console) -> None:
                 console.print(_text(line))
         session = ResearchSession(models, tools, playbook, memory, emit=lambda event: console.print(_text(event)))
 
+        notebook = Notebook(NotebookState(), session) if args.interactive else None
+
         async def ask(question: str) -> None:
             console.print()
             console.print(_text(question, "bold"))
             try:
-                result = await session.run(question)
+                result = await notebook.run(question) if notebook else await session.run(question)
             except PublicationError:
                 raise
             except (ValueError, RuntimeError) as error:
@@ -58,13 +62,13 @@ async def _run(args, console: Console) -> None:
                     raise
                 console.print(_text(f"Question failed. {error}", "red"))
                 return
-            _brief(console, result)
+            _brief(console, result, page_label="Page" if notebook else "Verified page")
 
         if args.question or not args.interactive:
             await ask(args.question or SAMPLE_QUESTION)
         if not args.interactive:
             return
-        console.print(_text("Ask another research question, inspect memory with /context, or leave with /quit."))
+        console.print(_text("Ask a web question or work with a Notion page. Use /compact to summarize, /context to inspect memory, or /quit to leave."))
         while True:
             try:
                 question = (await asyncio.to_thread(console.input, "Research › ")).strip()
@@ -72,10 +76,12 @@ async def _run(args, console: Console) -> None:
                 return
             if question == "/quit":
                 return
-            if question == "/context":
-                console.print(_text(context_text(memory)))
+            if question in {"/compact", "/context"}:
+                if question == "/compact" and not await memory.compact(models.summarize):
+                    console.print(_text("No completed turns to compact."))
+                console.print(_text(context_text(memory, models.student_name)))
             elif question.startswith("/"):
-                console.print(_text("Available commands are /context and /quit."))
+                console.print(_text("Available commands are /compact, /context and /quit."))
             elif question:
                 await ask(question)
 

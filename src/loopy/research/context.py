@@ -137,6 +137,7 @@ class Conversation:
         self.response_reserve = response_reserve
         self._notes = _Notes()
         self.compactions = 0
+        self.last_compaction_method: str | None = None
         self._turns: list[_RememberedTurn] = []
         self._lock = asyncio.Lock()
 
@@ -154,7 +155,18 @@ class Conversation:
     def summary(self) -> str:
         return self._notes.text
 
-    async def _compact(self, turns: Sequence[Turn], summarize: Summarize) -> _Notes:
+    async def compact(self, summarize: Summarize) -> bool:
+        """Fold all completed turns into the rolling notes. Return whether any were folded."""
+        async with self._lock:
+            if not self._turns:
+                return False
+            await self._compact_prefix(len(self._turns), summarize)
+            return True
+
+    async def _compact_prefix(self, count: int, summarize: Summarize) -> None:
+        # Both callers hold the lock. A new completed turn can still be appended
+        # by remember() while the summarizer is running, so remove only this prefix.
+        turns = [turn.text for turn in self._turns[:count]]
         limit = self.token_budget - self.response_reserve
         note_limit = min(2400, limit // 4)
         previous = self._notes
@@ -171,7 +183,7 @@ class Conversation:
             ]
             room = limit - count_tokens(envelope)
             if room < 24:
-                return _notes(previous, turns[start:], "", note_limit)
+                break
             rows: list[Turn] = []
             while start + len(rows) < len(turns):
                 turn = turns[start + len(rows)]
@@ -196,10 +208,19 @@ class Conversation:
             except Exception:
                 digest = ""
             if not digest:
-                return _notes(previous, turns[start:], "", note_limit)
+                break
             previous = _notes(previous, turns[start:end], digest, note_limit)
             start = end
-        return previous
+        method = "model"
+        if start < len(turns):
+            previous = _notes(previous, turns[start:], "", note_limit)
+            method = "model + local excerpts" if start else "local excerpts"
+        if not previous.text:
+            raise ValueError("The context budget is too small to retain conversation notes.")
+        self._notes = previous
+        self.last_compaction_method = method
+        del self._turns[:count]
+        self.compactions += 1
 
     async def messages(
         self, system: str, user: str, pending: list[dict], schemas: list[dict], summarize: Summarize,
@@ -227,9 +248,7 @@ class Conversation:
                     used -= turns[cut].cost
                     cut += 1
                 if cut:
-                    self._notes = await self._compact([turn.text for turn in turns[:cut]], summarize)
-                    del self._turns[:cut]
-                    self.compactions += 1
+                    await self._compact_prefix(cut, summarize)
 
             summary = _clip(self.summary, space - used - _message_cost(_history("")))
             history = [_history(summary)] if summary else []

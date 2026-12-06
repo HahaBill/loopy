@@ -95,5 +95,13 @@ class ChatSession:
                         yield delta
             memory.remember_run(prompt, result.response.text or "", result.new_messages())
 
+    async def compact(self) -> bool:
+        memory = self.memory
+        async with memory.stream_lock:
+            changed = await memory.compact(self._summarize)
+            if changed:
+                await memory.prepare("", self._summarize)
+            return changed
+
     def new_chat(self) -> None:
         self.memory = _ChatMemory(self.memory.token_budget, self.memory.response_reserve)

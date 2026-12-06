@@ -30,6 +30,60 @@ def test_short_conversation_keeps_verbatim_turns_and_native_tool_messages():
     assert conversation.compactions == 0
 
 
+def test_on_demand_compaction_replaces_one_turn_and_passes_notes_to_followup():
+    conversation = Conversation()
+    page = "https://team.notion.site/roadmap"
+    original = f"The roadmap is at {page}.\n" + "detail " * 40
+
+    async def summarize(text):
+        assert json.loads(text) == {"previous_summary": "", "user_assistant_pairs": [["Find it", original]]}
+        # A turn completed while the summary is in flight must survive verbatim.
+        conversation.remember("Who owns it?", "Mina")
+        return "The user located the roadmap."
+
+    async def run():
+        assert conversation.last_compaction_method is None
+        assert not await conversation.compact(never_summarize)
+        conversation.remember("Find it", original)
+        assert await conversation.compact(summarize)
+        assert conversation.last_compaction_method == "model"
+        assert conversation.compactions == 1
+        assert conversation.recent_turn_count == 1
+        messages = await conversation.messages("System", "Where is it?", [], [], never_summarize)
+        assert [msg["role"] for msg in messages] == ["system", "assistant", "user", "assistant", "user"]
+        assert "The user located the roadmap." in messages[1]["content"] and page in messages[1]["content"]
+        assert "detail" not in messages[1]["content"]
+        assert [msg["content"] for msg in messages[2:]] == ["Who owns it?", "Mina", "Where is it?"]
+
+        async def update(text):
+            assert json.loads(text) == {"previous_summary": conversation.summary,
+                                        "user_assistant_pairs": [["Who owns it?", "Mina"]]}
+            return "Mina owns the roadmap."
+
+        assert await conversation.compact(update)
+        assert not await conversation.compact(never_summarize)
+        assert conversation.recent_turn_count == 0 and conversation.compactions == 2
+        assert "Mina owns the roadmap." in conversation.summary and page in conversation.summary
+
+    asyncio.run(run())
+
+
+def test_on_demand_compaction_reports_partial_model_outage_across_chunks():
+    conversation = Conversation(1800, 200)
+    conversation.remember("Find the first report", "a" * 1500)
+    conversation.remember("Who owns it?", "Decision: Mina owns the report.")
+
+    async def summarize(text):
+        if json.loads(text)["previous_summary"]:
+            raise TimeoutError
+        return "The first report is ready."
+
+    assert asyncio.run(conversation.compact(summarize))
+    assert conversation.last_compaction_method == "model + local excerpts"
+    assert "The first report is ready." in conversation.summary
+    assert "Mina owns the report" in conversation.summary
+
+
 def test_incremental_compaction_keeps_recent_exchange_decision_and_page():
     conversation = Conversation(token_budget=2200, response_reserve=250)
     page = "[Quarterly roadmap](https://www.notion.so/Quarterly-roadmap-1234)"
@@ -60,6 +114,7 @@ def test_incremental_compaction_keeps_recent_exchange_decision_and_page():
     assert any("requested a roadmap" in request["previous_summary"] for request in requests[1:])
     assert all("first follow-up" not in json.dumps(request) for request in requests)
     assert conversation.compactions == 2
+    assert conversation.last_compaction_method == "model"
 
 
 def test_exact_boundary_counts_schemas_unicode_arguments_results_and_reserve():
@@ -123,6 +178,7 @@ def test_failed_summary_retains_decision_and_link_after_large_active_turn():
     assert page in second[1]["content"]
     assert "Decision: ship in July." in second[1]["content"]
     assert conversation.compactions == 1
+    assert conversation.last_compaction_method == "local excerpts"
 
 
 def test_rehearsal_page_refs_survive_source_rich_history_during_an_outage():

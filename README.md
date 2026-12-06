@@ -78,12 +78,14 @@ loopy --model qwen3:8b --base-url http://localhost:11434/v1     # a local model 
 
 ### Web research to Notion
 
-A teacher writes a reusable research playbook. A student uses it to search the web and publish a cited brief to Notion. Loopy reads the page back to verify it. In the TUI, enter `/research` to start and `/context` to inspect conversation memory. For setup and a two-question walkthrough, see the [presentation guide](docs/notion-research-demo.md).
+A teacher writes a reusable research playbook. In an interactive research chat, the student uses it to answer a question with citations. Say `Save that to Notion as Release notes` to create a page from the answer and verify it by reading it back. You can then find the page by title, ask about its contents, append a note or archive it. Use `/compact` to summarize the conversation and `/context` to inspect the notes. [Four-minute walkthrough and live setup](docs/notion-research-demo.md)
 
 ```bash
 python -m pip install -e '.[research]'
-loopy research --mode rehearsal "How can an AI assistant connect to Notion with MCP?"
+loopy research --mode rehearsal --interactive "How do I read a Notion page as Markdown?"
 ```
+
+In the TUI, enter `/research` for the offline rehearsal, `/research mode preview` for hosted models and live web search with temporary pages, or `/research mode live` for your configured Notion parent. The hosted defaults are GLM-5.3 for the playbook and MiniMax-M3.1-Flash for research chat and summarization. A one-shot `loopy research` command still saves and verifies the brief automatically.
 
 ### Experiments on AppWorld
 

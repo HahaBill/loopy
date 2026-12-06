@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+import sqlite3
 import sys
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import httpx
@@ -81,28 +83,85 @@ def page_uuid(value: str) -> str:
         raise ValueError("The Notion page ID must be a UUID.") from None
 
 
+def title_query(query: str) -> str:
+    if not isinstance(query, str) or len(query) > 240:
+        raise ValueError("Page title search accepts up to 240 characters.")
+    return query.strip().casefold()
+
+
+def page_url(page_id: str) -> str:
+    return f"https://www.notion.so/{page_id.replace('-', '')}"
+
+
 class MemoryPages:
-    def __init__(self):
-        self.pages: dict[str, dict] = {}
+    """One simulated parent. A chat can reopen its private database on each turn."""
+
+    def __init__(self, store_path: Path | None = None):
+        self.db = sqlite3.connect(store_path if store_path is not None else ":memory:")
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("""CREATE TABLE IF NOT EXISTS pages (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, markdown TEXT NOT NULL,
+            in_trash INTEGER NOT NULL DEFAULT 0
+        )""")
+
+    def _row(self, page_id: str, *, trashed: bool = False) -> sqlite3.Row:
+        row = self.db.execute("SELECT * FROM pages WHERE id = ? AND in_trash = ?",
+                              (page_uuid(page_id), trashed)).fetchone()
+        if row is None:
+            raise ValueError("No matching page in this session's simulated parent.")
+        return row
+
+    @staticmethod
+    def _summary(row: sqlite3.Row) -> dict:
+        return {"id": row["id"], "title": row["title"], "url": f"memory://notion/{row['id']}"}
+
+    async def find_pages(self, query: str) -> list[dict]:
+        query = title_query(query)
+        rows = self.db.execute("SELECT id, title FROM pages WHERE in_trash = 0 ORDER BY rowid")
+        return [self._summary(row) for row in rows if query in row["title"].casefold()]
 
     async def publish(self, title: str, markdown: str) -> dict:
         title = checked_text(title, "Title", 240)
         markdown = checked_text(markdown, "Markdown", 24_000)
         page_id = str(uuid4())
-        self.pages[page_id] = {"id": page_id, "title": title, "markdown": markdown}
+        with self.db:
+            self.db.execute("INSERT INTO pages(id, title, markdown) VALUES (?, ?, ?)",
+                            (page_id, title, markdown))
         return {"id": page_id, "url": f"memory://notion/{page_id}"}
 
     async def read_page(self, page_id: str) -> dict:
+        row = self._row(page_id)
+        return {key: row[key] for key in ("id", "title", "markdown")}
+
+    async def append_page(self, page_id: str, text: str) -> dict:
         page_id = page_uuid(page_id)
-        if page_id not in self.pages:
-            raise ValueError("Readback is limited to pages created in this session.")
-        return self.pages[page_id]
+        text = checked_text(text, "Paragraph", 2000)
+        # Escape inline Markdown and leading block markers when representing a text block.
+        paragraph = re.sub(r"([\\`*_\[\]<>~|])", r"\\\1", text.replace("&", "&amp;"))
+        paragraph = re.sub(r"^([#=+\-])", r"\\\1", paragraph)
+        paragraph = re.sub(r"^(\d+)([.)])(?=\s)", r"\1\\\2", paragraph)
+        suffix = "\n\n" + paragraph.replace("\n", "<br>")
+        with self.db:
+            self.db.execute("UPDATE pages SET markdown = markdown || ? WHERE id = ? AND in_trash = 0",
+                            (suffix, page_id))
+            row = self._row(page_id)
+            if not row["markdown"].endswith(suffix):
+                raise ValueError("Could not verify the saved paragraph.")
+        return {**self._summary(row), "text": text}
+
+    async def archive_page(self, page_id: str) -> dict:
+        page_id = page_uuid(page_id)
+        with self.db:
+            changed = self.db.execute("UPDATE pages SET in_trash = 1 WHERE id = ? AND in_trash = 0", (page_id,))
+            if not changed.rowcount:
+                raise ValueError("No matching active page in this session's simulated parent.")
+            row = self._row(page_id, trashed=True)
+        return {**self._summary(row), "in_trash": True}
 
 
 class NotionPages:
     def __init__(self, token: str, parent_id: str, *, transport=None):
         self.parent_id = page_uuid(parent_id)
-        self.created: set[str] = set()
         self.transport = transport
         self.headers = {"Authorization": f"Bearer {token}", "Notion-Version": "2026-12-01"}
 
@@ -142,6 +201,70 @@ class NotionPages:
             raise ValueError(f"Notion returned HTTP {response.status_code}. {hint}")
         raise ValueError("Notion returned an unreadable response.")
 
+    async def _children(self, client: httpx.AsyncClient, block_id: str):
+        params = {"page_size": 100}
+        seen_cursors = set()
+        while True:
+            batch = await self.request(client, "GET", f"blocks/{block_id}/children", params=params)
+            if not isinstance(batch.get("results"), list) or not isinstance(batch.get("has_more"), bool):
+                raise ValueError("Notion returned an incomplete list of blocks.")
+            for block in batch["results"]:
+                if not isinstance(block, dict):
+                    raise ValueError("Notion returned an unreadable block.")
+                yield block
+            if not batch["has_more"]:
+                return
+            cursor = batch.get("next_cursor")
+            if not isinstance(cursor, str) or not cursor or cursor in seen_cursors:
+                raise ValueError("Notion returned an invalid pagination cursor.")
+            params["start_cursor"] = cursor
+            seen_cursors.add(cursor)
+
+    async def _child_pages(self, client: httpx.AsyncClient):
+        # The parent listing includes recent changes before workspace search is indexed.
+        async for block in self._children(client, self.parent_id):
+            if block.get("type") == "child_page" and not block.get("in_trash"):
+                page_id = page_uuid(block.get("id"))
+                title = block["child_page"]["title"]
+                if not isinstance(title, str) or page_id == self.parent_id:
+                    raise ValueError("Notion returned an invalid child page.")
+                yield {"id": page_id, "title": title or "Untitled", "url": page_url(page_id)}
+
+    async def find_pages(self, query: str) -> list[dict]:
+        query = title_query(query)
+        async with self.client() as client:
+            matches = {}
+            async for page in self._child_pages(client):
+                if query in page["title"].casefold():
+                    matches[page["id"]] = page
+            return list(matches.values())
+
+    async def _metadata(self, client: httpx.AsyncClient, page_id: str) -> dict:
+        page = await self.request(client, "GET", f"pages/{page_id}")
+        parent = page.get("parent") or {}
+        if (page.get("object") != "page" or page_uuid(page.get("id")) != page_id
+                or not isinstance(parent, dict) or parent.get("type") != "page_id"
+                or page_uuid(parent.get("page_id")) != self.parent_id):
+            raise ValueError("The page is outside the configured parent.")
+        try:
+            title = "".join(run["plain_text"] for run in page["properties"]["title"]["title"])
+        except (KeyError, TypeError):
+            raise ValueError("Notion did not return the saved page title.") from None
+        if type(page.get("in_trash")) is not bool:
+            raise ValueError("Notion did not return the page's trash status.")
+        return {"id": page_id, "title": title or "Untitled", "url": page.get("url") or page_url(page_id),
+                "in_trash": page["in_trash"]}
+
+    async def _active_page(self, client: httpx.AsyncClient, page_id: str) -> dict:
+        # Prove membership before even fetching metadata for a caller-supplied ID.
+        async for child in self._child_pages(client):
+            if child["id"] == page_id:
+                page = await self._metadata(client, page_id)
+                if not page.pop("in_trash"):
+                    return page
+                break
+        raise ValueError("No active page with that ID directly under the configured parent.")
+
     async def publish(self, title: str, markdown: str) -> dict:
         title = checked_text(title, "Title", 240)
         markdown = checked_text(markdown, "Markdown", 24_000)
@@ -154,41 +277,80 @@ class NotionPages:
         async with self.client() as client:
             page = await self.request(client, "POST", "pages", json=body)
         page_id = page_uuid(page.get("id"))
-        self.created.add(page_id)
-        return {"id": page_id, "url": page.get("url") or f"https://www.notion.so/{page_id.replace('-', '')}"}
+        return {"id": page_id, "url": page.get("url") or page_url(page_id)}
 
     async def read_page(self, page_id: str) -> dict:
         page_id = page_uuid(page_id)
-        if page_id not in self.created:
-            raise ValueError("Readback is limited to pages created in this session.")
         async with self.client() as client:
-            page = await self.request(client, "GET", f"pages/{page_id}")
-            if page_uuid(page.get("parent", {}).get("page_id")) != self.parent_id:
-                raise ValueError("The page is outside the configured parent.")
+            page = await self._active_page(client, page_id)
             content = await self.request(client, "GET", f"pages/{page_id}/markdown",
                                          params={"markdown_version": "v2"})
+        if content.get("object") != "page_markdown" or page_uuid(content.get("id")) != page_id:
+            raise ValueError("Notion did not return Markdown for the requested page.")
         if content.get("truncated") or content.get("unknown_block_ids"):
             raise ValueError("Notion returned an incomplete page.")
-        title = "".join(run.get("plain_text", "") for run in page["properties"]["title"]["title"])
-        if not title or not isinstance(content.get("markdown"), str):
-            raise ValueError("Notion did not return the saved title and Markdown.")
-        return {"id": page_id, "title": title, "markdown": content["markdown"]}
+        if not isinstance(content.get("markdown"), str):
+            raise ValueError("Notion did not return the saved Markdown.")
+        return {"id": page_id, "title": page["title"], "markdown": content["markdown"]}
+
+    async def append_page(self, page_id: str, text: str) -> dict:
+        page_id = page_uuid(page_id)
+        text = checked_text(text, "Paragraph", 2000)
+        rich_text = [{"type": "text", "text": {"content": text}}]
+        children = [{"object": "block", "type": "paragraph", "paragraph": {"rich_text": rich_text}}]
+        async with self.client() as client:
+            page = await self._active_page(client, page_id)
+            try:
+                written = await self.request(client, "PATCH", f"blocks/{page_id}/children", json={"children": children})
+                block_id = page_uuid(written["results"][0]["id"])
+                # Match the new block's ID, so identical text saved earlier cannot confirm this write.
+                async for block in self._children(client, page_id):
+                    if block.get("id") != block_id or block.get("type") != "paragraph" or block.get("in_trash"):
+                        continue
+                    saved = "".join(run["plain_text"] for run in block["paragraph"]["rich_text"])
+                    if saved == text:
+                        return {**page, "text": saved}
+                    break
+                raise ValueError("The new block did not contain the submitted paragraph.")
+            except (ValueError, IndexError, KeyError, TypeError) as error:
+                raise ValueError(f"Could not confirm the append. Check the page before retrying. {error}") from None
+
+    async def archive_page(self, page_id: str) -> dict:
+        page_id = page_uuid(page_id)
+        async with self.client() as client:
+            await self._active_page(client, page_id)
+            write_error = None
+            try:
+                await self.request(client, "PATCH", f"pages/{page_id}", json={"in_trash": True})
+            except ValueError as error:
+                # A lost response can still be resolved by observing this page's trash state.
+                write_error = error
+            try:
+                page = await self._metadata(client, page_id)
+                if not page["in_trash"]:
+                    raise write_error or ValueError("Notion still reports the page as active.")
+                return page
+            except ValueError as error:
+                raise ValueError(f"Could not confirm the archive. Check the page before retrying. {error}") from None
 
 
-def make_server(mode: str) -> FastMCP:
+def make_server(mode: str, *, store_path: Path | None = None) -> FastMCP:
     server = FastMCP("Loopy research", log_level="WARNING")
     if mode == "live":
         pages = NotionPages(os.environ["NOTION_TOKEN"], os.environ["NOTION_PARENT_PAGE_ID"])
     else:
-        pages = MemoryPages()
+        pages = MemoryPages(store_path)
     if mode == "rehearsal":
         server.add_tool(recorded_search, name="search", description="Find documented sources in the rehearsal.")
     server.add_tool(pages.publish, name="publish", description="Publish one research brief under the demo parent.")
-    server.add_tool(pages.read_page, name="read_page", description="Read back a page created in this session.")
+    server.add_tool(pages.find_pages, name="find_pages", description="Find active child pages by title under the configured parent.")
+    server.add_tool(pages.read_page, name="read_page", description="Read the saved title and Markdown of a child page.")
+    server.add_tool(pages.append_page, name="append_page", description="Append and verify one plain-text paragraph on a child page.")
+    server.add_tool(pages.archive_page, name="archive_page", description="Move a child page to the trash and verify its status.")
     return server
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in {"rehearsal", "preview", "live"}:
+    if len(sys.argv) not in {2, 3} or sys.argv[1] not in {"rehearsal", "preview", "live"}:
         sys.exit("Expected rehearsal, preview or live.")
-    make_server(sys.argv[1]).run(transport="stdio")
+    make_server(sys.argv[1], store_path=Path(sys.argv[2]) if len(sys.argv) == 3 else None).run(transport="stdio")

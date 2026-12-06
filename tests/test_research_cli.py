@@ -37,12 +37,14 @@ def test_cli_publication_error_ends_interactive_session(operation, initial_quest
 
     interrupted = AsyncMock(side_effect=RuntimeError("The connection was interrupted."))
     monkeypatch.setattr(ResearchTools, operation, interrupted)
-    answers = [] if initial_question else [cli.SAMPLE_QUESTION]
+    answers = iter(["Save that to Notion as Release notes"] if initial_question else
+                   [cli.SAMPLE_QUESTION, "Save that to Notion as Release notes"])
 
     def get_input(*args):
-        if not answers:
+        try:
+            return next(answers)
+        except StopIteration:
             pytest.fail("The interactive session asked another question after the publication failure.")
-        return answers.pop()
 
     monkeypatch.setattr(cli.Console, "input", get_input)
     args = ["--interactive", "--playbook", str(tmp_path / "playbook.json")]
@@ -60,6 +62,19 @@ def test_research_extra_install_hint(monkeypatch, capsys):
     monkeypatch.setattr(cli, "_run", missing)
     assert cli.main([]) == 1
     assert ".[research]" in capsys.readouterr().err
+
+
+def test_manual_compaction_discloses_fallback_when_the_summarizer_fails(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("mcp")
+    from loopy.research.models import RehearsalModels
+
+    summarize = AsyncMock(side_effect=RuntimeError("Student unavailable"))
+    monkeypatch.setattr(RehearsalModels, "summarize", summarize)
+    commands = iter(["/compact", "/context", "/quit"])
+    monkeypatch.setattr(cli.Console, "input", lambda *args: next(commands))
+    assert cli.main(["--interactive", "--playbook", str(tmp_path / "playbook.json"), cli.SAMPLE_QUESTION]) == 0
+    summarize.assert_awaited_once()
+    assert "local excerpts" in capsys.readouterr().out.lower()
 
 
 def test_model_text_prints_literally(capsys):
@@ -88,8 +103,11 @@ def test_rehearsal_entrypoint_shows_saved_playbook_and_recovers_from_unknown_top
     guide["instructions"] = "Compare [primary] sources and cite them in each section."
     guide["max_searches"] = 1
     path.write_text(json.dumps(saved), encoding="utf-8")
+    conversation = "\n".join(["Lunar geology", cli.SAMPLE_QUESTION, "Save that to Notion as Release notes",
+                              "Add “Owner: Bill” to that page", "/compact", "/context",
+                              "What does Release notes say about the owner?", "/quit", ""])
     resumed = subprocess.run([*command, "--interactive", "--show-playbook", "Axolotl longevity"],
-                             input=f"Lunar geology\n{cli.SAMPLE_QUESTION}\n/context\n/quit\n", text=True,
+                             input=conversation, text=True,
                              capture_output=True, timeout=25, env=env, check=True)
     assert "Reused playbook" in resumed.stdout and "Compactions" in resumed.stdout
     assert guide["instructions"] in resumed.stdout
@@ -97,4 +115,8 @@ def test_rehearsal_entrypoint_shows_saved_playbook_and_recovers_from_unknown_top
     assert "Search limit  1 per question" in resumed.stdout
     assert guide["search_template"] in resumed.stdout and guide["section_template"] in resumed.stdout
     assert resumed.stdout.count("Question failed.") == 2
-    assert resumed.stdout.count("Verified page") == 1
+    assert resumed.stdout.count("Notion MCP · create page") == 1
+    assert resumed.stdout.index("Save that to Notion as Release notes") < resumed.stdout.index("Notion MCP · create page")
+    assert "Compactions  1" in resumed.stdout
+    answer = resumed.stdout.split("What does Release notes say about the owner?")[-1]
+    assert "Notion MCP · read page" in answer and "Owner: Bill" in answer

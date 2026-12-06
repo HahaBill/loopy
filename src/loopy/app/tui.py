@@ -65,8 +65,8 @@ class UsagePanel(Static):
         table.add_column()
         table.add_row("Research", chat.mode)
         table.add_row("Sources", "Recorded" if chat.mode == "rehearsal" else "Exa web search")
-        table.add_row("Pages", "Notion workspace" if chat.mode == "live" else "In memory")
-        table.add_row("Verified", str(chat.completed))
+        table.add_row("Pages", "Notion workspace" if chat.mode == "live" else "Temporary")
+        table.add_row("Turns", str(chat.completed))
         table.add_row("Compactions", str(chat.memory.compactions))
         self.update(table)
 
@@ -110,11 +110,17 @@ class LoopyApp(App[None]):
         await self.query_one("#messages", VerticalScroll).mount(UserMessage(terminal_text(prompt)))
         self.respond(prompt)
 
+    def on_unmount(self) -> None:
+        if self.research:
+            self.research.close()
+
     def select_research(self, chat: ResearchChat | None) -> None:
+        if self.research and self.research is not chat:
+            self.research.close()
         self.research = chat
         prompt = self.query_one("#prompt", Input)
         self.sub_title = f"Research · {chat.mode}" if chat else self.session.choice.label
-        prompt.placeholder = "Ask a research question, or type /research exit" if chat else CHAT_PROMPT
+        prompt.placeholder = "Ask about the web or a Notion page, or type /research exit" if chat else CHAT_PROMPT
         self.refresh_usage()
 
     def refresh_usage(self) -> None:
@@ -146,10 +152,12 @@ class LoopyApp(App[None]):
         if not question:
             await messages.mount(Static(f"Research · {chat.mode}\n{MODES[chat.mode]}\n"
                                         "Enter a question. Use /research mode to choose a mode, "
-                                        "/research context for memory, or /research exit to leave."))
+                                        "/compact to summarize, /context for memory, or /research exit to leave."))
             return
-        if (explicit and question == "context") or prompt == "/context":
-            await messages.mount(ResearchTrace(terminal_text(context_text(chat.memory))))
+        if (explicit and question in {"compact", "context"}) or prompt in {"/compact", "/context"}:
+            if question in {"compact", "/compact"} and not await chat.compact():
+                await messages.mount(Static("No completed turns to compact."))
+            await messages.mount(ResearchTrace(terminal_text(context_text(chat.memory, chat.student_name))))
             return
         trace = ResearchTrace("Connecting research tools…", markup=False)
         await messages.mount(trace)
@@ -165,9 +173,11 @@ class LoopyApp(App[None]):
             if not events:
                 trace.update("Could not start research tools.")
             raise
-        link = f"[{result.page_url}](<{result.page_url}>)" if chat.mode == "live" else f"`{result.page_url}`"
-        await messages.mount(Static(terminal_text(result.title, "bold")),
-                             AssistantMessage(f"{result.markdown}\n\n**Verified page**  \n{link}"))
+        body = result.markdown
+        if result.page_url:
+            link = f"[{result.page_url}](<{result.page_url}>)" if chat.mode == "live" else f"`{result.page_url}`"
+            body += f"\n\n**Page**  \n{link}"
+        await messages.mount(Static(terminal_text(result.title, "bold")), AssistantMessage(body))
 
     @work(exclusive=True, group="chat")
     async def respond(self, prompt: str) -> None:
@@ -175,8 +185,10 @@ class LoopyApp(App[None]):
         try:
             if self.research is not None or prompt.split(maxsplit=1)[0] == "/research":
                 await self.research_turn(prompt, messages)
-            elif prompt == "/context":
-                await messages.mount(Static(terminal_text(context_text(self.session.memory))))
+            elif prompt in {"/compact", "/context"}:
+                if prompt == "/compact" and not await self.session.compact():
+                    await messages.mount(Static("No completed turns to compact."))
+                await messages.mount(Static(terminal_text(context_text(self.session.memory, self.session.choice.label))))
             else:
                 reply = AssistantMessage()
                 await messages.mount(reply)
