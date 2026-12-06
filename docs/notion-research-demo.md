@@ -45,9 +45,30 @@ loopy research --mode live --interactive --show-playbook
 
 To use an OpenAI-compatible student server, set `LOOPY_STUDENT_BASE_URL` and `LOOPY_STUDENT_MODEL`. The server must support native function calls. Supply its own `LOOPY_STUDENT_API_KEY` if it requires one. The teacher uses Nebius and can be selected with `LOOPY_TEACHER_MODEL`.
 
-## A 90-second walkthrough
+## Four-minute presentation
 
-For a paced rehearsal, run the command through `--rebuild`, then type the questions and slash commands at the `Research ›` prompt. Paste the whole block to replay the same session automatically.
+Give the audience one question to follow from the chat to a cited brief. Start the hosted run early. Use the time while MiniMax searches to show what GLM taught it.
+
+| Clock | On screen | What to say or do |
+| --- | --- | --- |
+| 0:00–0:25 | Research TUI | “We want to pay a teacher once for a workflow a student can repeat.” Submit **Using official Notion documentation, which API endpoint reads an existing page as Markdown? Give a short answer.** |
+| 0:25–1:15 | **Reused playbook** and **Web MCP · search** | Show GLM’s search limit and citation template. Point to the actual query MiniMax chose and one result ID. The teacher’s work carries over to the next question. |
+| 1:15–2:25 | The verified brief | Pick the sentence naming the endpoint, open its citation and compare it with the source. Point to the separate **read back** step. In live mode, open the child page under the Notion parent. In preview, show the in-memory brief in the TUI. |
+| 2:25–3:20 | Second TUI, clearly labeled **rehearsal** | The first exchange is already in this chat. Enter the prepared follow-up, then `/context`. Show the count moving from zero to one and the first page link surviving in the summary. |
+| 3:20–3:40 | Brief or saved playbook | “For the next brief we keep GLM’s workflow. MiniMax does the search and writing, and Loopy checks what was saved.” |
+| 3:40–4:00 | Final screen | Leave room for switching windows or a question. |
+
+### Set up before speaking
+
+1. **Main TUI.** Warm the hosted playbook with a preview before the talk. Keep that completed brief visible in a spare tab. In the presenting TUI select `/research mode preview`, or use `/research mode live` after a successful write and readback in your chosen workspace. Have the [actual GLM playbook](examples/notion-glm-playbook.json) open alongside it.
+2. **Memory TUI.** Start `loopy --context-budget 6200`, then enter `/research How can an AI assistant connect to Notion with MCP?` followed by `/context`. Leave this window at **Compactions 0**. On stage, enter **How can I retrieve a Notion page as Markdown and verify its saved content?** followed by `/context`. This small budget makes the change visible in two questions.
+3. **Set a cutoff.** If the hosted brief is still running at **1:30**, switch to the completed brief and tell the audience it came from an earlier hosted run of the same prompt. If a live write is uncertain, inspect the parent page before submitting the question again.
+
+The hosted preview has exercised both models, live Exa search, and readback from an in-memory page. A real workspace page requires a connected Notion parent. Citation and readback checks establish that the links came from search and the page was saved as intended. Comparing one claim with its source shows the audience how to assess the answer itself.
+
+### Replay the memory segment
+
+Paste this command to run the two questions and inspect memory after each.
 
 ```bash
 loopy research --mode rehearsal --interactive --show-playbook --context-budget 6200 --rebuild <<'QUESTIONS'
@@ -58,17 +79,6 @@ How can I retrieve a Notion page as Markdown and verify its saved content?
 /quit
 QUESTIONS
 ```
-
-| Time | What to show |
-| --- | --- |
-| 0–15 s | Point to **Saved playbook** and the two templates. The teacher decides how Loopy should form a query and lay out the text and citations in each section. |
-| 15–45 s | Ask the first question. Compare the terms in **Web MCP · search** with the displayed search template. In the returned brief, trace a citation to a search result with the same ID. |
-| 45–65 s | Show **Verified page** and type `/context`. The first exchange fits in memory. |
-| 65–90 s | Ask the second question. The student uses the same playbook and Loopy verifies a second page. Run `/context` again and find the first page’s link in the summary. |
-
-Loopy checks that each cited ID came from the current question’s search results. It then reads the page back and compares its saved title and Markdown with what it submitted. Compare a claim with its cited source when presenting what the research found.
-
-For a live presentation, start the interactive live command above with the default context budget. Open the chosen Notion parent page beside the terminal and follow **Verified page** to the new child page. If Loopy reports an uncertain write or a failed readback, inspect the destination before repeating the question.
 
 ## What carries over
 
