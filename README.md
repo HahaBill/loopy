@@ -76,6 +76,15 @@ loopy --model qwen3:8b --base-url http://localhost:11434/v1     # a local model 
 
 `LOOPY_MODEL`, `LOOPY_BASE_URL` and `LOOPY_API_KEY` set the same options from the environment.
 
+### Web research to Notion
+
+A teacher writes a reusable research playbook. A student uses it to search the web and publish a cited brief to Notion. Loopy reads the page back to verify it. In the TUI, enter `/research` to start and `/context` to inspect conversation memory. For setup and a two-question walkthrough, see the [presentation guide](docs/notion-research-demo.md).
+
+```bash
+python -m pip install -e '.[research]'
+loopy research --mode rehearsal "How can an AI assistant connect to Notion with MCP?"
+```
+
 ### Experiments on AppWorld
 
 AppWorld pins pydantic 1 and the app needs pydantic 2, so AppWorld lives in its own environment next to the app's. The agent loop (`src/loopy/agent/react.py`) talks to it through a small bridge (`src/loopy/eval/bridge.py`).

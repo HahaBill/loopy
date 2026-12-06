@@ -36,3 +36,9 @@ ErrorMessage {
     color: $text-error;
     background: $error 15%;
 }
+
+ResearchTrace {
+    margin: 1 0 0 0;
+    padding: 0 1;
+    color: $text-muted;
+}

@@ -1,0 +1,114 @@
+"""Command-line interface for the research assistant."""
+
+import argparse
+import asyncio
+from pathlib import Path
+
+from rich.console import Console
+
+from loopy.agent.llm import load_env_file
+from .chat import MODES, context_text, playbook_lines, playbook_path as _playbook_path, terminal_text as _text
+
+SAMPLE_QUESTION = "How does MCP connect an AI assistant to Notion?"
+
+
+def _brief(console: Console, result) -> None:
+    console.print()
+    console.print(_text(result.title, "bold cyan"))
+    for line in result.markdown.splitlines():
+        if line.startswith("# ") and line[2:].strip() == result.title.strip():
+            continue
+        if line.startswith("## "):
+            console.print(_text(line[3:], "bold"))
+        else:
+            console.print(_text(line))
+    console.print(_text(f"Verified page  {result.page_url}", "bold green"))
+
+
+async def _run(args, console: Console) -> None:
+    from .context import Conversation
+    from .models import model_pair
+    from .tools import connect_tools
+    from .workflow import PublicationError, ResearchSession, load_playbook
+
+    memory = Conversation(token_budget=args.context_budget)
+    path = (args.playbook or _playbook_path(args.mode)).expanduser().absolute()
+    console.print(_text(f"Loopy research · {args.mode}", "bold cyan"))
+    console.print(_text(MODES[args.mode]))
+    async with model_pair(args.mode) as models, connect_tools(args.mode) as tools:
+        console.print(_text(f"Teacher  {models.teacher_name}"))
+        console.print(_text(f"Student  {models.student_name}"))
+        playbook, reused = await load_playbook(models, path, rebuild=args.rebuild)
+        status = "Reused" if reused else "Saved"
+        console.print(_text(f"{status} playbook  {path}"))
+        if args.show_playbook:
+            for line in playbook_lines(playbook):
+                console.print(_text(line))
+        session = ResearchSession(models, tools, playbook, memory, emit=lambda event: console.print(_text(event)))
+
+        async def ask(question: str) -> None:
+            console.print()
+            console.print(_text(question, "bold"))
+            try:
+                result = await session.run(question)
+            except PublicationError:
+                raise
+            except (ValueError, RuntimeError) as error:
+                if not args.interactive:
+                    raise
+                console.print(_text(f"Question failed. {error}", "red"))
+                return
+            _brief(console, result)
+
+        if args.question or not args.interactive:
+            await ask(args.question or SAMPLE_QUESTION)
+        if not args.interactive:
+            return
+        console.print(_text("Ask another research question, inspect memory with /context, or leave with /quit."))
+        while True:
+            try:
+                question = (await asyncio.to_thread(console.input, "Research › ")).strip()
+            except EOFError:
+                return
+            if question == "/quit":
+                return
+            if question == "/context":
+                console.print(_text(context_text(memory)))
+            elif question.startswith("/"):
+                console.print(_text("Available commands are /context and /quit."))
+            elif question:
+                await ask(question)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="loopy research", description="Research a question and publish a cited brief.")
+    parser.add_argument("question", nargs="?", help="question to research, in quotes")
+    parser.add_argument("--mode", choices=MODES, default="rehearsal",
+                        help="rehearsal uses fixtures, preview searches the web, live publishes to Notion")
+    parser.add_argument("--interactive", action="store_true", help="continue with a research conversation")
+    parser.add_argument("--context-budget", type=int, default=16_000, metavar="N",
+                        help="context budget in tokens, including the 2,200-token response reserve (default 16,000)")
+    parser.add_argument("--env-file", type=Path, metavar="PATH", help="load settings from this file (default ./.env)")
+    parser.add_argument("--playbook", type=Path, metavar="PATH", help="use this file for the saved teacher playbook")
+    parser.add_argument("--show-playbook", action="store_true", help="print the teacher's saved playbook before researching")
+    parser.add_argument("--rebuild", action="store_true", help="ask the teacher to regenerate its playbook")
+    args = parser.parse_args(argv)
+    errors = Console(stderr=True, markup=False, highlight=False)
+    try:
+        if args.env_file is not None:
+            args.env_file = args.env_file.expanduser()
+            if not args.env_file.is_file():
+                parser.error(f"could not find the environment file {args.env_file}")
+        load_env_file(args.env_file or Path(".env"))
+        asyncio.run(_run(args, Console(markup=False, highlight=False)))
+    except KeyboardInterrupt:
+        return 130
+    except ModuleNotFoundError as error:
+        if (error.name or "").split(".")[0] not in {"mcp", "httpx", "httpx_sse", "openai", "pydantic"}:
+            raise
+        errors.print(_text("Install the research dependencies with python -m pip install -e '.[research]'.", "red"))
+        return 1
+    except Exception as error:
+        errors.print(_text(f"Research failed. {error}", "red"))
+        return 1
+    return 0

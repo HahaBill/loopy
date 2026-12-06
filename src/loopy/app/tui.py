@@ -1,5 +1,7 @@
 import argparse
+import asyncio
 import os
+from pathlib import Path
 
 import pydantic_ai
 from pydantic_ai.exceptions import UserError
@@ -11,7 +13,10 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Footer, Header, Input, Markdown, Static
 
 from loopy.agent.chat import ChatSession
+from loopy.agent.llm import load_env_file
 from loopy.agent.models import ModelChoice, resolve_model
+from loopy.research.chat import MODES, ResearchChat, context_text, terminal_text
+from loopy.research.context import Conversation
 
 
 class UserMessage(Static):
@@ -24,6 +29,13 @@ class AssistantMessage(Markdown):
 
 class ErrorMessage(Static):
     pass
+
+
+class ResearchTrace(Static):
+    pass
+
+
+CHAT_PROMPT = "Ask Loopy something, or type /research"
 
 
 class UsagePanel(Static):
@@ -47,6 +59,17 @@ class UsagePanel(Static):
         table.add_row("Cloud calls", str(session.cloud_requests))
         self.update(table)
 
+    def show_research(self, chat: ResearchChat) -> None:
+        table = Table.grid(padding=(0, 1))
+        table.add_column(style="bold")
+        table.add_column()
+        table.add_row("Research", chat.mode)
+        table.add_row("Sources", "Recorded" if chat.mode == "rehearsal" else "Exa web search")
+        table.add_row("Pages", "Notion workspace" if chat.mode == "live" else "In memory")
+        table.add_row("Verified", str(chat.completed))
+        table.add_row("Compactions", str(chat.memory.compactions))
+        self.update(table)
+
 
 class LoopyApp(App[None]):
     TITLE = "Loopy"
@@ -57,18 +80,19 @@ class LoopyApp(App[None]):
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
 
-    def __init__(self, choice: ModelChoice) -> None:
+    def __init__(self, choice: ModelChoice, *, context_budget: int = 16_000) -> None:
         super().__init__()
         # PydanticAI prints a first-run banner to the terminal, which would draw over the TUI.
         pydantic_ai.BANNER_ENABLED = False
-        self.session = ChatSession(choice)
+        self.session = ChatSession(choice, token_budget=context_budget)
+        self.research: ResearchChat | None = None
 
     def compose(self) -> ComposeResult:
         yield Header()
         with Horizontal():
             with Vertical(id="chat"):
                 yield VerticalScroll(id="messages")
-                yield Input(placeholder="Ask Loopy something, or type help", id="prompt")
+                yield Input(placeholder=CHAT_PROMPT, id="prompt")
             yield UsagePanel(id="usage")
         yield Footer()
 
@@ -79,34 +103,111 @@ class LoopyApp(App[None]):
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
         prompt = event.value.strip()
-        if not prompt:
+        if not prompt or event.input.disabled:
             return
         event.input.clear()
         event.input.disabled = True
-        reply = AssistantMessage()
-        await self.query_one("#messages", VerticalScroll).mount(UserMessage(prompt, markup=False), reply)
-        self.respond(prompt, reply)
+        await self.query_one("#messages", VerticalScroll).mount(UserMessage(terminal_text(prompt)))
+        self.respond(prompt)
 
-    @work(exclusive=True)
-    async def respond(self, prompt: str, reply: AssistantMessage) -> None:
-        stream = Markdown.get_stream(reply)
+    def select_research(self, chat: ResearchChat | None) -> None:
+        self.research = chat
+        prompt = self.query_one("#prompt", Input)
+        self.sub_title = f"Research · {chat.mode}" if chat else self.session.choice.label
+        prompt.placeholder = "Ask a research question, or type /research exit" if chat else CHAT_PROMPT
+        self.refresh_usage()
+
+    def refresh_usage(self) -> None:
+        panel = self.query_one(UsagePanel)
+        if self.research is None:
+            panel.show_usage(self.session)
+        else:
+            panel.show_research(self.research)
+
+    async def research_turn(self, prompt: str, messages: VerticalScroll) -> None:
+        explicit = prompt.split(maxsplit=1)[0] == "/research"
+        question = prompt.removeprefix("/research").lstrip() if explicit else prompt
+        if explicit and question == "exit":
+            self.select_research(None)
+            await messages.mount(Static("Returned to ordinary chat."))
+            return
+        mode = self.research.mode if self.research else "rehearsal"
+        words = question.split(maxsplit=1)
+        if explicit and words[:1] == ["mode"]:
+            mode = words[1] if len(words) == 2 else ""
+            if mode not in MODES:
+                await messages.mount(Static("Choose /research mode rehearsal, preview, or live."))
+                return
+            question = ""
+        chat = self.research
+        if chat is None or chat.mode != mode:
+            chat = ResearchChat(mode, memory=Conversation(self.session.memory.token_budget))
+            self.select_research(chat)
+        if not question:
+            await messages.mount(Static(f"Research · {chat.mode}\n{MODES[chat.mode]}\n"
+                                        "Enter a question. Use /research mode to choose a mode, "
+                                        "/research context for memory, or /research exit to leave."))
+            return
+        if (explicit and question == "context") or prompt == "/context":
+            await messages.mount(ResearchTrace(terminal_text(context_text(chat.memory))))
+            return
+        trace = ResearchTrace("Connecting research tools…", markup=False)
+        await messages.mount(trace)
+        events: list[str] = []
+
+        def emit(event: str) -> None:
+            events.append(event)
+            trace.update(terminal_text("\n".join(events)))
+
         try:
-            async for delta in self.session.stream(prompt):
-                await stream.write(delta)
+            result = await chat.ask(question, emit)
+        except Exception:
+            if not events:
+                trace.update("Could not start research tools.")
+            raise
+        link = f"[{result.page_url}](<{result.page_url}>)" if chat.mode == "live" else f"`{result.page_url}`"
+        await messages.mount(Static(terminal_text(result.title, "bold")),
+                             AssistantMessage(f"{result.markdown}\n\n**Verified page**  \n{link}"))
+
+    @work(exclusive=True, group="chat")
+    async def respond(self, prompt: str) -> None:
+        messages = self.query_one("#messages", VerticalScroll)
+        try:
+            if self.research is not None or prompt.split(maxsplit=1)[0] == "/research":
+                await self.research_turn(prompt, messages)
+            elif prompt == "/context":
+                await messages.mount(Static(terminal_text(context_text(self.session.memory))))
+            else:
+                reply = AssistantMessage()
+                await messages.mount(reply)
+                stream = Markdown.get_stream(reply)
+                try:
+                    async for delta in self.session.stream(prompt):
+                        await stream.write(delta)
+                finally:
+                    await stream.stop()
         except Exception as error:
-            await self.query_one("#messages", VerticalScroll).mount(
-                ErrorMessage(f"{type(error).__name__}: {error}", markup=False)
-            )
+            detail = str(error) if self.research else f"{type(error).__name__}: {error}"
+            if isinstance(error, ModuleNotFoundError) and self.research and error.name == "mcp":
+                detail = "Install the research tools with python -m pip install -e '.[research]'."
+            if self.research and self.research.ended:
+                self.select_research(None)
+                detail += " Research ended. Check the destination before starting another run."
+            await messages.mount(ErrorMessage(terminal_text(detail)))
         finally:
-            await stream.stop()
-            self.query_one(UsagePanel).show_usage(self.session)
+            self.refresh_usage()
             prompt_input = self.query_one("#prompt", Input)
             prompt_input.disabled = False
             prompt_input.focus()
 
     async def action_new_chat(self) -> None:
-        self.workers.cancel_all()
+        if self.research and self.query_one("#prompt", Input).disabled:
+            self.notify("Research is running. Start a new chat after the question finishes.")
+            return
+        pending = self.workers.cancel_group(self, "chat")
+        await asyncio.gather(*(worker.wait() for worker in pending), return_exceptions=True)
         self.session.new_chat()
+        self.select_research(None)
         await self.query_one("#messages", VerticalScroll).remove_children()
         prompt_input = self.query_one("#prompt", Input)
         prompt_input.disabled = False
@@ -126,9 +227,19 @@ def main(argv: list[str] | None = None) -> None:
         default=os.environ.get("LOOPY_BASE_URL"),
         help="OpenAI-compatible endpoint, for example http://localhost:11434/v1 for Ollama",
     )
+    parser.add_argument("--context-budget", type=int, default=16_000, metavar="N",
+                        help="estimated token budget for chat and research, including the 2,200-token reply reserve")
+    parser.add_argument("--env-file", type=Path, metavar="PATH",
+                        help="load research credentials from this file (default ./.env)")
     args = parser.parse_args(argv)
+    if args.env_file is not None:
+        if not args.env_file.expanduser().is_file():
+            parser.error(f"could not find the environment file {args.env_file}")
+        load_env_file(args.env_file.expanduser())
+    if args.context_budget <= 2200:
+        parser.error("--context-budget must exceed the 2,200-token reply reserve")
     try:
         choice = resolve_model(args.model, args.base_url, os.environ.get("LOOPY_API_KEY"))
     except UserError as error:
         parser.exit(2, f"loopy: {error}\n")
-    LoopyApp(choice).run()
+    LoopyApp(choice, context_budget=args.context_budget).run()

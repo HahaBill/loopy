@@ -1,0 +1,98 @@
+"""Research conversation shared by the terminal interfaces."""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from rich.text import Text
+
+from loopy.agent.llm import load_env_file
+from .context import Conversation
+
+if TYPE_CHECKING:
+    from .models import Playbook
+    from .workflow import BriefResult
+
+MODES = {
+    "rehearsal": "Scripted models, recorded Notion/MCP sources and in-memory pages",
+    "preview": "Configured models, live Exa search and in-memory pages",
+    "live": "Configured models, live Exa search and your Notion workspace",
+}
+
+
+def playbook_path(mode: str) -> Path:
+    if cache := os.environ.get("XDG_CACHE_HOME"):
+        base = Path(cache)
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Caches"
+    elif sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        base = Path.home() / ".cache"
+    kind = "rehearsal" if mode == "rehearsal" else "hosted"
+    return base / "loopy" / "research" / f"{kind}-playbook.json"
+
+
+def terminal_text(value: str, style: str = "") -> Text:
+    # Preserve line breaks and tabs, and display untrusted text without terminal controls or Rich markup.
+    return Text(re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", value), style=style)
+
+
+def playbook_lines(playbook: Playbook) -> list[str]:
+    return [
+        "Teacher instructions", playbook.instructions,
+        f"Section headings  {' · '.join(playbook.sections)}",
+        f"Search limit  {playbook.max_searches} per question",
+        f"Search template  {playbook.search_template}",
+        "Section template", playbook.section_template,
+    ]
+
+
+def context_text(memory: Conversation) -> str:
+    return (f"Context budget  {memory.token_budget:,} tokens\nRecent turns  {memory.recent_turn_count}\n"
+            f"Compactions  {memory.compactions}\n"
+            f"{memory.summary or 'No summary yet. Recent turns are retained verbatim.'}")
+
+
+@dataclass
+class ResearchChat:
+    """Keep the playbook and conversation between turns in the Textual chat."""
+
+    mode: str
+    memory: Conversation = field(default_factory=Conversation)
+    playbook: Playbook | None = None
+    completed: int = 0
+    ended: bool = False
+
+    async def ask(self, question: str, emit: Callable[[str], None]) -> BriefResult:
+        from .models import model_pair
+        from .tools import connect_tools
+        from .workflow import PublicationError, ResearchSession, load_playbook
+
+        load_env_file(".env")
+        path = playbook_path(self.mode)
+        # Each worker opens and closes its own MCP transports in the same task.
+        async with model_pair(self.mode) as models, connect_tools(self.mode) as tools:
+            emit(f"Teacher  {models.teacher_name}")
+            emit(f"Student  {models.student_name}")
+            if self.playbook is None:
+                self.playbook, reused = await load_playbook(models, path)
+                emit(f"{'Reused' if reused else 'Saved'} playbook  {path}")
+                for line in playbook_lines(self.playbook):
+                    emit(line)
+            else:
+                emit(f"Reused playbook  {path}")
+            session = ResearchSession(models, tools, self.playbook, self.memory, emit=emit)
+            try:
+                result = await session.run(question)
+            except PublicationError:
+                self.ended = True
+                raise
+            self.completed += 1
+            return result

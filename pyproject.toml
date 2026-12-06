@@ -16,9 +16,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=9"]
+research = ["mcp>=1.26,<2", "httpx>=0.27,<1", "markdown-it-py>=3,<5", "openai>=2,<4"]
 
 [project.scripts]
-loopy = "loopy.app.tui:main"
+loopy = "loopy.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/loopy"]

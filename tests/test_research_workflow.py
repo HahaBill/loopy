@@ -1,0 +1,139 @@
+import asyncio
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+pytest.importorskip("mcp")
+
+from loopy.research.context import Conversation
+from loopy.research.models import Playbook, RehearsalModels
+from loopy.research.workflow import ResearchSession, load_playbook
+
+
+QUESTION = "How does MCP connect an AI assistant to Notion?"
+SOURCE = {"title": "Notion integration guide", "url": "https://example.org/guide", "snippet": "Clients discover tools."}
+PAGE = {"id": "8c5b1466-0b55-4e39-a6fc-44ddce6e5794", "url": "https://www.notion.so/example"}
+
+
+def playbook():
+    return Playbook(instructions="Find sources and cite them in the brief.", sections=["Findings"], max_searches=2)
+
+
+def call(turn, name, arguments):
+    return {"role": "assistant", "content": None, "tool_calls": [{
+        "id": f"call_{turn}", "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)},
+    }]}
+
+
+def local_tools():
+    return SimpleNamespace(search=AsyncMock(return_value=[SOURCE]), publish=AsyncMock(return_value=PAGE),
+                           read_page=AsyncMock())
+
+
+def test_rehearsal_runs_search_publishes_and_verifies_saved_markdown(tmp_path):
+    from loopy.research.tools import connect_tools
+
+    async def run():
+        models = RehearsalModels()
+        guide, reused = await load_playbook(models, tmp_path / "playbook.json")
+        assert not reused
+        async with connect_tools("rehearsal") as tools:
+            session = ResearchSession(models, tools, guide, Conversation(), emit=lambda _: None)
+            result = await session.run(QUESTION)
+            assert result.title == QUESTION
+            assert result.page_url.startswith("memory://notion/")
+            page_id = result.page_url.rsplit("/", 1)[1]
+            saved = await tools.read_page(page_id)
+        assert result.markdown == saved["markdown"]
+        assert saved["title"] == result.title
+        assert "https://developers.notion.com/" in result.markdown
+
+    asyncio.run(run())
+
+
+def test_unreturned_citation_never_reaches_publisher():
+    models = RehearsalModels()
+    tools = local_tools()
+    turns = []
+
+    async def act(messages, schemas):
+        turns.append(messages)
+        if len(turns) == 1:
+            return call(1, "web_search", {"query": QUESTION})
+        sources = json.loads(next(m["content"] for m in messages if m["role"] == "tool"))["sources"]
+        assert isinstance(sources[0]["id"], int)
+        assert sources[0]["url"] == SOURCE["url"]
+        return call(len(turns), "publish_brief", {"title": "Invalid citation", "sections": [
+            {"heading": "Findings", "text": "An unsupported claim.", "source_ids": [999]},
+        ]})
+
+    models.act = act
+    session = ResearchSession(models, tools, playbook(), Conversation(), emit=lambda _: None)
+    with pytest.raises((ValueError, RuntimeError)):
+        asyncio.run(session.run(QUESTION))
+    tools.search.assert_awaited_once()
+    tools.publish.assert_not_awaited()
+    tools.read_page.assert_not_awaited()
+
+
+def test_repetitive_student_is_bounded_by_search_and_turn_limits():
+    models = RehearsalModels()
+    tools = local_tools()
+    guide = playbook()
+    calls = 0
+
+    async def act(messages, schemas):
+        nonlocal calls
+        calls += 1
+        assert calls <= 20, "the student has no bounded termination"
+        return call(calls, "web_search", {"query": f"Research query number {calls}"})
+
+    models.act = act
+    session = ResearchSession(models, tools, guide, Conversation(), emit=lambda _: None)
+    with pytest.raises((ValueError, RuntimeError)):
+        asyncio.run(session.run(QUESTION))
+    assert 0 < tools.search.await_count <= guide.max_searches
+    tools.publish.assert_not_awaited()
+
+
+def test_readback_failure_stops_after_one_write():
+    tools = local_tools()
+    tools.read_page.side_effect = RuntimeError("readback unavailable")
+    session = ResearchSession(RehearsalModels(), tools, playbook(), Conversation(), emit=lambda _: None)
+    with pytest.raises((ValueError, RuntimeError)) as failure:
+        asyncio.run(session.run(QUESTION))
+    tools.publish.assert_awaited_once()
+    tools.read_page.assert_awaited_once_with(PAGE["id"])
+    assert PAGE["url"] in str(failure.value)
+
+
+def test_playbook_is_reused_for_the_same_teacher_and_can_be_rebuilt(tmp_path):
+    models = RehearsalModels()
+    models.teach = AsyncMock(wraps=models.teach)
+    path = tmp_path / "cache" / "playbook.json"
+
+    async def run():
+        built, reused = await load_playbook(models, path)
+        assert not reused
+        cached, reused = await load_playbook(models, path)
+        assert reused and cached == built
+        models.teach.assert_awaited_once()
+        rebuilt, reused = await load_playbook(models, path, rebuild=True)
+        assert not reused and rebuilt == built
+        assert models.teach.await_count == 2
+
+    asyncio.run(run())
+
+
+def test_notion_v2_readback_compares_clickable_links_and_block_structure():
+    from loopy.research.workflow import _page_structure
+
+    link = "[1](https://docs.example/)"
+    submitted = f"## Findings\n\nUse `https://mcp.notion.com/mcp` for access. {link}\n\n- One\n- Two"
+    saved = f"## Findings\n\nUse <code>https://mcp.notion.com/mcp</code> for access. {link}\n\n- One\n\n- Two\n"
+    assert _page_structure(submitted) == _page_structure(saved)
+    assert _page_structure(submitted) != _page_structure(saved.replace(link, r"\[1\](https://docs.example/)"))
+    assert _page_structure(submitted) != _page_structure(saved.replace("https://docs.example/", "https://wrong.example/"))
+    assert _page_structure(submitted) != _page_structure(saved.removeprefix("## "))
