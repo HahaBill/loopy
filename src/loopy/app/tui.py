@@ -16,7 +16,6 @@ from loopy.agent.chat import ChatSession
 from loopy.agent.llm import load_env_file
 from loopy.agent.models import ModelChoice, resolve_model
 from loopy.research.chat import MODES, ResearchChat, context_text, terminal_text
-from loopy.research.context import Conversation
 
 
 class UserMessage(Static):
@@ -80,10 +79,11 @@ class LoopyApp(App[None]):
         Binding("ctrl+q", "quit", "Quit", priority=True),
     ]
 
-    def __init__(self, choice: ModelChoice, *, context_budget: int = 16_000) -> None:
+    def __init__(self, choice: ModelChoice, *, context_budget: int | None = None) -> None:
         super().__init__()
         # PydanticAI prints a first-run banner to the terminal, which would draw over the TUI.
         pydantic_ai.BANNER_ENABLED = False
+        self.context_budget = context_budget
         self.session = ChatSession(choice, token_budget=context_budget)
         self.research: ResearchChat | None = None
 
@@ -147,7 +147,7 @@ class LoopyApp(App[None]):
             question = ""
         chat = self.research
         if chat is None or chat.mode != mode:
-            chat = ResearchChat(mode, memory=Conversation(self.session.memory.token_budget))
+            chat = ResearchChat(mode, context_budget=self.context_budget)
             self.select_research(chat)
         if not question:
             await messages.mount(Static(f"Research · {chat.mode}\n{MODES[chat.mode]}\n"
@@ -239,7 +239,7 @@ def main(argv: list[str] | None = None) -> None:
         default=os.environ.get("LOOPY_BASE_URL"),
         help="OpenAI-compatible endpoint, for example http://localhost:11434/v1 for Ollama",
     )
-    parser.add_argument("--context-budget", type=int, default=16_000, metavar="N",
+    parser.add_argument("--context-budget", type=int, metavar="N",
                         help="estimated token budget for chat and research, including the 2,200-token reply reserve")
     parser.add_argument("--env-file", type=Path, metavar="PATH",
                         help="load research credentials from this file (default ./.env)")
@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> None:
         if not args.env_file.expanduser().is_file():
             parser.error(f"could not find the environment file {args.env_file}")
         load_env_file(args.env_file.expanduser())
-    if args.context_budget <= 2200:
+    if args.context_budget is not None and args.context_budget <= 2200:
         parser.error("--context-budget must exceed the 2,200-token reply reserve")
     try:
         choice = resolve_model(args.model, args.base_url, os.environ.get("LOOPY_API_KEY"))

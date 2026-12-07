@@ -21,8 +21,8 @@ INSTRUCTIONS = (
 class _ChatMemory(Conversation):
     """Keep the provider's original messages for each verbatim turn."""
 
-    def __init__(self, token_budget: int, response_reserve: int) -> None:
-        super().__init__(token_budget, response_reserve)
+    def __init__(self, token_budget: int | None, response_reserve: int, model_name: str) -> None:
+        super().__init__(token_budget, response_reserve, model_name=model_name)
         self.history: list[ModelMessage] = []
         self._native_turns: list[list[ModelMessage]] = []
         self.stream_lock = asyncio.Lock()
@@ -44,7 +44,7 @@ class _ChatMemory(Conversation):
         parts = ModelMessagesTypeAdapter.dump_json(
             messages, include={"__all__": {"parts"}}, exclude_none=True,
         )
-        self.remember(prompt, answer, minimum_cost=len(parts) + 8 * len(messages))
+        self.remember(prompt, answer, minimum_cost=self.serialized_tokens(parts.decode()) + 8 * len(messages))
         self._native_turns.append(messages)
         self.history.extend(messages)
 
@@ -53,10 +53,10 @@ class ChatSession:
     """One conversation with one model, plus the usage it has cost so far."""
 
     def __init__(
-        self, choice: ModelChoice, *, token_budget: int = 16000, response_reserve: int = 2200,
+        self, choice: ModelChoice, *, token_budget: int | None = None, response_reserve: int = 2200,
     ) -> None:
         self.choice = choice
-        self.memory = _ChatMemory(token_budget, response_reserve)
+        self.memory = _ChatMemory(token_budget, response_reserve, choice.model.model_name)
         settings = ModelSettings(max_tokens=response_reserve)
         self.agent = Agent(choice.model, instructions=INSTRUCTIONS, model_settings=settings)
         self._summarizer = Agent(choice.model, instructions=SUMMARY_SYSTEM, model_settings=settings)
@@ -104,4 +104,4 @@ class ChatSession:
             return changed
 
     def new_chat(self) -> None:
-        self.memory = _ChatMemory(self.memory.token_budget, self.memory.response_reserve)
+        self.memory = _ChatMemory(self.memory.token_budget, self.memory.response_reserve, self.choice.model.model_name)

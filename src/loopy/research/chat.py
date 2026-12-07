@@ -6,7 +6,7 @@ import os
 import re
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
@@ -61,7 +61,10 @@ def context_text(memory: Conversation, summarizer: str = "") -> str:
     if summarizer:
         method = method.replace("model", summarizer)
     source = f"Last compaction  {method}\n" if method else ""
-    return (f"Context budget  {memory.token_budget:,} tokens\nRecent turns  {memory.recent_turn_count}\n"
+    return (f"Input compaction threshold  {memory.input_limit:,} estimated tokens\n"
+            f"Reply reserve  {memory.response_reserve:,} tokens\n"
+            f"Context budget  {memory.token_budget:,} tokens\n"
+            f"Input counter  {memory.counter_name}\nRecent turns  {memory.recent_turn_count}\n"
             f"Compactions  {memory.compactions}\n{source}"
             f"{memory.summary or 'No summary yet. Recent turns are retained verbatim.'}")
 
@@ -71,13 +74,22 @@ class ResearchChat:
     """Keep the playbook and conversation between turns in the Textual chat."""
 
     mode: str
-    memory: Conversation = field(default_factory=Conversation)
+    context_budget: InitVar[int | None] = None
+    memory: Conversation = field(init=False)
     playbook: Playbook | None = None
     completed: int = 0
     ended: bool = False
     notebook: NotebookState | None = None
     student_name: str = ""
     _store: TemporaryDirectory | None = None
+
+    def __post_init__(self, context_budget: int | None) -> None:
+        from .models import student_model_name
+
+        if self.mode != "rehearsal":
+            load_env_file(".env")
+        self.student_name = student_model_name(self.mode)
+        self.memory = Conversation(context_budget, model_name=self.student_name)
 
     def close(self) -> None:
         if self._store is not None:

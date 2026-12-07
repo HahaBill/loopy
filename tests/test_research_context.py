@@ -10,6 +10,45 @@ async def never_summarize(text):
     pytest.fail("The request should use its original history")
 
 
+def test_glm_compacts_above_90k_input_with_tools_and_reserves_its_reply(monkeypatch):
+    from tokenizers import Tokenizer, models, pre_tokenizers
+
+    # Use a local tokenizer with one token per word so CI does not require a model download.
+    tokenizer = Tokenizer(models.WordLevel({"?": 0}, unk_token="?"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    monkeypatch.setattr("loopy.research.context._glm_tokenizer", lambda: tokenizer)
+    memory = Conversation(model_name="zai-org/GLM-5.3")
+    schemas = [{"type": "function", "function": {"name": "read_page", "description": "Read page text"}}]
+    pending = [{"role": "tool", "tool_call_id": "read1", "content": "page text"}]
+    history = [{"role": "user", "content": "remember"}, {"role": "assistant", "content": "sample"}]
+    system = {"role": "system", "content": "system"}
+    current = {"role": "user", "content": "next"}
+    prompt = [system, *history, current, *pending]
+    assert memory.input_limit == 90_000 and memory.token_budget == 92_200
+    history[1]["content"] += " sample" * (90_000 - memory.request_tokens(prompt, schemas))
+    memory.remember("remember", history[1]["content"])
+    assert memory.request_tokens(prompt, schemas) == 90_000
+    assert asyncio.run(memory.messages("system", "next", pending, schemas, never_summarize)) == prompt
+
+    async def summarize(transcript):
+        assert json.loads(transcript)["user_assistant_pairs"][0][0] == "remember"
+        return "Earlier details summarized."
+
+    result = asyncio.run(memory.messages("system", "next word", pending, schemas, summarize))
+    assert memory.compactions == 1 and memory.last_compaction_method == "model"
+    assert result[-1] == pending[0] and memory.request_tokens(result, schemas) < memory.input_limit
+
+
+def test_glm_byte_fallback_is_visible_and_explicit_budget_wins(monkeypatch):
+    from loopy.research.chat import context_text
+
+    monkeypatch.setattr("loopy.research.context._glm_tokenizer", lambda: None)
+    memory = Conversation(6200, model_name="GLM-5.3")
+    assert memory.input_limit == 4000 and "tokenizer unavailable" in context_text(memory)
+    assert memory.serialized_tokens("東京") == 6
+    assert Conversation(model_name="zai-org/GLM-5.3-Flash").token_budget == 16_000
+
+
 def test_short_conversation_keeps_verbatim_turns_and_native_tool_messages():
     conversation = Conversation()
     conversation.remember("Which team?", "Research.")

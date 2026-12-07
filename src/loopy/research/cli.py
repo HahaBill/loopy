@@ -33,11 +33,11 @@ async def _run(args, console: Console) -> None:
     from .tools import connect_tools
     from .workflow import PublicationError, ResearchSession, load_playbook
 
-    memory = Conversation(token_budget=args.context_budget)
     path = (args.playbook or _playbook_path(args.mode)).expanduser().absolute()
     console.print(_text(f"Loopy research · {args.mode}", "bold cyan"))
     console.print(_text(MODES[args.mode]))
     async with model_pair(args.mode) as models, connect_tools(args.mode) as tools:
+        memory = Conversation(args.context_budget, model_name=models.student_name)
         console.print(_text(f"Teacher  {models.teacher_name}"))
         console.print(_text(f"Student  {models.student_name}"))
         playbook, reused = await load_playbook(models, path, rebuild=args.rebuild)
@@ -92,13 +92,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=MODES, default="rehearsal",
                         help="rehearsal uses fixtures, preview searches the web, live publishes to Notion")
     parser.add_argument("--interactive", action="store_true", help="continue with a research conversation")
-    parser.add_argument("--context-budget", type=int, default=16_000, metavar="N",
-                        help="context budget in tokens, including the 2,200-token response reserve (default 16,000)")
+    parser.add_argument("--context-budget", type=int, metavar="N",
+                        help="override the model's context budget, including the 2,200-token reply reserve")
     parser.add_argument("--env-file", type=Path, metavar="PATH", help="load settings from this file (default ./.env)")
     parser.add_argument("--playbook", type=Path, metavar="PATH", help="use this file for the saved teacher playbook")
     parser.add_argument("--show-playbook", action="store_true", help="print the teacher's saved playbook before researching")
     parser.add_argument("--rebuild", action="store_true", help="ask the teacher to regenerate its playbook")
     args = parser.parse_args(argv)
+    if args.context_budget is not None and args.context_budget <= 2200:
+        parser.error("--context-budget must exceed the 2,200-token reply reserve")
     errors = Console(stderr=True, markup=False, highlight=False)
     try:
         if args.env_file is not None:

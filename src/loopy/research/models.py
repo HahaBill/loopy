@@ -201,6 +201,12 @@ def _client(url: str, api_key: str) -> AsyncOpenAI:
     )
 
 
+def student_model_name(mode: str) -> str:
+    if mode == "rehearsal":
+        return RehearsalModels.student_name
+    return os.environ.get("LOOPY_STUDENT_MODEL") or DEFAULT_STUDENT
+
+
 @asynccontextmanager
 async def model_pair(mode: str) -> AsyncIterator[HostedModels | RehearsalModels]:
     if mode == "rehearsal":
@@ -222,6 +228,6 @@ async def model_pair(mode: str) -> AsyncIterator[HostedModels | RehearsalModels]
             student = await stack.enter_async_context(_client(student_url, student_key))
         yield HostedModels(
             os.environ.get("LOOPY_TEACHER_MODEL") or DEFAULT_TEACHER,
-            os.environ.get("LOOPY_STUDENT_MODEL") or DEFAULT_STUDENT,
+            student_model_name(mode),
             teacher, student,
         )

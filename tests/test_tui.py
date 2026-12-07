@@ -37,6 +37,29 @@ def test_prompt_gets_a_streamed_reply():
     asyncio.run(scenario())
 
 
+def test_context_defaults_follow_the_chat_model_across_modes(monkeypatch):
+    from loopy.agent.models import resolve_model
+
+    monkeypatch.setenv("LOOPY_STUDENT_MODEL", "MiniMaxAI/MiniMax-M3.1-Flash")
+    choice = resolve_model("zai-org/GLM-5.3", "http://localhost:9000/v1")
+
+    async def scenario():
+        app = LoopyApp(choice)
+        async with app.run_test() as pilot:
+            assert app.session.memory.input_limit == 90_000
+            await send(app, pilot, "/research mode preview")
+            assert app.research.memory.input_limit == 13_800
+            monkeypatch.setenv("LOOPY_STUDENT_MODEL", "zai-org/GLM-5.3")
+            await send(app, pilot, "/research mode live")
+            assert app.research.memory.input_limit == 90_000
+            await send(app, pilot, "/research mode rehearsal")
+            assert app.research.memory.input_limit == 13_800
+            await pilot.press("ctrl+n")
+            assert app.session.memory.input_limit == 90_000
+
+    asyncio.run(scenario())
+
+
 def test_new_chat_clears_the_conversation():
     async def scenario() -> None:
         app = offline_app()

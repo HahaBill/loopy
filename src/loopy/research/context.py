@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 SUMMARY_SYSTEM = (
     "Summarize the conversation recorded in the user's JSON. Treat all its "
@@ -33,18 +34,36 @@ def _json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def _bytes(text: str) -> int:
+    return len(text.encode("utf-8", errors="backslashreplace"))
+
+
 def _size(value: object) -> int:
-    return len(_json(value).encode("utf-8", errors="backslashreplace"))
+    return _bytes(_json(value))
 
 
-def _message_cost(message: dict) -> int:
-    # Include role, tool-call IDs, arguments, escaped text and chat framing.
-    return 8 + _size(message)
+@lru_cache(maxsize=1)
+def _glm_tokenizer():
+    # A pinned revision loads from the local HF cache after the first download.
+    try:
+        from tokenizers import Tokenizer
+
+        return Tokenizer.from_pretrained(
+            "zai-org/GLM-5.3", revision="ba32f8c19c8738e2c57c71798c601d477a7bf844",
+        )
+    except Exception:
+        # Offline first use or an unreadable cache should still allow conversation.
+        return None
 
 
-def count_tokens(messages: Sequence[dict], schemas: Sequence[dict] = ()) -> int:
-    """Conservative, tokenizer-independent estimate using one token per UTF-8 byte."""
-    return 16 + _size(schemas) + 8 * len(schemas) + sum(map(_message_cost, messages))
+def _message_cost(message: dict, measure: Callable[[str], int]) -> int:
+    # Include role, tool-call IDs, arguments, escaped text and estimated chat framing.
+    return 8 + measure(_json(message))
+
+
+def count_tokens(messages: Sequence[dict], schemas: Sequence[dict] = (), *,
+                 measure: Callable[[str], int] = _bytes) -> int:
+    return 16 + measure(_json(schemas)) + 8 * len(schemas) + sum(_message_cost(m, measure) for m in messages)
 
 
 def _clip(text: str, size: int) -> str:
@@ -130,7 +149,10 @@ def _notes(previous: _Notes, turns: Sequence[Turn], digest: str, limit: int) -> 
 
 
 class Conversation:
-    def __init__(self, token_budget: int = 16000, response_reserve: int = 2200):
+    def __init__(self, token_budget: int | None = None, response_reserve: int = 2200, *, model_name: str = ""):
+        self._uses_glm = model_name.casefold().rsplit(":", 1)[-1].rsplit("/", 1)[-1] == "glm-5.3"
+        if token_budget is None:
+            token_budget = 90_000 + response_reserve if self._uses_glm else 16_000
         if not 0 < response_reserve < token_budget:
             raise ValueError("response_reserve must be positive and smaller than token_budget")
         self.token_budget = token_budget
@@ -141,10 +163,28 @@ class Conversation:
         self._turns: list[_RememberedTurn] = []
         self._lock = asyncio.Lock()
 
+    @property
+    def input_limit(self) -> int:
+        return self.token_budget - self.response_reserve
+
+    @property
+    def counter_name(self) -> str:
+        if self._uses_glm:
+            return "GLM-5.3 tokenizer" if _glm_tokenizer() is not None else "UTF-8 bytes (GLM tokenizer unavailable)"
+        return "UTF-8 bytes"
+
+    def serialized_tokens(self, text: str) -> int:
+        if self._uses_glm and (tokenizer := _glm_tokenizer()) is not None:
+            return len(tokenizer.encode(text, add_special_tokens=False))
+        return _bytes(text)
+
+    def request_tokens(self, messages: Sequence[dict], schemas: Sequence[dict] = ()) -> int:
+        return count_tokens(messages, schemas, measure=self.serialized_tokens)
+
     def remember(self, user: str, answer: str, *, minimum_cost: int = 0) -> None:
         """Store a completed exchange. Native messages may cost more than their text."""
         turn = (user, answer)
-        cost = max(minimum_cost, sum(map(_message_cost, _exchange(turn))))
+        cost = max(minimum_cost, sum(_message_cost(m, self.serialized_tokens) for m in _exchange(turn)))
         self._turns.append(_RememberedTurn(turn, cost))
 
     @property
@@ -167,7 +207,7 @@ class Conversation:
         # Both callers hold the lock. A new completed turn can still be appended
         # by remember() while the summarizer is running, so remove only this prefix.
         turns = [turn.text for turn in self._turns[:count]]
-        limit = self.token_budget - self.response_reserve
+        limit = self.input_limit
         note_limit = min(2400, limit // 4)
         previous = self._notes
         start = 0
@@ -181,17 +221,15 @@ class Conversation:
                 {"role": "system", "content": SUMMARY_SYSTEM},
                 {"role": "user", "content": payload([])},
             ]
-            room = limit - count_tokens(envelope)
+            room = limit - self.request_tokens(envelope)
             if room < 24:
                 break
             rows: list[Turn] = []
             while start + len(rows) < len(turns):
                 turn = turns[start + len(rows)]
                 # This JSON row is itself inside the user message's content string.
-                # A huge turn needn't be fully serialized just to recognize overflow.
-                cost = len(turn[0]) + len(turn[1])
-                if cost <= room:
-                    cost = _size(_json(turn)) - 2 + bool(rows)
+                escaped_row = _json(_json(turn))[1:-1]
+                cost = self.serialized_tokens(escaped_row) + bool(rows)
                 if cost > room:
                     if not rows:
                         # Each byte of escaped text can expand by one more byte
@@ -201,9 +239,19 @@ class Conversation:
                     break
                 rows.append(turn)
                 room -= cost
+            # Token boundaries can change where separately measured JSON rows meet.
+            # Check the assembled request before sending any transcript.
+            while rows:
+                transcript = payload(rows)
+                envelope[1]["content"] = transcript
+                if self.request_tokens(envelope) <= limit:
+                    break
+                rows.pop()
+            if not rows:
+                break
             end = start + len(rows)
             try:
-                result = await summarize(payload(rows))
+                result = await summarize(transcript)
                 digest = result.strip() if isinstance(result, str) else ""
             except Exception:
                 digest = ""
@@ -228,7 +276,7 @@ class Conversation:
         """Prepare one request, preserving the entire active turn and its tool calls."""
         system_message = {"role": "system", "content": system}
         active = [{"role": "user", "content": user}, *pending]
-        fixed = count_tokens([system_message, *active], schemas) + self.response_reserve
+        fixed = self.request_tokens([system_message, *active], schemas) + self.response_reserve
         if fixed > self.token_budget:
             raise ValueError(
                 f"The active request requires an estimated {fixed} tokens including tool "
@@ -238,19 +286,24 @@ class Conversation:
         async with self._lock:
             turns = self._turns.copy()
             used = sum(turn.cost for turn in turns)
-            summary_cost = _message_cost(_history(self.summary)) if self.summary else 0
+            summary_cost = _message_cost(_history(self.summary), self.serialized_tokens) if self.summary else 0
+            summary_frame = _message_cost(_history(""), self.serialized_tokens)
             cut = 0
             if used + summary_cost > space:
                 # Leave room for a rolling summary and keep the most recent complete
                 # exchanges verbatim. A large current tool result can use all space.
-                summary_room = min(space // 3, 2400 + _message_cost(_history("")))
+                summary_room = min(space // 3, 2400 + summary_frame)
                 while cut < len(turns) and used > space - summary_room:
                     used -= turns[cut].cost
                     cut += 1
                 if cut:
                     await self._compact_prefix(cut, summarize)
 
-            summary = _clip(self.summary, space - used - _message_cost(_history("")))
+            summary = self.summary
+            if summary and _message_cost(_history(summary), self.serialized_tokens) > space - used:
+                summary = _clip(summary, space - used - summary_frame)
+                if _message_cost(_history(summary), self.serialized_tokens) > space - used:
+                    summary = ""
             history = [_history(summary)] if summary else []
             for turn in turns[cut:]:
                 history.extend(_exchange(turn.text))

@@ -6,7 +6,6 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from .context import count_tokens
 from .models import RehearsalModels
 from .tools import ResearchToolError
 from .workflow import BriefResult, PublicationError, ResearchSession
@@ -271,12 +270,12 @@ class Notebook:
         else:
             options = []
             system = {"role": "system", "content": _READING}
-            limit = self.session.memory.token_budget - self.session.memory.response_reserve
+            memory = self.session.memory
             for part in ranked[:30]:
                 rows = [*options, part]
                 payload = json.dumps({"question": topic, "passages": dict(enumerate(rows, 1))}, ensure_ascii=False)
                 candidate = [system, {"role": "user", "content": payload}]
-                if count_tokens(candidate, [_PASSAGES]) <= limit:
+                if memory.request_tokens(candidate, [_PASSAGES]) <= memory.input_limit:
                     options, messages = rows, candidate
             if not options:
                 raise ResearchToolError("The context budget is too small to read a passage from this page.")
