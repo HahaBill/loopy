@@ -18,8 +18,8 @@ from loopy.agent.models import ModelChoice
 from loopy.agent.tasks import PersonalTasks
 from loopy.research.chat import BriefResult, ResearchChat
 from loopy.research.intent import (
-    PRIVATE_SOURCE, SEARCH, lookup_title, match_draft_save, page_creation_reply, search_and_save,
-    source_choice, unclosed_quote,
+    PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, lookup_title, match_draft_save, mentions_notion_save,
+    page_creation_reply, search_and_save, source_choice, unclosed_quote,
 )
 from loopy.research.models import DEFAULT_TEACHER, NEBIUS_URL
 from loopy.research.page_authoring import match_create_page
@@ -252,6 +252,11 @@ class AssistantSession(ModelConversation):
                 answer = task_answer
             elif choosing_page or confirming_page:
                 answer = None
+            elif not (creation or save or pair) and mentions_notion_save(command):
+                # An incomplete request to save the previous answer is still about that
+                # answer. Keep it available while the user clarifies the destination.
+                answer = SAVE_CLARIFICATION
+                clarifying_answer = True
             elif page_reply == "create" and not save and previous_direct is None:
                 if self.research.ended:
                     answer = ("The previous Notion change could not be verified. Check the destination "

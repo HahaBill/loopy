@@ -48,6 +48,12 @@ Other page requests work in the same chat. Try `Find Saturday burgers in Notion`
 
 For a class presentation, try the same flow with a study question. Start with “I'm new to machine learning. Use everyday language and give me an example I can work through on paper.” Then ask “Research how a perceptron works for my AI class.” Read the worked example together, then say “Save your findings in my Notion page, call it AI COMS4701: Perceptron as a title of the page.” Open the returned link. An immediate “Yes, create it” returns the same verified page. You can also revise an ordinary chat answer and say “Save your last answer to Notion as Study notes” to keep the revision.
 
+You can suggest the title in a separate sentence after the lesson.
+
+> Great, I want to learn it on my way to work. Could you save it to my new Notion page? Maybe call it "AI topic: Perceptron"
+
+Loopy creates a child page with that title and reads it back to check the lesson and its links. If the chat contains both a research brief and a later rewritten explanation, say “save the research brief” or “save your last answer” to choose which version to keep.
+
 For a hosted introductory lesson, the teacher gets one chance to check the student's worked example against the user's question, stated preferences and source excerpts. It can keep the draft or revise it. Loopy validates the revised citation IDs. If the review is unavailable or invalid, the original cited draft remains available and **Activity details** records the outcome.
 
 During a tool retry, **Teacher hint** shows GLM's advice to MiniMax. For example, if MiniMax omits the passage numbers when reading a page, GLM sees the missing field and the expected arguments. If GLM supplies no extra hint, MiniMax still gets Loopy's instructions for correcting the call. **Saved to Notion** appears once the page passes readback.

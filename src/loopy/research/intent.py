@@ -18,19 +18,29 @@ _DRAFT_NOUN = (r"(?:(?:the|this|that|these|those|your|my|our)\s+)?"
                r"(?:(?:latest|last|current|previous|revised)\s+)?"
                r"(?:research(?:\s+(?:brief|draft|report|findings|results?))?|recipe|draft|report|results?|findings|brief|"
                r"answer|response|explanation|revision|rewrite)")
+_ACKNOWLEDGMENT = (r"(?:(?:amazing|great|awesome|perfect|excellent|okay|ok|yes|thanks|thank you|hey|hi|hello)"
+                   r"(?:\s+loopy)?[,!.\s]+)?")
 _SAVE_START = re.compile(
-    r"(?:(?:amazing|great|awesome|perfect|excellent|okay|ok|yes|thanks|thank you|hey|hi|hello)(?:\s+loopy)?[,!.\s]+)?"
-    r"(?:please[,\s]+)?(?:(?:can|could|would|will)\s+you\s+|"
+    _ACKNOWLEDGMENT + r"(?:please[,\s]+)?(?:(?:can|could|would|will)\s+you\s+|"
     r"i(?:\s+want|\s+would\s+like|['’]d\s+like)\s+(?:you\s+)?to\s+)?"
     r"(?:(?:please|now)\s+)*"
     rf"(?P<verb>{_SAVE_VERB})\s+(?P<reference>{_DRAFT_NOUN}(?:\s+and\s+{_DRAFT_NOUN})?|it|that|this)\b", re.I,
 )
-_NOTION = r"(?:to|in|into|on)\s+(?:(?:my|our|the|a|a\s+new)\s+)?notion(?:\s+pages?)?\b"
+# A reader can explain their plans in one sentence, then ask us directly to save
+# the answer in the next. Leave quoted examples and instructions about saving alone.
+_READER_CONTEXT = re.compile(
+    _ACKNOWLEDGMENT + r"i(?:\s+(?:want|need|plan|hope|intend|would\s+like)\s+to|['’]d\s+like\s+to|['’]ll)"
+    r"\s+(?:learn|study|read|review|revisit|use|listen\s+to|practice|go\s+over)\s+"
+    r"(?:it|this|that|these|those)\b(?:\s+(?:on|at|for|during|before|after|when|later|again|tonight|tomorrow)"
+    r"\b(?:\s+(?!(?:but|so|if|unless|example|prompt|quote|instruction)\b)[\w'’-]+){0,16})?[.!]\s+", re.I,
+)
+_NOTION = (r"(?:to|in|into|on)\s+(?:(?:my|our|the|a)\s+)?(?:new\s+)?"
+           r"(?:notion(?:\s+pages?)?|page\s+in\s+notion)\b")
 _DESTINATION = re.compile(_NOTION, re.I)
 _FINAL_DESTINATION = re.compile(r"\s+" + _NOTION + r"$", re.I)
 _NAMING = re.compile(
-    r"[\s,;.]*\b(?:and\s+)?(?:please\s+)?(?:as|titled|named|called|(?:call|name|title)\s+(?:it|that|the\s+page)|"
-    r"with\s+(?:the\s+)?title)\b(?:\s*:\s*|\s+)", re.I,
+    r"[\s,;.!?]*\b(?:and\s+)?(?:(?:maybe|please)\s+)*(?:as|titled|named|called|"
+    r"(?:call|name|title)\s+(?:it|that|the\s+page)|with\s+(?:the\s+)?title)\b(?:\s*:\s*|\s+)", re.I,
 )
 _TITLE_SUFFIX = re.compile(r"\s+as\s+(?:a|the|its)\s+(?:page\s+)?title(?:\s+(?:of|for)\s+the\s+page)?$", re.I)
 _QUOTES = {'"': '"', "'": "'", "“": "”", "‘": "’", "`": "`"}
@@ -73,7 +83,8 @@ class DraftSave:
 
 def match_draft_save(command: str, *, allow_implicit: bool = False) -> DraftSave | None:
     """Extract the draft reference and literal new title from a user's own request."""
-    matched = _SAVE_START.match(command)
+    context = _READER_CONTEXT.match(command)
+    matched = _SAVE_START.match(command, context.end() if context else 0)
     if not matched:
         return None
     tail = command[matched.end():].strip().rstrip(".!?").rstrip()
@@ -98,6 +109,22 @@ def match_draft_save(command: str, *, allow_implicit: bool = False) -> DraftSave
         if not title:
             return None
     return DraftSave(matched["reference"], title)
+
+
+SAVE_CLARIFICATION = ("I couldn’t tell exactly what to save. To put the preceding answer on a new page, "
+                      "say “Save your last answer to Notion as Class notes” with the title you want.")
+
+
+def mentions_notion_save(command: str) -> bool:
+    """Spot a standalone save clause for clarification only. It cannot authorize a write."""
+    if "notion" not in command.casefold() or SEARCH.match(command):
+        return False  # A new search with a destination has its own routing.
+    for boundary in re.finditer(r"^|(?<=[.!?])\s+", command):
+        request = _SAVE_START.match(command, boundary.end())
+        if (request and _DESTINATION.match(command[request.end():].lstrip())
+                and not unclosed_quote(command[:boundary.start()])):
+            return True
+    return False
 
 
 def search_and_save(command: str) -> tuple[str, DraftSave] | None:

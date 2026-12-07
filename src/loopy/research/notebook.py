@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from markdown_it import MarkdownIt
 
 from .intent import (
-    PRIVATE_SOURCE, SEARCH, SEQUENCED_SAVE, lookup_title, match_draft_save, page_creation_reply,
-    search_and_save, source_choice, unclosed_quote,
+    PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, SEQUENCED_SAVE, lookup_title, match_draft_save,
+    mentions_notion_save, page_creation_reply, search_and_save, source_choice, unclosed_quote,
 )
 from .models import RehearsalModels
 from .page_authoring import PageRequest, author_page, match_create_page
@@ -487,6 +487,9 @@ class Notebook:
                                "Give me a web search topic, or ask me to find an existing Notion page by title.")
 
         if not search and not save:
+            if mentions_notion_save(command):
+                self.state.draft_in_focus = draft_in_focus
+                return self._reply(prompt, "Clarify the save", SAVE_CLARIFICATION)
             if write == "save_report":
                 return self._reply(prompt, "Clarify the save", "Name the research draft and where to save it, "
                                    "for example “Save the research brief to Notion as Course notes”.")

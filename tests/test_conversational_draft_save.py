@@ -23,6 +23,8 @@ from loopy.research.workflow import ResearchSession
 QUERY = "Search the web for how a perceptron learns."
 REQUEST = ("Amazing, I want to now save your findings and research in my Notion page, "
            "call it AI COMS4701: Perceptron as a title of the page")
+COMMUTE_REQUEST = ("Great, I want to learn it on my way to work. Could you save it to my new Notion page? "
+                   'Maybe call it "AI topic: Perceptron"')
 DRAFT = BriefResult("Learning rule", "## Findings\n\nUpdate the weights after a mistake. [Source](https://example.org/paper)")
 REVISION = "## Explanation\n\nA perceptron adjusts its weights after a wrong prediction."
 
@@ -53,7 +55,7 @@ def chat(tmp_path, monkeypatch):
     def start(decision="prose"):
         def respond(messages, info):
             prompt = user_prompts(messages)[-1]
-            if prompt == "Explain that for a first-year student.":
+            if prompt in {"How does a perceptron learn?", "Explain that for a first-year student."}:
                 return ModelResponse(parts=[TextPart(REVISION)])
             if prompt == "Show me an example of a Notion child-page block.":
                 return ModelResponse(parts=[TextPart('<page url="https://example.org/child">Child</page>')])
@@ -74,9 +76,12 @@ def chat(tmp_path, monkeypatch):
     pages.db.close()
 
 
-@pytest.mark.parametrize("decision", ["web", "prose"])
+@pytest.mark.parametrize("decision", ["web", "notion", "prose"])
 @pytest.mark.parametrize(("request_text", "title"), [
     (REQUEST, "AI COMS4701: Perceptron"),
+    (COMMUTE_REQUEST, "AI topic: Perceptron"),
+    ("I’d like to review this before class. Would you put it in a new Notion page? "
+     "Maybe name it “Perceptron: review notes!”", "Perceptron: review notes!"),
     ("Perfect! Could you please put this research in a new Notion page and title it “Weights: What changed?!”?",
      "Weights: What changed?!"),
 ])
@@ -85,17 +90,83 @@ def test_conversational_save_uses_exact_current_brief_and_reads_it_back(chat, de
 
     async def run():
         session = start(decision)
+        existing = await pages.publish("Perceptron lecture slides", "Notes from last semester.")
+        pages.publish.reset_mock()
         events = []
         assert await session.ask(QUERY, events.append) == DRAFT
         saved = await session.ask(request_text, events.append)
         assert saved.title == title and saved.markdown == DRAFT.markdown
+        assert saved.page_id and saved.page_id != existing["id"]
         assert saved.page_url == f"memory://notion/{saved.page_id}"
         assert any("Delegated to the Notion worker" in event for event in events)
         pages.publish.assert_awaited_once_with(title, DRAFT.markdown)
         pages.read_page.assert_awaited_once_with(saved.page_id)
+        pages.read_page.reset_mock()
+        assert await session.ask("Read that page", events.append) == saved
+        pages.read_page.assert_awaited_once_with(saved.page_id)
         pages.find_pages.assert_not_awaited()
         draft.assert_awaited_once_with(QUERY)
         student.act.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_commute_save_uses_the_last_assistant_answer_without_a_research_draft(chat):
+    start, pages, draft, student = chat
+
+    async def run():
+        session = start("notion")
+        reply = await session.ask("How does a perceptron learn?", lambda _: None)
+        assert reply.markdown == REVISION
+        saved = await session.ask(COMMUTE_REQUEST, lambda _: None)
+        assert saved.page_id and (saved.title, saved.markdown) == ("AI topic: Perceptron", REVISION)
+        pages.publish.assert_awaited_once_with("AI topic: Perceptron", REVISION)
+        pages.read_page.assert_awaited_once_with(saved.page_id)
+        pages.find_pages.assert_not_awaited()
+        draft.assert_not_awaited()
+        student.act.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_unclear_title_keeps_the_direct_answer_available_for_a_save(chat):
+    start, pages, draft, _ = chat
+
+    async def run():
+        session = start("notion")
+        answer = await session.ask("How does a perceptron learn?", lambda _: None)
+        reply = await session.ask("That will come in handy. Could you save it to my new Notion page, "
+                                  "maybe under a different title?", lambda _: None)
+        assert not reply.page_id
+        assert any(word in reply.markdown.casefold() for word in ("title", "content", "which", "save "))
+        pages.publish.assert_not_awaited()
+        pages.find_pages.assert_not_awaited()
+
+        saved = await session.ask("Save your last answer to Notion as Class notes", lambda _: None)
+        assert saved.page_id and saved.title == "Class notes" and saved.markdown == answer.markdown == REVISION
+        pages.publish.assert_awaited_once_with("Class notes", REVISION)
+        pages.read_page.assert_awaited_once_with(saved.page_id)
+        pages.find_pages.assert_not_awaited()
+        draft.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_unclear_title_in_the_research_chat_keeps_the_current_brief(chat):
+    start, pages, draft, _ = chat
+
+    async def run():
+        worker = start().research
+        original = await worker.ask(QUERY, lambda _: None, role="web")
+        reply = await worker.ask("That will help. Could you save it to my new Notion page under a different title?",
+                                 lambda _: None, role="notion")
+        assert reply.title == "Clarify the save"
+        pages.find_pages.assert_not_awaited()
+        pages.publish.assert_not_awaited()
+        saved = await worker.ask("Save it to Notion as Study notes", lambda _: None, role="notion")
+        pages.publish.assert_awaited_once_with("Study notes", original.markdown)
+        pages.read_page.assert_awaited_once_with(saved.page_id)
+        draft.assert_awaited_once_with(QUERY)
 
     asyncio.run(run())
 
@@ -110,6 +181,12 @@ def test_conversational_save_uses_exact_current_brief_and_reads_it_back(chat, de
     REQUEST + ", just a preview.",
     REQUEST + ", but wait for me to confirm before creating it.",
     REQUEST + ", after I approve it.",
+    COMMUTE_REQUEST + " Just a preview.",
+    "Great, I want to learn it on my way to work. Please don't save it to my new Notion page.",
+    "Great, I want to learn it on my way to work. If I wanted to save it to Notion, how would I do that?",
+    "I want to learn it on my way to work, so please explain the following example. "
+    'Could you save it to my new Notion page? Maybe call it "AI topic: Perceptron".',
+    f"Explain the wording of this request: “{COMMUTE_REQUEST}”",
     "Save that as a PDF on my desktop",
     "Save your findings as a file in Google Drive",
 ])
@@ -163,14 +240,15 @@ def test_explicit_answer_saves_latest_assistant_text_and_preserves_the_research_
     asyncio.run(run())
 
 
-def test_answer_and_brief_can_be_disambiguated_on_the_next_turn(chat):
+@pytest.mark.parametrize("request_text", ["Great, save that to Notion", COMMUTE_REQUEST])
+def test_answer_and_brief_can_be_disambiguated_on_the_next_turn(chat, request_text):
     start, pages, _, _ = chat
 
     async def run():
         session = start()
         await session.ask(QUERY, lambda _: None)
         await session.ask("Explain that for a first-year student.", lambda _: None)
-        reply = await session.ask("Great, save that to Notion", lambda _: None)
+        reply = await session.ask(request_text, lambda _: None)
         assert "Which draft" in reply.markdown and not reply.page_id
         pages.publish.assert_not_awaited()
         saved = await session.ask("Save your last answer to Notion as Handout", lambda _: None)
