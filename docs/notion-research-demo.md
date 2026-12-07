@@ -35,7 +35,7 @@ Before the talk, open the TUI in `preview` or `live` and prepare a second hosted
 
 | Clock | Enter in the research chat | What to show |
 | --- | --- | --- |
-| 0:00–1:00 | `Using official Notion documentation, how do I read a page as Markdown?` | Point to GLM’s reusable search limit or section template, then the actual query MiniMax sends to Exa. Open one numbered citation and compare the answer with the source. [Notion’s Markdown guide](https://developers.notion.com/guides/data-apis/working-with-markdown-content) |
+| 0:00–1:00 | `Search the web for the official Notion endpoint to read a page as Markdown.` | Point to GLM’s reusable search limit or section template, then the actual query MiniMax sends to Exa. Open one numbered citation and compare the answer with the source. [Notion’s Markdown guide](https://developers.notion.com/guides/data-apis/working-with-markdown-content) |
 | 1:00–1:40 | `Save that to Notion as Release notes` | The requested title and the cited answer become a page. Loopy reads back the title, body and citation links. Open the returned page URL in live mode. |
 | 1:40–2:20 | `Find Release notes in Notion` then `What does Release notes say about Markdown?` | The first request searches titles of the configured parent’s direct children. The second reads the selected page body to answer the specific question. |
 | 2:20–2:50 | `Add “Owner: Bill” to that page` | Show the appended line on the page. The existing report and citations stay above it. |
@@ -52,7 +52,7 @@ This transcript uses local rehearsal data. Change `--mode rehearsal` to `--mode 
 
 ```bash
 loopy research --mode rehearsal --interactive --show-playbook <<'CHAT'
-Using official Notion documentation, how do I read a page as Markdown?
+Search the web for the official Notion endpoint to read a page as Markdown.
 Save that to Notion as Release notes
 Find Release notes in Notion
 What does Release notes say about Markdown?
@@ -73,9 +73,16 @@ A single-question CLI run without `--interactive` researches, publishes and veri
 
 **Conversation memory belongs to the chat.** `/context` shows the estimated application budget, recent turns, compaction count and available notes. Loopy automatically summarizes older completed exchanges when history would exceed the budget. `/compact` runs the summarizer on completed turns immediately. Page links and decisions can survive in the notes. A later request for saved content reads the page again. The scripted rehearsal runs locally. In hosted research the student writes the summary, with a local excerpt fallback if summarization fails.
 
-**The conversation model sets the default threshold.** When full GLM-5.3 runs ordinary chat or serves as the research student, Loopy compacts older turns before the next request would exceed 90,000 estimated input tokens. The estimate includes instructions, conversation history and tool traffic. Loopy downloads the pinned GLM tokenizer on first use and reuses it locally. If it is unavailable, Loopy counts UTF-8 bytes conservatively and displays the fallback in `/context`. Provider message formatting can affect the final token count. [GLM tokenizer](https://huggingface.co/zai-org/GLM-5.3/blob/ba32f8c19c8738e2c57c71798c601d477a7bf844/tokenizer.json)
+**The conversation model sets the default threshold.** In hosted research, GLM writes one reusable playbook. MiniMax handles subsequent turns and summarizes the chat. The GLM threshold applies when full GLM-5.3 handles ordinary chat or is selected as the research student.
 
-In the default hosted demo, GLM writes one reusable playbook. MiniMax owns the conversation and uses a conservative input budget of 13,800 estimated tokens. Both chat configurations reserve another 2,200 tokens for the reply. `--context-budget N` overrides the **total**, including that reserve. Use `/compact` for the four-minute demo. Nebius lists up to one million tokens of context for MiniMax-M3.1-Flash, and MiniMax reports a score of 60.3 on LOCA-Bench 256K. Loopy has not measured a MiniMax recall threshold on the Notion workflow. [Nebius MiniMax-M3.1-Flash](https://nebius.com/models/MiniMaxAI/MiniMax-M3.1-Flash) · [MiniMax model card](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash#benchmarks)
+| Model running the conversation | Estimated input limit | Reply reserve | Total budget |
+| --- | ---: | ---: | ---: |
+| MiniMax-M3.1-Flash | 16,000 | 2,200 | 18,200 |
+| GLM-5.3 | 70,000 | 2,200 | 72,200 |
+
+The input estimate includes instructions, conversation history, tool definitions and tool results. For these two models, Loopy downloads the corresponding pinned tokenizer on first use and reuses it locally. If the tokenizer is unavailable, Loopy counts UTF-8 bytes conservatively and displays that fallback in `/context`. Provider message formatting can affect the final count. [MiniMax tokenizer](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash/blob/ce7f4df87d2e05262f5775f373dac4772f134041/tokenizer.json) · [GLM tokenizer](https://huggingface.co/zai-org/GLM-5.3/blob/ba32f8c19c8738e2c57c71798c601d477a7bf844/tokenizer.json)
+
+Loopy keeps complete turns at the limit and summarizes older turns when the next request would exceed it. `--context-budget N` overrides the **total**, including the reply reserve. Use `/compact` to show a real summary during the four-minute demo without filling the window.
 
 ## Where the model choice comes from
 
@@ -85,6 +92,8 @@ In the AppWorld analysis, MiniMax-M3.1-Flash recovered **30 of 34** eligible hel
 
 In an agent, context engineering decides which instructions, turns, sources and tool outputs the model sees next. The surrounding harness also routes tool calls and checks the resulting state. For example, reading a saved Notion page back verifies the write. Selecting relevant passages from that read for MiniMax is a context decision. [Anthropic’s 2026 description of an agent harness](https://www.anthropic.com/research/managed-agents)
 
-The effective window depends on the task and the score you require. On Context Arena’s eight-needle MRCR v2 conversation-recall test, full GLM-5.3 at high reasoning effort scored 94.3% in the 32K bin, 89.6% at 64K, 69.3% at 128K and 41.9% at 512K. These are text-match scores. For an illustrative 80% target, 64K was the longest tested bin that met the target. On a different task, Mercor measured 78.0% for GLM-5.3 at max reasoning on 100 public multi-document questions averaging about 100K tokens each. Loopy’s 90K GLM threshold is an engineering choice between two measured bins. [Context Arena results](https://contextarena.ai/?needles=8&showExtra=true&models=z-ai%2Fglm-5.3%7Chigh) · [Mercor AA-LCR results](https://www.mercor.com/apex/mercor-extended/ots-held-out-aa-lcr-leaderboard/)
+The effective window depends on the task and the score you require. On Context Arena’s eight-needle MRCR v2 conversation-recall test, full GLM-5.3 at high reasoning effort scored 94.3% in the 32K bin, 89.6% at 64K, 69.3% at 128K and 41.9% at 512K. For an illustrative 80% text-match target, 64K was the longest tested bin that met it. The 70,000-token trigger is close to the upper edge of that bin (65,536 tokens). Its recall score on the Notion workflow is unknown. On a different task, Mercor measured 78.0% for GLM-5.3 at max reasoning on 100 public multi-document questions averaging about 100K tokens each. [Context Arena results](https://contextarena.ai/?needles=8&showExtra=true&models=z-ai%2Fglm-5.3%7Chigh) · [Mercor AA-LCR results](https://www.mercor.com/apex/mercor-extended/ots-held-out-aa-lcr-leaderboard/)
+
+As of December 6, 2026, Context Arena’s full eight-needle leaderboard includes the older MiniMax-M3 and has no result for M3.1-Flash. Nebius lists up to one million tokens for M3.1-Flash, and MiniMax reports 60.3 on LOCA-Bench 256K. Loopy uses 16,000 input tokens as a starting point for short research conversations. Measuring an effective window for this task would require running the same page-selection and follow-up questions with different amounts of history and checking the answers against Notion. [Context Arena data](https://contextarena.ai/api/needle-summary?needles=8) · [Nebius MiniMax-M3.1-Flash](https://nebius.com/models/MiniMaxAI/MiniMax-M3.1-Flash) · [MiniMax model card](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash#benchmarks)
 
 For the presentation, show what survived compaction, then verify the saved detail against Notion. Microsoft’s 2026 CompactionBench study analyzed 13.5 million coding-agent sessions and evaluated how compaction affects downstream work. That motivates checking the next action as well as displaying a summary. [CompactionBench](https://www.microsoft.com/en-us/research/publication/benchmarking-long-horizon-agent-context-compaction-with-compactionbench/)

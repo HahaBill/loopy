@@ -42,15 +42,28 @@ def _size(value: object) -> int:
     return _bytes(_json(value))
 
 
-@lru_cache(maxsize=1)
-def _glm_tokenizer():
+@dataclass(frozen=True)
+class _ModelContext:
+    input_limit: int
+    tokenizer_repo: str
+    revision: str
+
+
+_MODEL_CONTEXTS = {
+    "glm-5.3": _ModelContext(70_000, "zai-org/GLM-5.3", "ba32f8c19c8738e2c57c71798c601d477a7bf844"),
+    "minimax-m3.1-flash": _ModelContext(
+        16_000, "MiniMaxAI/MiniMax-M3.1-Flash", "ce7f4df87d2e05262f5775f373dac4772f134041",
+    ),
+}
+
+
+@lru_cache(maxsize=len(_MODEL_CONTEXTS))
+def _model_tokenizer(profile: _ModelContext):
     # A pinned revision loads from the local HF cache after the first download.
     try:
         from tokenizers import Tokenizer
 
-        return Tokenizer.from_pretrained(
-            "zai-org/GLM-5.3", revision="ba32f8c19c8738e2c57c71798c601d477a7bf844",
-        )
+        return Tokenizer.from_pretrained(profile.tokenizer_repo, revision=profile.revision)
     except Exception:
         # Offline first use or an unreadable cache should still allow conversation.
         return None
@@ -150,9 +163,10 @@ def _notes(previous: _Notes, turns: Sequence[Turn], digest: str, limit: int) -> 
 
 class Conversation:
     def __init__(self, token_budget: int | None = None, response_reserve: int = 2200, *, model_name: str = ""):
-        self._uses_glm = model_name.casefold().rsplit(":", 1)[-1].rsplit("/", 1)[-1] == "glm-5.3"
+        model_id = model_name.casefold().rsplit(":", 1)[-1].rsplit("/", 1)[-1]
+        self._profile = _MODEL_CONTEXTS.get(model_id)
         if token_budget is None:
-            token_budget = 90_000 + response_reserve if self._uses_glm else 16_000
+            token_budget = self._profile.input_limit + response_reserve if self._profile else 16_000
         if not 0 < response_reserve < token_budget:
             raise ValueError("response_reserve must be positive and smaller than token_budget")
         self.token_budget = token_budget
@@ -169,12 +183,15 @@ class Conversation:
 
     @property
     def counter_name(self) -> str:
-        if self._uses_glm:
-            return "GLM-5.3 tokenizer" if _glm_tokenizer() is not None else "UTF-8 bytes (GLM tokenizer unavailable)"
-        return "UTF-8 bytes"
+        if self._profile is None:
+            return "UTF-8 bytes"
+        name = self._profile.tokenizer_repo.rsplit("/", 1)[-1]
+        if _model_tokenizer(self._profile) is None:
+            return f"UTF-8 bytes ({name} tokenizer unavailable)"
+        return f"{name} tokenizer"
 
     def serialized_tokens(self, text: str) -> int:
-        if self._uses_glm and (tokenizer := _glm_tokenizer()) is not None:
+        if self._profile is not None and (tokenizer := _model_tokenizer(self._profile)) is not None:
             return len(tokenizer.encode(text, add_special_tokens=False))
         return _bytes(text)
 

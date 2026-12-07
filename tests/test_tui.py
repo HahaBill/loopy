@@ -46,16 +46,16 @@ def test_context_defaults_follow_the_chat_model_across_modes(monkeypatch):
     async def scenario():
         app = LoopyApp(choice)
         async with app.run_test() as pilot:
-            assert app.session.memory.input_limit == 90_000
+            assert app.session.memory.input_limit == 70_000
             await send(app, pilot, "/research mode preview")
-            assert app.research.memory.input_limit == 13_800
+            assert app.research.memory.input_limit == 16_000
             monkeypatch.setenv("LOOPY_STUDENT_MODEL", "zai-org/GLM-5.3")
             await send(app, pilot, "/research mode live")
-            assert app.research.memory.input_limit == 90_000
+            assert app.research.memory.input_limit == 70_000
             await send(app, pilot, "/research mode rehearsal")
             assert app.research.memory.input_limit == 13_800
             await pilot.press("ctrl+n")
-            assert app.session.memory.input_limit == 90_000
+            assert app.session.memory.input_limit == 70_000
 
     asyncio.run(scenario())
 

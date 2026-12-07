@@ -10,24 +10,28 @@ async def never_summarize(text):
     pytest.fail("The request should use its original history")
 
 
-def test_glm_compacts_above_90k_input_with_tools_and_reserves_its_reply(monkeypatch):
+@pytest.mark.parametrize("model_name,input_limit", [
+    ("zai-org/GLM-5.3", 70_000),
+    ("MiniMaxAI/MiniMax-M3.1-Flash", 16_000),
+])
+def test_model_compacts_above_input_limit_with_tools_and_reserves_its_reply(monkeypatch, model_name, input_limit):
     from tokenizers import Tokenizer, models, pre_tokenizers
 
     # Use a local tokenizer with one token per word so CI does not require a model download.
     tokenizer = Tokenizer(models.WordLevel({"?": 0}, unk_token="?"))
     tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
-    monkeypatch.setattr("loopy.research.context._glm_tokenizer", lambda: tokenizer)
-    memory = Conversation(model_name="zai-org/GLM-5.3")
+    monkeypatch.setattr("loopy.research.context._model_tokenizer", lambda profile: tokenizer)
+    memory = Conversation(model_name=model_name)
     schemas = [{"type": "function", "function": {"name": "read_page", "description": "Read page text"}}]
     pending = [{"role": "tool", "tool_call_id": "read1", "content": "page text"}]
     history = [{"role": "user", "content": "remember"}, {"role": "assistant", "content": "sample"}]
     system = {"role": "system", "content": "system"}
     current = {"role": "user", "content": "next"}
     prompt = [system, *history, current, *pending]
-    assert memory.input_limit == 90_000 and memory.token_budget == 92_200
-    history[1]["content"] += " sample" * (90_000 - memory.request_tokens(prompt, schemas))
+    assert memory.input_limit == input_limit and memory.token_budget == input_limit + 2200
+    history[1]["content"] += " sample" * (input_limit - memory.request_tokens(prompt, schemas))
     memory.remember("remember", history[1]["content"])
-    assert memory.request_tokens(prompt, schemas) == 90_000
+    assert memory.request_tokens(prompt, schemas) == input_limit
     assert asyncio.run(memory.messages("system", "next", pending, schemas, never_summarize)) == prompt
 
     async def summarize(transcript):
@@ -39,11 +43,12 @@ def test_glm_compacts_above_90k_input_with_tools_and_reserves_its_reply(monkeypa
     assert result[-1] == pending[0] and memory.request_tokens(result, schemas) < memory.input_limit
 
 
-def test_glm_byte_fallback_is_visible_and_explicit_budget_wins(monkeypatch):
+@pytest.mark.parametrize("model_name", ["GLM-5.3", "openai:MiniMaxAI/MiniMax-M3.1-Flash"])
+def test_model_byte_fallback_is_visible_and_explicit_budget_wins(monkeypatch, model_name):
     from loopy.research.chat import context_text
 
-    monkeypatch.setattr("loopy.research.context._glm_tokenizer", lambda: None)
-    memory = Conversation(6200, model_name="GLM-5.3")
+    monkeypatch.setattr("loopy.research.context._model_tokenizer", lambda profile: None)
+    memory = Conversation(6200, model_name=model_name)
     assert memory.input_limit == 4000 and "tokenizer unavailable" in context_text(memory)
     assert memory.serialized_tokens("東京") == 6
     assert Conversation(model_name="zai-org/GLM-5.3-Flash").token_budget == 16_000

@@ -87,7 +87,7 @@ loopy research --mode rehearsal --interactive "How do I read a Notion page as Ma
 
 In the TUI, enter `/research` for the offline rehearsal, `/research mode preview` for hosted models and live web search with temporary pages, or `/research mode live` for your configured Notion parent. The hosted defaults are GLM-5.3 for the playbook and MiniMax-M3.1-Flash for research chat and summarization. A one-shot `loopy research` command still saves and verifies the brief automatically.
 
-When full GLM-5.3 handles the conversation, Loopy automatically summarizes older turns before a request would exceed 90,000 estimated input tokens. The default MiniMax research chat uses 13,800 estimated input tokens. Both reserve another 2,200 for the reply. Type `/context` to see the active threshold and counting method.
+Loopy summarizes older turns before the next request would exceed 16,000 estimated input tokens in the default MiniMax-M3.1-Flash research chat, or 70,000 when full GLM-5.3 handles the conversation. Each model has a separate 2,200-token reply allowance. Type `/context` to see the active threshold and counting method.
 
 ### Experiments on AppWorld
 
