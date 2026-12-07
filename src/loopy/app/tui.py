@@ -11,7 +11,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.events import Key, Resize
-from textual.widgets import Footer, Header, Markdown, Static, TextArea
+from textual.widgets import Collapsible, Footer, Header, Markdown, Static, TextArea
 
 from loopy.agent.assistant import AssistantSession
 from loopy.agent.llm import load_env_file
@@ -151,6 +151,8 @@ class LoopyApp(App[None]):
         self.session.close()
 
     def select_research(self, chat: ResearchChat | None) -> None:
+        if chat is not None and self.research is None:
+            self.session.leave_conversation()
         if self.research and self.research is not chat:
             self.research.close()
         self.research = chat
@@ -171,24 +173,44 @@ class LoopyApp(App[None]):
 
     async def answer(self, chat: AssistantSession | ResearchChat, question: str, messages: VerticalScroll) -> None:
         trace = ResearchTrace("Working…", markup=False)
-        await messages.mount(trace)
+        details = Collapsible(trace, title="Working…", collapsed=isinstance(chat, AssistantSession))
+        await messages.mount(details)
         events: list[str] = []
 
         def emit(event: str) -> None:
             events.append(event)
             trace.update(terminal_text("\n".join(events)))
+            for prefix, label in (
+                ("Web MCP · search", "Searching the web…"),
+                ("Notion MCP · search", "Looking for your page…"),
+                ("Notion MCP · create", "Creating your Notion page…"),
+                ("Notion MCP · read back", "Checking the saved page…"),
+                ("Notion MCP · read page", "Reading your Notion page…"),
+            ):
+                if event.startswith(prefix):
+                    details.title = label
+                    break
 
         try:
             result = await chat.ask(question, emit)
         finally:
             if not events:
-                await trace.remove()
+                await details.remove()
+            else:
+                details.title = "Activity details"
         body = result.markdown
         if result.page_url:
             mode = chat.mode if isinstance(chat, ResearchChat) else self.mode
-            link = (f"[{result.page_url}](<{result.page_url}>)" if mode == "live"
-                    else f"`{result.page_url}`")
-            body += f"\n\n**Page**  \n{link}"
+            if mode == "live":
+                page_link = f"[Open the page in Notion](<{result.page_url}>)"
+                if "Notion · returning the already verified page" in events:
+                    body = f"Already saved. {page_link}"
+                else:
+                    verified_create = any(e.startswith("Notion MCP · read back title") for e in events)
+                    label = "Saved to Notion. " if verified_create else ""
+                    body = f"{label}{page_link}\n\n{body}".rstrip()
+            else:
+                body += f"\n\n**Page**  \n`{result.page_url}`"
         if result.title and not body.startswith(f"# {result.title}\n"):
             await messages.mount(Static(terminal_text(result.title, "bold")))
         await messages.mount(AssistantMessage(body))

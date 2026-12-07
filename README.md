@@ -35,6 +35,8 @@ Start with a dinner invitation or ask what you could serve. Then try these two m
 
 The research specialist returns a cited recipe. The Notion specialist creates the named page from that recipe and reads back its title, contents and links. You can also ask in one turn, **“Find me a great burger recipe for two, save that to my Notion page.”** Type `/compact`, then ask **“What does that page say about the ingredients?”** to see Loopy retrieve the saved text. GLM chat compacts automatically at 70,000 estimated input tokens and the MiniMax specialists at 16,000. Use `/context` to inspect the active conversation.
 
+Tell Loopy who the answer is for. For example, ask for an introduction to perceptrons with an example you can work through on paper. Then say “Save your findings to Notion, call it AI COMS4701: Perceptron.” Open the link in the reply to read the saved lesson. Expand **Activity details** in chat to inspect the searches and Notion readback.
+
 To make a page directly, describe what it should contain or paste a single message with the title and Markdown. Tables, checklists and fenced code become editable Notion blocks. [Formatted page example](docs/notion-research-demo.md#create-a-formatted-page)
 
 To try Loopy offline, enter `Add a task to buy burger buns`, then `Show my tasks`. Use the returned ID in a command such as `Mark task 1 done`. These commands run locally without a model call. The list persists across chats and restarts in your user's SQLite database. In a hosted conversation, task details shown in chat can be included in the history sent to the assistant model on a later turn. For a keyless research rehearsal, try `Research how MCP connects to Notion`.

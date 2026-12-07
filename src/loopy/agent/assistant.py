@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pydantic_ai.direct import model_request
@@ -16,7 +17,10 @@ from loopy.agent.chat import ModelConversation
 from loopy.agent.models import ModelChoice
 from loopy.agent.tasks import PersonalTasks
 from loopy.research.chat import BriefResult, ResearchChat
-from loopy.research.intent import PRIVATE_SOURCE, SAVE, SEARCH, search_and_save, source_choice, unclosed_quote
+from loopy.research.intent import (
+    PRIVATE_SOURCE, SEARCH, lookup_title, match_draft_save, page_creation_reply, search_and_save,
+    source_choice, unclosed_quote,
+)
 from loopy.research.models import DEFAULT_TEACHER, NEBIUS_URL
 from loopy.research.page_authoring import match_create_page
 
@@ -25,7 +29,9 @@ if TYPE_CHECKING:
 
 
 INSTRUCTIONS = """You are Loopy, the user's personal assistant. Answer ordinary conversation, help
-with planning, and draft or revise text directly. Use earlier turns for continuity. For web
+with planning, and draft or revise text directly. Match the user's audience and level of detail.
+For a newcomer, explain in everyday language with a concrete example. For a practical request,
+give them something they can use, including the necessary details and next steps. Use earlier turns for continuity. For web
 research or current information, delegate to the web researcher. For saving an existing answer or
 working with the user's pages, delegate to the Notion worker. For a new search AND save, delegate
 once to the web researcher; the assistant sequences the requested publication after the draft.
@@ -114,6 +120,13 @@ def _lookup_role(command: str, state: NotebookState | None, *, previous_direct: 
     return ""
 
 
+@dataclass(frozen=True)
+class _DirectReply:
+    prompt: str
+    text: str
+    savable: bool = False
+
+
 class AssistantSession(ModelConversation):
     def __init__(self, choice: ModelChoice, *, mode: str, context_budget: int | None = None,
                  tasks: PersonalTasks | None = None) -> None:
@@ -124,10 +137,19 @@ class AssistantSession(ModelConversation):
         self._context_budget = context_budget
         self.tasks = tasks if tasks is not None else PersonalTasks()
         self._offline = isinstance(choice.model, FunctionModel) and choice.model.model_name == "loopy-offline"
-        self._previous_direct: tuple[str, str] | None = None
+        self._previous_direct: _DirectReply | None = None
 
     def close(self) -> None:
         self.research.close()
+
+    def leave_conversation(self) -> None:
+        """Expire references to the preceding turn when another chat takes the prompt."""
+        self._previous_direct = None
+        state = self.research.notebook
+        if state is not None:
+            state.expire_turn_references()
+            state.page = None
+            state.matches.clear()
 
     def new_chat(self) -> None:
         super().new_chat()
@@ -181,7 +203,12 @@ class AssistantSession(ModelConversation):
         if not prompt.strip():
             raise ValueError("Enter a message for Loopy.")
         async with self.memory.stream_lock:
+            previous_direct, self._previous_direct = self._previous_direct, None
             state = self.research.notebook
+            page_reply = page_creation_reply(command)
+            confirming_page = page_reply and state is not None and state.save_followup is not None
+            if state and not confirming_page:
+                state.save_followup = None
             choosing_page = False
             if state and state.pending:
                 from loopy.research.notebook import _number
@@ -194,16 +221,17 @@ class AssistantSession(ModelConversation):
             task_answer = self.tasks.handle(prompt)
             request = ModelRequest(parts=[UserPromptPart(prompt)])
             pair = None if creation else search_and_save(command)
-            save = None if creation else SAVE.fullmatch(command)
-            subject = pair["query"].strip() if pair else command
+            has_content = bool((state and state.draft) or (previous_direct and previous_direct.savable))
+            save = None if creation else match_draft_save(command, allow_implicit=has_content)
+            subject = pair[0] if pair else command
             source = "" if creation else source_choice(subject)
-            if state and not (source or pair or save):
+            if state and not (source or pair or save or confirming_page or lookup_title(command)):
                 state.source_topic = None
             # A coordinator can ask the source question directly, before the first
             # worker turn. Recover only the human's search subject on the next reply.
-            if source and self._previous_direct:
-                previous, question = self._previous_direct
-                previous = _POLITE.sub("", previous)
+            if source and previous_direct:
+                previous = _POLITE.sub("", previous_direct.prompt)
+                question = previous_direct.text
                 if (SEARCH.match(previous) and not PRIVATE_SOURCE.search(previous) and "?" in question
                         and re.search(r"\b(?:web|online|internet)\b", question, re.I)
                         and re.search(r"\b(?:notion|pages|notes)\b", question, re.I)):
@@ -216,35 +244,58 @@ class AssistantSession(ModelConversation):
             if pair and SEARCH.match(subject) and not unclosed_quote(subject):
                 requested_role = "notion" if PRIVATE_SOURCE.search(subject) else "web"
             elif not requested_role:
-                requested_role = _lookup_role(command, state, previous_direct=self._previous_direct is not None)
+                requested_role = _lookup_role(command, state, previous_direct=previous_direct is not None)
             role = "notion"
+            direct_answer = None
+            clarifying_answer = False
             if task_answer is not None:
                 answer = task_answer
-            elif choosing_page:
+            elif choosing_page or confirming_page:
                 answer = None
+            elif page_reply == "create" and not save and previous_direct is None:
+                if self.research.ended:
+                    answer = ("The previous Notion change could not be verified. Check the destination "
+                              "and start a new chat before requesting another change.")
+                else:
+                    answer = "What would you like me to create? For a Notion page, include its title and content."
             elif self._offline:
                 await self.memory.prepare(prompt, self._summarize, instructions=INSTRUCTIONS)
-                delegates = _worker_request(command, state, previous_direct=self._previous_direct is not None)
+                delegates = _worker_request(command, state, previous_direct=previous_direct is not None)
                 if requested_role:
                     role, delegates = requested_role, True
                 elif _WEB.match(command) or (not delegates and re.match(r"(?:search|find|look up)\b", command, re.I)):
                     role, delegates = "web", True
                 answer = None if delegates else self._offline_reply(command)
             else:
-                response = await self._choose(prompt, request, requested_role)
+                with self.research.expire_references_on_error(new_search=requested_role == "web"):
+                    response = await self._choose(prompt, request, requested_role)
                 if isinstance(response, ModelResponse) and not requested_role:
                     answer = (response.text or "").strip()
+                    if state:
+                        state.source_topic = None
                     self.memory.remember_run(prompt, answer, [request, response])
-                    self._previous_direct = (prompt, answer)
+                    # Local task/status replies and source-selection questions are never page content.
+                    savable = not (_GREETING.fullmatch(command) or page_reply
+                                   or (SEARCH.match(command) and answer.endswith("?")))
+                    self._previous_direct = _DirectReply(prompt, answer, savable)
                     return BriefResult("", answer)
                 role = requested_role or response
                 answer = None
 
-            if answer is None and state and state.draft and self._previous_direct and _SAVE_REFERENCE.match(command):
-                answer = ("Which draft should I save? To save the most recent research brief, "
-                          "say `Save the research brief to Notion`.")
-            if answer is None and _WRITE.match(command) and not _worker_request(
-                command, state, previous_direct=self._previous_direct is not None
+            if answer is None and save and previous_direct:
+                if save.names_answer or (previous_direct.savable and save.bare_reference and not (state and state.draft)):
+                    if previous_direct.savable:
+                        direct_answer = previous_direct.text
+                    else:
+                        answer = "Which answer should I save? Include the text or ask me to draft it first."
+                elif state and state.draft and save.refers_to_last_reply:
+                    answer = ("Which draft should I save? To save the most recent research brief, "
+                              "say `Save the research brief to Notion`.")
+                    if previous_direct.savable:
+                        answer += " To save my explanation, say `Save your last answer to Notion`."
+                        clarifying_answer = True
+            if answer is None and not save and _WRITE.match(command) and not _worker_request(
+                command, state, previous_direct=previous_direct is not None
             ):
                 # An ordinary assistant request such as "archive my email" cannot authorize
                 # a page mutation merely because the model picked the Notion worker.
@@ -253,21 +304,23 @@ class AssistantSession(ModelConversation):
                 if self.research.ended:
                     raise RuntimeError("A previous Notion change could not be verified. Check the destination "
                                        "and start a new chat before requesting more research work.")
-                # Give a referenced earlier exchange to the worker as history. Its current
-                # user message remains the sole source of authority for page mutations.
-                if self._previous_direct and _PRIOR_TOPIC.search(command) and not _PAGE_WORDS.search(command):
-                    self.research.memory.remember(*self._previous_direct)
-                self._previous_direct = None
+                # A research question can depend on the audience or constraints just
+                # discussed even if it names its topic again. Keep them in history,
+                # separately from the current question and its write authorization.
+                referenced_topic = _PRIOR_TOPIC.search(command) and not _PAGE_WORDS.search(command)
+                if previous_direct and (referenced_topic or (role == "web" and previous_direct.savable)):
+                    self.research.memory.remember(previous_direct.prompt, previous_direct.text)
                 label = "web research" if role == "web" else "Notion"
                 emit(f"Delegated to the {label} worker · {self.research.student_name}")
-                result = await self.research.ask(prompt, emit, role=role)
+                handoff = {"direct_answer": direct_answer} if direct_answer is not None else {}
+                result = await self.research.ask(prompt, emit, role=role, **handoff)
                 answer = f"{result.title}\n{result.markdown}"
                 if result.page_url:
                     answer += f"\nPage: {result.page_url}"
                 if result.page_id:
                     answer += f"\nPage ID: {result.page_id}"
             else:
-                self._previous_direct = (prompt, answer)
+                self._previous_direct = previous_direct if clarifying_answer else _DirectReply(prompt, answer)
                 result = BriefResult("", answer)
             self.memory.remember_run(prompt, answer, [request, ModelResponse(parts=[TextPart(answer)])])
             if task_answer is not None:

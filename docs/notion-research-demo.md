@@ -37,7 +37,7 @@ Use the ordinary assistant chat and a parent without a child already named **Sat
 | Time | Say or type | What to show |
 | --- | --- | --- |
 | 0:00–0:35 | “I’m having someone over for dinner on Saturday. Can you help me write a casual invitation?” | GLM drafts the invitation. You can start with any ordinary question. |
-| 0:35–1:45 | “Hey, can you search a recipe for a great burger for two?” | Show GLM delegating to the web research specialist, the Exa search and the cited recipe. Open a source and check an ingredient or preparation step. |
+| 0:35–1:45 | “Find a burger recipe for two first-time cooks. Give me a shopping list and steps I can follow at the stove.” | Check the quantities and cooking directions. Expand **Activity details** to show GLM delegating to MiniMax and the searches MiniMax ran. |
 | 1:45–2:35 | “Write the recipe to Notion as Saturday burgers” | The Notion specialist uses the recipe from the previous turn. Look for page creation followed by readback of the title, body and source links. Open the page URL in live mode. |
 | 2:35–3:10 | `/compact` then `/context` | Show the assistant’s summary, how it was produced, the compaction count and the saved page reference. |
 | 3:10–4:00 | “What does the Saturday burgers page say about the ingredients?” | Show the Notion read in the trace. Compare the answer with the ingredient quantities on the saved page. |
@@ -46,31 +46,34 @@ For a **one-turn** version, say **“Find me a great burger recipe for two, save
 
 Other page requests work in the same chat. Try `Find Saturday burgers in Notion` or `Add “Serve with slaw” to that page`. Page search matches the titles of the configured parent’s direct children. A question about a specific page retrieves its contents. `Archive that page` moves the selected page to Trash. If the connection drops during a write, inspect the destination before retrying. [Notion Trash behavior](https://developers.notion.com/reference/trash-page)
 
+For a class presentation, try the same flow with a study question. Start with “I'm new to machine learning. Use everyday language and give me an example I can work through on paper.” Then ask “Research how a perceptron works for my AI class.” Read the worked example together, then say “Save your findings in my Notion page, call it AI COMS4701: Perceptron as a title of the page.” Open the returned link. An immediate “Yes, create it” returns the same verified page. You can also revise an ordinary chat answer and say “Save your last answer to Notion as Study notes” to keep the revision.
+
+For a hosted introductory lesson, the teacher gets one chance to check the student's worked example against the user's question, stated preferences and source excerpts. It can keep the draft or revise it. Loopy validates the revised citation IDs. If the review is unavailable or invalid, the original cited draft remains available and **Activity details** records the outcome.
+
+During a tool retry, **Teacher hint** shows GLM's advice to MiniMax. For example, if MiniMax omits the passage numbers when reading a page, GLM sees the missing field and the expected arguments. If GLM supplies no extra hint, MiniMax still gets Loopy's instructions for correcting the call. **Saved to Notion** appears once the page passes readback.
+
 ## Create a formatted page
 
-For a page that needs no web research, try **“Create a Notion page titled ‘Kitchen conversions’ with a two-column table for inches and centimeters, followed by a Python function in a fenced code block.”** In hosted mode MiniMax drafts the body. Loopy publishes it and checks the saved formatting. A title-only request creates an empty page.
+For a page that needs no web research, try **“Create a Notion page titled ‘Saturday picnic for two’. Give me a shopping table with quantities for sandwiches and fruit, a packing checklist, and three things I can do the night before.”** In hosted mode MiniMax drafts the body, and GLM can check the shopping quantities and preparation steps before saving. Loopy publishes the page and checks the saved formatting. A title-only request creates an empty page.
 
 To supply exact content, paste the whole message below into the terminal or browser chat and press Enter once. This works in rehearsal with temporary pages or in live mode under your configured parent.
 
 ~~~~text
-Create a Notion page titled "Kitchen prep" with this Markdown:
-## Prep for two
+Create a Notion page titled "Our picnic packing list" with this Markdown:
+## Lunch for two
 
 | Ingredient | Quantity |
 | --- | --- |
-| Buns | 2 |
-| Lettuce | 4 leaves |
+| Sandwiches | 2 |
+| Apples | 2 |
+| Drinking water | 2 bottles |
 
-- [ ] Toast the buns
-- [x] Wash the lettuce
-
-```python
-def portions(guests):
-    return guests * 2
-```
+- [x] Wash the apples
+- [ ] Chill the water overnight
+- [ ] Pack the sandwiches with an ice pack before leaving
 ~~~~
 
-Open the returned page to see the native table, checkboxes and Python code block. For the readback, Loopy checks cell contents, checkbox states, links and code indentation. It also recognizes equivalent spellings in Notion’s export, such as `py` for Python. [Notion Markdown reference](https://developers.notion.com/guides/data-apis/notion-flavored-markdown)
+Open the returned page to see the editable table and checkboxes. Pasted Markdown is treated as the exact content to publish. For a technical audience you can also supply a fenced code block. The readback checks table cells, checkbox states, links, code language and indentation. [Notion Markdown reference](https://developers.notion.com/guides/data-apis/notion-flavored-markdown)
 
 To check a new workspace before the presentation, run the live integration test below with your configured `.env`. It creates one uniquely named page, inspects its native blocks and table cells, appends a paragraph, and moves the test page to Trash. Set `LOOPY_TEST_ENV_FILE` if the configuration lives elsewhere.
 
@@ -101,6 +104,8 @@ loopy research --mode rehearsal "How does MCP connect to Notion?"
 | --- | ---: | ---: |
 | GLM-5.3, personal assistant | 70,000 tokens | 2,200 tokens |
 | MiniMax-M3.1-Flash, research and Notion worker | 16,000 tokens | 2,200 tokens |
+
+When MiniMax has finished searching, it can use spare room in the same context budget for a final draft of up to 6,000 output tokens on Nebius. If its tool reply cuts off, the worker can draft once from the sources already retrieved. Loopy checks the section structure and citation IDs before the draft can be published.
 
 The estimate includes instructions, conversation, tool schemas and tool results. The app uses pinned tokenizers when available and a conservative UTF-8 byte counter otherwise. `--context-budget N` overrides the **total** per conversation, including the reply reserve. To change the assistant model, use `--model` or `LOOPY_MODEL`. An OpenAI-compatible endpoint can use `--base-url` or `LOOPY_BASE_URL` with `LOOPY_API_KEY`. The research models have separate settings in `.env.example`. [GLM tokenizer](https://huggingface.co/zai-org/GLM-5.3/blob/ba32f8c19c8738e2c57c71798c601d477a7bf844/tokenizer.json) · [MiniMax tokenizer](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash/blob/ce7f4df87d2e05262f5775f373dac4772f134041/tokenizer.json)
 

@@ -3,6 +3,8 @@ import json
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import ValidationError
@@ -18,10 +20,11 @@ def endpoint(reply):
         def do_POST(self):
             payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append((self.headers.get("Authorization"), payload))
-            message = reply(payload)
+            result = reply(payload)
+            message, reason = result if isinstance(result, tuple) else (result, "stop")
             body = json.dumps({
                 "id": "response", "object": "chat.completion", "created": 1, "model": payload["model"],
-                "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+                "choices": [{"index": 0, "message": message, "finish_reason": reason}],
             }).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -127,6 +130,90 @@ def test_minimax_submits_single_offered_tool_with_compatible_provider_schema(mon
     assert selectable["tool_choice"] == "auto"
     assert selectable["tools"] == [SEARCH, DRAFT]
     assert DRAFT["function"]["parameters"]["properties"]["title"]["maxLength"] == 240
+
+
+@pytest.mark.parametrize("outcome", ["success", "missing call", "invalid submission", "unknown citation", "incomplete JSON"])
+def test_hosted_research_recovers_once_from_incomplete_native_draft(monkeypatch, outcome):
+    from loopy.research.context import Conversation
+    from loopy.research.tools import ResearchToolError
+    from loopy.research.workflow import PUBLISH, ResearchSession
+
+    question = "How does a perceptron work for my class?"
+    link = "https://example.org/perceptron"
+    draft = {"title": "A yes-or-no decision", "sections": [
+        {"heading": "Try it", "text": "Add the inputs.", "source_ids": [1]}]}
+    page_tools = SimpleNamespace(
+        search=AsyncMock(return_value=[{"title": "Intro", "snippet": "Add the inputs.", "url": link}]),
+        publish=AsyncMock(return_value={"id": "one", "url": "memory://one"}), read_page=AsyncMock(),
+    )
+    page_tools.read_page.side_effect = lambda _: dict(zip(("title", "markdown"), page_tools.publish.await_args.args))
+    memory = Conversation(token_budget=7500)
+    memory.remember("I am new to this. Use an example.", "I will walk through an example.")
+
+    def native(name, args):
+        return {"role": "assistant", "content": None, "tool_calls": [{
+            "id": "call", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+
+    def reply(payload):
+        if payload["messages"][0]["content"].startswith("Review a student's sourced lesson"):
+            return {"role": "assistant", "content": '{"decision":"keep"}'}
+        if payload["messages"][0]["content"].startswith("Coach a student"):
+            assert outcome == "invalid submission" and "sections" in payload["messages"][-1]["content"]
+            return {"role": "assistant", "content": "Include at least one section with a source ID."}
+        if payload.get("response_format"):
+            assert "tools" not in payload
+            assert "I am new to this." in str(payload["messages"])
+            if outcome == "invalid submission":
+                assert "Include at least one section with a source ID." in payload["messages"][0]["content"]
+            evidence = json.loads(payload["messages"][-1]["content"])
+            assert evidence == {"question": question, "sources": [{"id": 1, "title": "Intro", "snippet": "Add the inputs."}]}
+            if outcome == "unknown citation":
+                draft["sections"][0]["source_ids"] = [99]
+            return ({"role": "assistant", "content": json.dumps(draft)},
+                    "length" if outcome == "incomplete JSON" else "stop")
+        available = [tool["function"]["name"] for tool in payload["tools"]]
+        if available == ["web_search"]:
+            return native("web_search", {"query": "perceptron tutorial"})
+        if len(available) == 2:
+            # This looks executable, but the provider marked the batch incomplete.
+            return native("web_search", {"query": "unwanted repeat search"}), "length"
+        assert available == ["publish_brief"]
+        if outcome == "missing call":
+            return {"role": "assistant", "content": "Here is a lesson without a native tool submission."}
+        if outcome == "invalid submission":
+            return native("publish_brief", {"title": "Missing sections", "sections": []})
+        return native("publish_brief", {**draft, "title": "Incomplete native title"}), "length"
+
+    async def run():
+        async with models.model_pair("preview") as pair:
+            book = models.Playbook.model_validate({**PLAYBOOK, "max_searches": 2, "search_template": "{query}"})
+            research = ResearchSession(pair, page_tools, book, memory, emit=lambda _: None)
+            if outcome in {"success", "missing call", "invalid submission"}:
+                saved = await research.run(question)
+                assert saved.title == draft["title"] and link in saved.markdown
+                page_tools.publish.assert_awaited_once()
+                page_tools.read_page.assert_awaited_once_with("one")
+            else:
+                with pytest.raises(ResearchToolError, match="cited answer"):
+                    await research.run(question)
+                page_tools.publish.assert_not_awaited()
+                page_tools.read_page.assert_not_awaited()
+
+    with endpoint(reply) as (url, requests):
+        monkeypatch.setattr(models, "NEBIUS_URL", url)
+        monkeypatch.setenv("NEBIUS_API_KEY", "test-key")
+        monkeypatch.setenv("LOOPY_STUDENT_MODEL", models.DEFAULT_STUDENT)
+        monkeypatch.delenv("LOOPY_STUDENT_BASE_URL", raising=False)
+        asyncio.run(run())
+    page_tools.search.assert_awaited_once_with("perceptron tutorial", limit=3)
+    student_requests = [request for _, request in requests if request["model"] == models.DEFAULT_STUDENT]
+    search, selectable, final, recovery = student_requests
+    expected_requests = {"success": 5, "missing call": 5, "invalid submission": 6}
+    assert len(requests) == expected_requests.get(outcome, 4)
+    assert search["max_tokens"] == selectable["max_tokens"] == 2200
+    for request, schemas in ((final, [PUBLISH]), (recovery, [])):
+        assert 2200 < request["max_tokens"] <= 6000
+        assert request["max_tokens"] == min(6000, memory.token_budget - memory.request_tokens(request["messages"], schemas))
 
 
 def test_rehearsal_uses_current_topic_and_cites_returned_evidence(monkeypatch):

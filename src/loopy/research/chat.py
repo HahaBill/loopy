@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import InitVar, dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -109,9 +110,23 @@ class ResearchChat:
             self.student_name = models.student_name
             return await self.memory.compact(models.summarize)
 
-    async def ask(self, question: str, emit: Callable[[str], None], *, role: str | None = None) -> BriefResult:
+    @contextmanager
+    def expire_references_on_error(self, *, new_search: bool) -> Iterator[None]:
+        """A failed turn, including model or transport setup, interrupts a follow-up."""
+        try:
+            yield
+        except BaseException:
+            if self.notebook is not None:
+                self.notebook.expire_turn_references()
+                if new_search:
+                    self.notebook.draft = None
+            raise
+
+    async def ask(self, question: str, emit: Callable[[str], None], *, role: str | None = None,
+                  direct_answer: str | None = None) -> BriefResult:
+        from .intent import PRIVATE_SOURCE, SEARCH
         from .models import model_pair
-        from .notebook import Notebook, NotebookState
+        from .notebook import Notebook, NotebookState, _command
         from .tools import connect_tools
         from .workflow import PublicationError, ResearchSession, load_playbook
 
@@ -121,24 +136,27 @@ class ResearchChat:
         if self.mode != "live" and self._store is None:
             self._store = TemporaryDirectory(prefix="loopy-research-")
         store_path = Path(self._store.name, "pages.sqlite") if self._store else None
-        # Each worker opens and closes its own MCP transports in the same task.
-        async with model_pair(self.mode) as models, connect_tools(self.mode, store_path=store_path) as tools:
-            self.student_name = models.student_name
-            emit(f"Teacher  {models.teacher_name}")
-            emit(f"Student  {models.student_name}")
-            if self.playbook is None:
-                self.playbook, reused = await load_playbook(models, path)
-                emit(f"{'Reused' if reused else 'Saved'} playbook  {path}")
-                if role is None:
-                    for line in playbook_lines(self.playbook):
-                        emit(line)
-            else:
-                emit(f"Reused playbook  {path}")
-            session = ResearchSession(models, tools, self.playbook, self.memory, emit=emit)
-            try:
-                result = await Notebook(self.notebook, session).run(question, role=role)
-            except PublicationError:
-                self.ended = True
-                raise
-            self.completed += 1
-            return result
+        command = _command(question)
+        new_search = role == "web" or (role is None and bool(SEARCH.match(command)) and not PRIVATE_SOURCE.search(command))
+        with self.expire_references_on_error(new_search=new_search):
+            # Each worker opens and closes its own MCP transports in the same task.
+            async with model_pair(self.mode) as models, connect_tools(self.mode, store_path=store_path) as tools:
+                self.student_name = models.student_name
+                emit(f"Teacher  {models.teacher_name}")
+                emit(f"Student  {models.student_name}")
+                if self.playbook is None:
+                    self.playbook, reused = await load_playbook(models, path)
+                    emit(f"{'Reused' if reused else 'Saved'} playbook  {path}")
+                    if role is None:
+                        for line in playbook_lines(self.playbook):
+                            emit(line)
+                else:
+                    emit(f"Reused playbook  {path}")
+                session = ResearchSession(models, tools, self.playbook, self.memory, emit=emit)
+                try:
+                    result = await Notebook(self.notebook, session).run(question, role=role, direct_answer=direct_answer)
+                except PublicationError:
+                    self.ended = True
+                    raise
+                self.completed += 1
+                return result

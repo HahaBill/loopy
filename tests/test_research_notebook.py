@@ -315,6 +315,63 @@ def test_hosted_student_selects_excerpts_from_fresh_notion_read_only():
     asyncio.run(run())
 
 
+def test_page_answer_preserves_a_long_list_and_returns_selected_blocks_in_page_order():
+    async def run():
+        pages = MemoryPages()
+        introduction = "Wash and dry the vegetables."
+        steps = "\n\n".join(
+            f"{i}. Spread the vegetables in one layer. Leave room between the pieces."
+            for i in range(1, 12)
+        ) + "\n\n12. Slide the thermometer sideways into the center."
+        assert len(steps) > 700
+        await pages.publish("Dinner", f"{introduction}\n\n{steps}\n\nUnrelated dessert notes.")
+        [page] = await pages.find_pages("Dinner")
+        student = SimpleNamespace(act=AsyncMock(), summarize=AsyncMock())
+        book = notebook(pages, student, NotebookState(page=page))
+
+        async def act(messages, tools):
+            assert tools[0]["function"]["name"] == "select_passages"
+            assert book.session.memory.request_tokens(messages, tools) <= book.session.memory.input_limit
+            excerpts = json.loads(messages[-1]["content"])["passages"]
+            numbers = {text: int(i) for i, text in excerpts.items()}
+            return choice("select_passages", numbers=[numbers[steps], numbers[introduction]])
+
+        student.act.side_effect = act
+        result = await book.run("What does that page say about the thermometer and vegetables?")
+        assert result.markdown == f"{introduction}\n\n{steps}"
+        assert result.page_id == page["id"]
+
+    asyncio.run(run())
+
+
+def test_oversized_page_block_supplies_complete_steps_within_a_small_context():
+    async def run():
+        pages = MemoryPages()
+        steps = [
+            f"{i}. Check the tray and leave the vegetables in a single layer."
+            for i in range(1, 81)
+        ]
+        steps[37] = "38. Slide the thermometer sideways into the center."
+        await pages.publish("Dinner", "\n".join(steps))
+        [page] = await pages.find_pages("Dinner")
+        student = SimpleNamespace(act=AsyncMock(), summarize=AsyncMock())
+        book = notebook(pages, student, NotebookState(page=page))
+        book.session.memory = Conversation(token_budget=3900)
+
+        async def act(messages, tools):
+            assert book.session.memory.request_tokens(messages, tools) <= book.session.memory.input_limit
+            excerpts = json.loads(messages[-1]["content"])["passages"]
+            assert all(line in steps for excerpt in excerpts.values() for line in excerpt.splitlines())
+            return choice("select_passages", numbers=[int(i) for i, text in excerpts.items() if steps[37] in text])
+
+        student.act.side_effect = act
+        result = await book.run("What does that page say about the thermometer?")
+        assert steps[37] in result.markdown
+        assert result.markdown in "\n".join(steps)
+
+    asyncio.run(run())
+
+
 def test_read_after_compaction_repairs_route_and_passage_selections_without_replaying_tools():
     async def run():
         pages = MemoryPages()
@@ -494,5 +551,21 @@ def test_known_page_question_after_compaction_reads_body_before_answering(questi
         assert result.markdown == "Owner: Bill" and result.page_id == ref["id"]
         assert model.act.await_count == 1
         assert model.act.await_args.args[1][0]["function"]["name"] == "select_passages"
+
+    asyncio.run(run())
+
+
+def test_question_about_an_unseen_notion_page_reads_the_matching_page_in_one_turn():
+    async def run():
+        pages = MemoryPages()
+        saved = await pages.publish("Loopy demo - Kitchen prep board", "Flip the burgers when the crust browns.")
+        pages.read_page = AsyncMock(wraps=pages.read_page)
+        model = SimpleNamespace(act=AsyncMock(return_value=choice("select_passages", numbers=[1])),
+                                summarize=AsyncMock())
+        book = notebook(pages, model)
+        reply = await book.run("What does the Kitchen prep board page say about cooking the burgers?", role="notion")
+        assert reply.page_id == saved["id"] and "Flip the burgers" in reply.markdown
+        pages.read_page.assert_awaited_once_with(saved["id"])
+        assert model.act.await_count == 1
 
     asyncio.run(run())

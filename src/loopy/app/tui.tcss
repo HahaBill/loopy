@@ -28,6 +28,7 @@ UserMessage {
 }
 
 AssistantMessage {
+    max-width: 104;
     margin: 1 10 0 0;
     padding: 0 1;
     background: $surface;

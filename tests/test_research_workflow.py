@@ -89,6 +89,23 @@ def test_followup_search_shows_new_evidence_with_the_same_citation_id():
     assert second["snippet"] == "The next step is to list resources."
 
 
+def test_research_can_return_readable_paragraphs_supplies_and_steps_with_verified_links():
+    from loopy.research.workflow import Draft, _render
+
+    draft = Draft(title="Prep for two", sections=[
+        {"heading": "Before you start", "text": "Allow **ten minutes**.\n\nSet out two plates.", "source_ids": [1]},
+        {"heading": "What you need", "layout": "bullets", "text": "2 buns\n- 4 lettuce leaves", "source_ids": [1]},
+        {"heading": "Put it together", "layout": "steps",
+         "text": "1. Wash the lettuce.\n2. Toast the buns.\nServe on [plates](https://unreturned.example/).",
+         "source_ids": [1]},
+    ])
+    markdown = _render(draft, {SOURCE["url"]: dict(SOURCE, id=1)}, playbook())
+    assert "Allow ten minutes.\n\nSet out two plates." in markdown
+    assert "- 2 buns\n- 4 lettuce leaves" in markdown
+    assert "1. Wash the lettuce.\n2. Toast the buns.\n3. Serve on plates." in markdown
+    assert "unreturned.example" not in markdown and markdown.count(f"[1]({SOURCE['url']})") == 3
+
+
 def test_repetitive_student_is_bounded_by_search_and_turn_limits():
     models = RehearsalModels()
     tools = local_tools()
@@ -152,6 +169,7 @@ def test_worker_receives_teacher_guidance_on_validation_without_repeating_a_writ
         session = ResearchSession(models, tools, playbook(), Conversation(), emit=lambda _: None)
         assert (await session.draft(QUESTION)).title == "A brief"
         assert models.coach.await_count == 1
+        assert "query: Field required" in models.coach.await_args.args[0]
         assert "private user content" not in str(models.coach.await_args)
         repaired = models.act.await_args_list[1].args[0][-1]
         assert json.loads(repaired["content"])["teacher_feedback"] == models.coach.return_value
@@ -177,6 +195,16 @@ def test_playbook_is_reused_for_the_same_teacher_and_can_be_rebuilt(tmp_path):
         assert models.teach.await_count == 2
 
     asyncio.run(run())
+
+
+def test_old_fixed_outline_is_replaced_on_first_use(tmp_path):
+    path = tmp_path / "playbook.json"
+    models = RehearsalModels()
+    old = dict(playbook().model_dump(), instructions="Use the same headings for every report.")
+    path.write_text(json.dumps({"teacher": models.teacher_name, "version": 1, "playbook": old}))
+    fresh, was_reused = asyncio.run(load_playbook(models, path))
+    assert not was_reused and fresh.instructions != old["instructions"]
+    assert asyncio.run(load_playbook(models, path)) == (fresh, True)
 
 
 def test_notion_v2_readback_compares_clickable_links_and_block_structure():

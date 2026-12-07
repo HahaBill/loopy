@@ -246,6 +246,33 @@ def test_task_only_conversation_compacts_without_model_requests(tmp_path):
     asyncio.run(run())
 
 
+def test_web_research_inherits_reader_preferences_when_the_new_question_names_the_topic(tmp_path):
+    preference = "I'm learning this for the first time. Please give me a worked example."
+    question = "Research how a perceptron works."
+
+    def respond(messages, info):
+        if user_prompts(messages)[-1] == preference:
+            return ModelResponse(parts=[TextPart("I'll start with an example you can do on paper.")])
+        return ModelResponse(parts=[ToolCallPart(info.function_tools[0].name, {})])
+
+    async def run():
+        session = AssistantSession(ModelChoice(FunctionModel(respond), "stand-in", False), mode="preview",
+                                   tasks=PersonalTasks(tmp_path / "tasks"))
+        async def worker(prompt, emit, *, role):
+            assert prompt == question and role == "web"
+            history = await session.research.memory.messages("worker", prompt, [], [], AsyncMock())
+            assert history[-3]["content"] == preference and history[-1]["content"] == question
+            return BriefResult("How a perceptron works", "An example")
+        session.research.ask = worker
+        try:
+            await session.ask(preference, print)
+            await session.ask(question, print)
+        finally:
+            session.close()
+
+    asyncio.run(run())
+
+
 def test_offline_assistant_handles_planning_and_only_delegates_requested_work(tmp_path, monkeypatch):
     pytest.importorskip("mcp")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))

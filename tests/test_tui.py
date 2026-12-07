@@ -75,6 +75,12 @@ def test_pasted_multiline_prompt_creates_one_page_with_the_literal_markdown():
             assert "memory://notion/" in app.query_one(AssistantMessage).source
             trace = str(app.query_one(ResearchTrace).content)
             assert trace.count("Notion MCP · create page") == 1 and "Notion MCP · read back" in trace
+            from textual.widgets import Collapsible
+            details = app.query_one(Collapsible)
+            assert details.collapsed and details.title == "Activity details"
+            details.collapsed = False
+            await pilot.pause()
+            assert app.query_one(ResearchTrace).is_on_screen
             assert app.session.memory.recent_turn_count == 1
             assert editor.text == "" and editor.has_focus
 
@@ -103,6 +109,31 @@ def test_context_defaults_follow_the_chat_model_across_modes(monkeypatch):
             assert app.research.memory.input_limit == 13_800
             await pilot.press("ctrl+n")
             assert app.session.memory.input_limit == 70_000
+
+    asyncio.run(scenario())
+
+
+def test_live_save_confirmation_shows_the_same_link_without_reprinting_the_report(monkeypatch):
+    from loopy.research.chat import BriefResult
+
+    url = "https://www.notion.so/81046dc0b61a4e4f93ad1db3459f23d0"
+    saved = BriefResult("Study notes", "An example you can work through on paper.", url, "page-id")
+
+    async def reply(prompt, emit):
+        emit("Notion MCP · read back title, Markdown and source links" if prompt == "Save your findings"
+             else "Notion · returning the already verified page")
+        return saved
+
+    async def scenario():
+        app = offline_app()
+        app.mode = "live"
+        monkeypatch.setattr(app.session, "ask", reply)
+        async with app.run_test() as pilot:
+            await send(app, pilot, "Save your findings")
+            first = app.query(AssistantMessage).last().source
+            assert first.startswith("Saved to Notion.") and url in first and saved.markdown in first
+            await send(app, pilot, "Yes, create it")
+            assert app.query(AssistantMessage).last().source == f"Already saved. [Open the page in Notion](<{url}>)"
 
     asyncio.run(scenario())
 
@@ -225,6 +256,33 @@ def test_research_mode_selection_and_ambiguous_write_restore_chat(tmp_path, monk
             assert "Check the destination" in str(app.query(ErrorMessage).last().content)
             await send(app, pilot, "Show my tasks")
             assert app.query(AssistantMessage).last().source
+
+    asyncio.run(scenario())
+
+
+def test_returning_from_research_cannot_confirm_a_different_chats_page_offer(monkeypatch):
+    pytest.importorskip("mcp")
+    from loopy.research.chat import BriefResult
+    from loopy.research.tools import ResearchTools
+    from loopy.research.workflow import ResearchSession
+
+    drafts = [BriefResult("Chemistry", "A chemistry lesson."), BriefResult("History", "A history lesson.")]
+    monkeypatch.setattr(ResearchSession, "draft", AsyncMock(side_effect=drafts))
+    publish = AsyncMock()
+    monkeypatch.setattr(ResearchTools, "publish", publish)
+
+    async def scenario():
+        app = offline_app()
+        async with app.run_test() as pilot:
+            for prefix, subject in (("", "Chemistry"), ("/research ", "History")):
+                await send(app, pilot, prefix + f"Research {subject}")
+                await send(app, pilot, f"Find {subject} 101 in Notion")
+                assert f'Create “{subject} 101”' in app.query(AssistantMessage).last().source
+            await send(app, pilot, "/research exit")
+            await send(app, pilot, "Yes, create it")
+            await send(app, pilot, "Save that")
+            publish.assert_not_awaited()
+            assert not app.query(ErrorMessage)
 
     asyncio.run(scenario())
 

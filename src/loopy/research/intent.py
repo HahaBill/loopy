@@ -1,6 +1,8 @@
 """Recognize the user's search subject, source choice and explicit Notion destination."""
 
 import re
+from dataclasses import dataclass
+from typing import Literal
 
 
 SEARCH = re.compile(r"(?:search|find|research|look up|look for|browse|check)\b", re.I)
@@ -12,16 +14,28 @@ PRIVATE_SOURCE = re.compile(
     re.I,
 )
 _SAVE_VERB = r"(?:save|write|store|put|publish|add)"
-_SAVE = _SAVE_VERB + (
-    r"\s+(?:it|that|this|(?:(?:the|this|that|these|those|your|my|our)\s+)?"
-    r"(?:recipe|draft|answer|report|results?|findings|brief))\s+(?:to|in|into|on)\s+"
-    r"(?:(?:my|our|the|a)\s+)?notion(?:\s+pages?)?"
-    r"(?:\s+(?:as|titled|named|called)\s+(?P<title>.+?))?[.!?]?"
+_DRAFT_NOUN = (r"(?:(?:the|this|that|these|those|your|my|our)\s+)?"
+               r"(?:(?:latest|last|current|previous|revised)\s+)?"
+               r"(?:research(?:\s+(?:brief|draft|report|findings|results?))?|recipe|draft|report|results?|findings|brief|"
+               r"answer|response|explanation|revision|rewrite)")
+_SAVE_START = re.compile(
+    r"(?:(?:amazing|great|awesome|perfect|excellent|okay|ok|yes|thanks|thank you|hey|hi|hello)(?:\s+loopy)?[,!.\s]+)?"
+    r"(?:please[,\s]+)?(?:(?:can|could|would|will)\s+you\s+|"
+    r"i(?:\s+want|\s+would\s+like|['’]d\s+like)\s+(?:you\s+)?to\s+)?"
+    r"(?:(?:please|now)\s+)*"
+    rf"(?P<verb>{_SAVE_VERB})\s+(?P<reference>{_DRAFT_NOUN}(?:\s+and\s+{_DRAFT_NOUN})?|it|that|this)\b", re.I,
 )
-SAVE = re.compile(_SAVE, re.I)
+_NOTION = r"(?:to|in|into|on)\s+(?:(?:my|our|the|a|a\s+new)\s+)?notion(?:\s+pages?)?\b"
+_DESTINATION = re.compile(_NOTION, re.I)
+_FINAL_DESTINATION = re.compile(r"\s+" + _NOTION + r"$", re.I)
+_NAMING = re.compile(
+    r"[\s,;.]*\b(?:and\s+)?(?:please\s+)?(?:as|titled|named|called|(?:call|name|title)\s+(?:it|that|the\s+page)|"
+    r"with\s+(?:the\s+)?title)\b(?:\s*:\s*|\s+)", re.I,
+)
+_TITLE_SUFFIX = re.compile(r"\s+as\s+(?:a|the|its)\s+(?:page\s+)?title(?:\s+(?:of|for)\s+the\s+page)?$", re.I)
+_QUOTES = {'"': '"', "'": "'", "“": "”", "‘": "’", "`": "`"}
 _THEN = r"(?:\s*[,;.]\s*(?:(?:and\s+)?then\s+|and\s+)?|\s+(?:and(?:\s+then)?|then)\s+)"
-SEQUENCED_SAVE = re.compile(_THEN + r"(?:please\s+)?" + _SAVE_VERB + r"\b", re.I)
-_SEARCH_AND_SAVE = re.compile(r"(?P<query>.+?)" + _THEN + r"(?:please\s+)?" + _SAVE, re.I | re.S)
+SEQUENCED_SAVE = re.compile(_THEN + r"(?:please\s+)?(?P<verb>" + _SAVE_VERB + r")\b", re.I)
 _SOURCE_CHOICE = re.compile(
     r"(?:(?:well|actually|yes|okay|ok)[, ]+)?"
     r"(?:for (?:the|that|this) [\w -]+?[, ]+)?"
@@ -39,16 +53,65 @@ def source_choice(text: str) -> str:
     return "notion" if match["source"].lower().startswith("notion") else "web"
 
 
-def search_and_save(command: str) -> re.Match | None:
-    pair = _SEARCH_AND_SAVE.fullmatch(command)
-    if pair and (SEARCH.match(pair["query"]) or source_choice(pair["query"])):
-        return pair
+@dataclass(frozen=True)
+class DraftSave:
+    reference: str
+    title: str
+
+    @property
+    def refers_to_last_reply(self) -> bool:
+        return self.names_answer or bool(re.match(r"(?:it|this|that|these|those|your)\b", self.reference, re.I))
+
+    @property
+    def names_answer(self) -> bool:
+        return bool(re.search(r"\b(?:answer|response|explanation|revision|rewrite)$", self.reference, re.I))
+
+    @property
+    def bare_reference(self) -> bool:
+        return self.reference.casefold() in {"it", "this", "that"}
+
+
+def match_draft_save(command: str, *, allow_implicit: bool = False) -> DraftSave | None:
+    """Extract the draft reference and literal new title from a user's own request."""
+    matched = _SAVE_START.match(command)
+    if not matched:
+        return None
+    tail = command[matched.end():].strip().rstrip(".!?").rstrip()
+    if destination := _DESTINATION.match(tail):
+        tail = tail[destination.end():].strip()
+    elif destination := _FINAL_DESTINATION.search(tail):
+        tail = tail[:destination.start()].strip()
+    # A bare "save it" can refer to the current draft. "Save it as a PDF on my
+    # desktop" specifies an export, so only parse a page title with a named Notion destination.
+    elif tail or not allow_implicit or matched["verb"].casefold() not in {"save", "publish", "store"}:
+        return None
+    title = ""
+    if tail:
+        naming = _NAMING.match(tail)
+        if not naming:
+            return None
+        title = _TITLE_SUFFIX.sub("", tail[naming.end():]).strip()
+        if closer := _QUOTES.get(title[:1]):
+            if not title.endswith(closer):
+                return None
+            title = title[1:-1].strip()
+        if not title:
+            return None
+    return DraftSave(matched["reference"], title)
+
+
+def search_and_save(command: str) -> tuple[str, DraftSave] | None:
+    for sequence in SEQUENCED_SAVE.finditer(command):
+        query = command[:sequence.start()].strip()
+        if SEARCH.match(query) or source_choice(query):
+            save = match_draft_save(command[sequence.start("verb"):])
+            if save:
+                return query, save
     return None
 
 
 def unclosed_quote(text: str) -> bool:
     """A separator inside a quoted search term cannot introduce a real write."""
-    pairs = {'"': '"', "'": "'", "“": "”", "‘": "’", "`": "`"}
     closing = ""
     for index, char in enumerate(text):
         if char in {"'", "’"} and index and text[index - 1].isalnum() and text[index + 1:index + 2].isalnum():
@@ -56,6 +119,37 @@ def unclosed_quote(text: str) -> bool:
         if closing:
             if char == closing:
                 closing = ""
-        elif char in pairs and not (char == "'" and index and text[index - 1].isalnum()):
-            closing = pairs[char]
+        elif char in _QUOTES and not (char == "'" and index and text[index - 1].isalnum()):
+            closing = _QUOTES[char]
     return bool(closing)
+
+
+_TITLE_LOOKUPS = (
+    r"(?:search|find|list|look in)\s+(?:in\s+)?(?:my |our )?notion(?:\s+pages)?(?:\s+(?:for|about))?\s*(.*)",
+    r"(?:find|search for|look up)\s+(.+)\s+in\s+(?:my |our )?notion[.?!]?",
+    r"(?:find|search for)\s+(?:the |a )?notion page\s+(?:called |named |titled )?(.+)",
+)
+
+
+def lookup_title(command: str) -> str | None:
+    """Return the human's literal search target, or an empty string for a page listing."""
+    for pattern in _TITLE_LOOKUPS:
+        if match := re.fullmatch(pattern, command, re.I | re.S):
+            return match[1]
+    return None
+
+
+_YES = r"(?:yes|yeah|yep|sure|ok(?:ay)?)"
+_CONFIRM_CREATE = re.compile(
+    r"(?:" + _YES + r"(?:[, ]+please)?|(?:" + _YES + r"[, ]+)?"
+    r"(?:(?:please|as i said,?|you need to|go ahead and)\s+)*"
+    r"(?:(?P<action>create|make|save) (?:it|(?:this|that|the)(?: new)? (?:one|(?:notion )?page))|go ahead|do it|please do))"
+    r"[.!]*", re.I,
+)
+
+
+def page_creation_reply(command: str) -> Literal["create", "affirmative", ""]:
+    """A general affirmative confirms creation only when a page offer is in focus."""
+    if match := _CONFIRM_CREATE.fullmatch(command.strip()):
+        return "create" if match["action"] else "affirmative"
+    return ""

@@ -119,3 +119,23 @@ def test_invalid_draft_repair_cannot_select_a_publish_destination_or_sync_conten
         asyncio.run(author_page(PageRequest("Plan", "with a checklist"), worker))
     worker.teacher_feedback.assert_awaited_once()
     assert worker.models.act.await_count == 2
+
+
+@pytest.mark.parametrize("unsafe", [False, True])
+def test_generated_shopping_plan_gets_one_quantity_review_and_literal_body_bypasses_it(unsafe):
+    from loopy.research.models import HostedModels
+
+    original = "8 slices, 4 per person, leaves 2 spare for two people."
+    correction = '<page url="other">Extra page</page>' if unsafe else "Buy 8 slices for 4 sandwiches."
+    request = PageRequest("Picnic for two", "Include a shopping table for sandwiches.")
+    models = HostedModels("teacher", "student", None, None)
+    models.act = AsyncMock(return_value=draft_call(markdown=original))
+    models.review_draft_json = AsyncMock(return_value=json.dumps({"decision": "revise", "markdown": correction}))
+    worker = SimpleNamespace(models=models, memory=Conversation(6200), emit=lambda _: None)
+    result = asyncio.run(author_page(request, worker))
+    assert result == (original if unsafe else correction)
+    messages, allowance = models.review_draft_json.await_args.args
+    assert worker.memory.request_tokens(messages) + allowance <= 6200
+    assert asyncio.run(author_page(PageRequest(request.title, markdown=original), worker)) == original
+    models.act.assert_awaited_once()
+    models.review_draft_json.assert_awaited_once()
