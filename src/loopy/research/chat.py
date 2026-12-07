@@ -13,13 +13,11 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 
-from loopy.agent.llm import load_env_file
 from .context import Conversation
 
 if TYPE_CHECKING:
     from .models import Playbook
     from .notebook import NotebookState
-    from .workflow import BriefResult
 
 MODES = {
     "rehearsal": "Scripted models, recorded Notion/MCP sources and temporary pages for this chat",
@@ -69,6 +67,14 @@ def context_text(memory: Conversation, summarizer: str = "") -> str:
             f"{memory.summary or 'No summary yet. Recent turns are retained verbatim.'}")
 
 
+@dataclass(frozen=True)
+class BriefResult:
+    title: str
+    markdown: str
+    page_url: str = ""
+    page_id: str = ""
+
+
 @dataclass
 class ResearchChat:
     """Keep the playbook and conversation between turns in the Textual chat."""
@@ -86,8 +92,6 @@ class ResearchChat:
     def __post_init__(self, context_budget: int | None) -> None:
         from .models import student_model_name
 
-        if self.mode != "rehearsal":
-            load_env_file(".env")
         self.student_name = student_model_name(self.mode)
         self.memory = Conversation(context_budget, model_name=self.student_name)
 
@@ -101,18 +105,16 @@ class ResearchChat:
 
         if not self.memory.recent_turn_count:
             return False
-        load_env_file(".env")
         async with model_pair(self.mode) as models:
             self.student_name = models.student_name
             return await self.memory.compact(models.summarize)
 
-    async def ask(self, question: str, emit: Callable[[str], None]) -> BriefResult:
+    async def ask(self, question: str, emit: Callable[[str], None], *, role: str | None = None) -> BriefResult:
         from .models import model_pair
         from .notebook import Notebook, NotebookState
         from .tools import connect_tools
         from .workflow import PublicationError, ResearchSession, load_playbook
 
-        load_env_file(".env")
         path = playbook_path(self.mode)
         if self.notebook is None:
             self.notebook = NotebookState()
@@ -127,13 +129,14 @@ class ResearchChat:
             if self.playbook is None:
                 self.playbook, reused = await load_playbook(models, path)
                 emit(f"{'Reused' if reused else 'Saved'} playbook  {path}")
-                for line in playbook_lines(self.playbook):
-                    emit(line)
+                if role is None:
+                    for line in playbook_lines(self.playbook):
+                        emit(line)
             else:
                 emit(f"Reused playbook  {path}")
             session = ResearchSession(models, tools, self.playbook, self.memory, emit=emit)
             try:
-                result = await Notebook(self.notebook, session).run(question)
+                result = await Notebook(self.notebook, session).run(question, role=role)
             except PublicationError:
                 self.ended = True
                 raise

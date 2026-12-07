@@ -27,8 +27,9 @@ class _ChatMemory(Conversation):
         self._native_turns: list[list[ModelMessage]] = []
         self.stream_lock = asyncio.Lock()
 
-    async def prepare(self, prompt: str, summarize: Summarize) -> None:
-        prepared = await self.messages(INSTRUCTIONS, prompt, [], [], summarize)
+    async def prepare(self, prompt: str, summarize: Summarize, *, instructions: str = INSTRUCTIONS,
+                      schemas: list[dict] | None = None) -> None:
+        prepared = await self.messages(instructions, prompt, [], schemas or [], summarize)
         evicted = len(self._native_turns) - self.recent_turn_count
         del self._native_turns[:evicted]
         history: list[ModelMessage] = []
@@ -49,17 +50,16 @@ class _ChatMemory(Conversation):
         self.history.extend(messages)
 
 
-class ChatSession:
-    """One conversation with one model, plus the usage it has cost so far."""
+class ModelConversation:
+    """Shared model history, summarization and usage for a conversation."""
 
     def __init__(
         self, choice: ModelChoice, *, token_budget: int | None = None, response_reserve: int = 2200,
     ) -> None:
         self.choice = choice
         self.memory = _ChatMemory(token_budget, response_reserve, choice.model.model_name)
-        settings = ModelSettings(max_tokens=response_reserve)
-        self.agent = Agent(choice.model, instructions=INSTRUCTIONS, model_settings=settings)
-        self._summarizer = Agent(choice.model, instructions=SUMMARY_SYSTEM, model_settings=settings)
+        self.model_settings = ModelSettings(max_tokens=response_reserve)
+        self._summarizer = Agent(choice.model, instructions=SUMMARY_SYSTEM, model_settings=self.model_settings)
         self.usage = RunUsage()
 
     @property
@@ -85,16 +85,6 @@ class ChatSession:
             result = await self._summarizer.run(transcript, usage=usage)
         return result.output
 
-    async def stream(self, prompt: str) -> AsyncIterator[str]:
-        memory = self.memory
-        async with memory.stream_lock:
-            await memory.prepare(prompt, self._summarize)
-            with self._track_usage() as usage:
-                async with self.agent.run_stream(prompt, message_history=memory.history, usage=usage) as result:
-                    async for delta in result.stream_text(delta=True):
-                        yield delta
-            memory.remember_run(prompt, result.response.text or "", result.new_messages())
-
     async def compact(self) -> bool:
         memory = self.memory
         async with memory.stream_lock:
@@ -105,3 +95,23 @@ class ChatSession:
 
     def new_chat(self) -> None:
         self.memory = _ChatMemory(self.memory.token_budget, self.memory.response_reserve, self.choice.model.model_name)
+
+
+class ChatSession(ModelConversation):
+    """One streaming conversation with one model."""
+
+    def __init__(
+        self, choice: ModelChoice, *, token_budget: int | None = None, response_reserve: int = 2200,
+    ) -> None:
+        super().__init__(choice, token_budget=token_budget, response_reserve=response_reserve)
+        self.agent = Agent(choice.model, instructions=INSTRUCTIONS, model_settings=self.model_settings)
+
+    async def stream(self, prompt: str) -> AsyncIterator[str]:
+        memory = self.memory
+        async with memory.stream_lock:
+            await memory.prepare(prompt, self._summarize)
+            with self._track_usage() as usage:
+                async with self.agent.run_stream(prompt, message_history=memory.history, usage=usage) as result:
+                    async for delta in result.stream_text(delta=True):
+                        yield delta
+            memory.remember_run(prompt, result.response.text or "", result.new_messages())

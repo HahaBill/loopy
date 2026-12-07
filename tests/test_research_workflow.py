@@ -109,6 +109,29 @@ def test_readback_failure_stops_after_one_write():
     assert PAGE["url"] in str(failure.value)
 
 
+def test_worker_receives_teacher_guidance_on_validation_without_repeating_a_write():
+    async def run():
+        models = RehearsalModels()
+        models.coach = AsyncMock(return_value="Supply the web_search query field.")
+        models.act = AsyncMock(side_effect=[
+            call(1, "web_search", {"unrecognized": "private user content"}),
+            call(2, "web_search", {"query": QUESTION}),
+            call(3, "draft_brief", {"title": "A brief", "sections": [
+                {"heading": "Findings", "text": "Clients discover tools.", "source_ids": [1]}]}),
+        ])
+        tools = local_tools()
+        session = ResearchSession(models, tools, playbook(), Conversation(), emit=lambda _: None)
+        assert (await session.draft(QUESTION)).title == "A brief"
+        assert models.coach.await_count == 1
+        assert "private user content" not in str(models.coach.await_args)
+        repaired = models.act.await_args_list[1].args[0][-1]
+        assert json.loads(repaired["content"])["teacher_feedback"] == models.coach.return_value
+        tools.search.assert_awaited_once()
+        tools.publish.assert_not_awaited()
+
+    asyncio.run(run())
+
+
 def test_playbook_is_reused_for_the_same_teacher_and_can_be_rebuilt(tmp_path):
     models = RehearsalModels()
     models.teach = AsyncMock(wraps=models.teach)

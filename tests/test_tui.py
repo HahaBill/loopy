@@ -1,15 +1,22 @@
 import asyncio
+import os
 import re
-from collections.abc import AsyncIterator
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from textual.widgets import Input, Static
 
 from loopy.agent.models import ModelChoice
 from loopy.agent.offline import offline_model
 from loopy.app.tui import AssistantMessage, ErrorMessage, LoopyApp, ResearchTrace, UserMessage
+
+
+@pytest.fixture(autouse=True)
+def local_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOOPY_TASKS_PATH", str(tmp_path / "tasks.sqlite3"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
 
 
 def offline_app() -> LoopyApp:
@@ -23,15 +30,22 @@ async def send(app: LoopyApp, pilot, prompt: str) -> None:
     await pilot.pause()
 
 
-def test_prompt_gets_a_streamed_reply():
-    async def scenario() -> None:
-        app = offline_app()
-        async with app.run_test() as pilot:
-            await send(app, pilot, "turn these emails into to-dos")
+def test_first_prompt_gets_a_model_reply():
+    def reply(messages: list, info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[TextPart("Stockholm is the capital of Sweden.")])
 
+    async def scenario() -> None:
+        app = LoopyApp(ModelChoice(FunctionModel(reply), "local assistant", runs_locally=True))
+        async with app.run_test() as pilot:
+            assert "Add a task" in str(app.query_one("#welcome", Static).content)
+            await pilot.resize_terminal(44, 24)
+            status = str(app.query_one("#usage", Static).content)
+            assert "Rehearsal" in status and "Worker" in status and "0 compactions" in status
+            await send(app, pilot, "What is the capital of Sweden?")
             assert len(app.query(UserMessage)) == 1
-            assert "turn these emails into to-dos" in app.query_one(AssistantMessage).source
+            assert "Stockholm" in app.query_one(AssistantMessage).source
             assert app.session.usage.requests == 1
+            assert app.session.memory.recent_turn_count == 1
             assert not app.query_one("#prompt", Input).disabled
 
     asyncio.run(scenario())
@@ -44,9 +58,12 @@ def test_context_defaults_follow_the_chat_model_across_modes(monkeypatch):
     choice = resolve_model("zai-org/GLM-5.3", "http://localhost:9000/v1")
 
     async def scenario():
-        app = LoopyApp(choice)
-        async with app.run_test() as pilot:
+        app = LoopyApp(choice, mode="preview")
+        async with app.run_test(size=(68, 24)) as pilot:
+            status = str(app.query_one("#usage", Static).content)
+            assert all(label in status for label in ("Preview", "temporary pages", "GLM-5.3", "MiniMax-M3.1-Flash"))
             assert app.session.memory.input_limit == 70_000
+            assert app.session.research.memory.input_limit == 16_000
             await send(app, pilot, "/research mode preview")
             assert app.research.memory.input_limit == 16_000
             monkeypatch.setenv("LOOPY_STUDENT_MODEL", "zai-org/GLM-5.3")
@@ -69,22 +86,21 @@ def test_new_chat_clears_the_conversation():
             await pilot.pause()
 
             assert not app.query(AssistantMessage)
-            assert app.session.history == []
+            assert app.session.memory.recent_turn_count == 0
 
     asyncio.run(scenario())
 
 
 def test_model_errors_are_shown_in_the_chat():
-    async def failing_stream(messages: list, info: AgentInfo) -> AsyncIterator[str]:
+    def fail(messages: list, info: AgentInfo) -> ModelResponse:
         raise RuntimeError("model server is down")
-        yield ""
 
     async def scenario() -> None:
-        app = LoopyApp(ModelChoice(FunctionModel(stream_function=failing_stream), "broken", runs_locally=True))
+        app = LoopyApp(ModelChoice(FunctionModel(fail), "broken", runs_locally=True))
         async with app.run_test() as pilot:
             await send(app, pilot, "hello")
 
-            assert len(app.query(ErrorMessage)) == 1
+            assert "model server is down" in str(app.query_one(ErrorMessage).content)
             assert not app.query_one("#prompt", Input).disabled
 
     asyncio.run(scenario())
@@ -107,9 +123,9 @@ def test_chat_research_saves_the_draft_and_reads_the_same_page_after_compaction(
     async def scenario():
         app = LoopyApp(ModelChoice(offline_model(delay=0), "offline", runs_locally=True), context_budget=6200)
         async with app.run_test() as pilot:
-            await send(app, pilot, "hello")
+            await send(app, pilot, "Add a task to review the proposal")
             await send(app, pilot, "/research How can an AI assistant connect to Notion with MCP?")
-            trace = str(app.query_one(ResearchTrace).content)
+            trace = str(app.query(ResearchTrace).last().content)
             assert all(term in trace for term in ["Saved playbook", "Teacher instructions",
                                                   "Search template", "Web MCP · search"])
             first = app.query(AssistantMessage).last().source
@@ -146,9 +162,10 @@ def test_chat_research_saves_the_draft_and_reads_the_same_page_after_compaction(
             await send(app, pilot, "/research exit")
             await send(app, pilot, "/context")
             assert any("Compactions  0" in str(widget.content) for widget in app.query(Static))
-            await send(app, pilot, "back to our chat")
-            assert "message 2 in this chat" in app.query(AssistantMessage).last().source
-            assert app.session.usage.requests == 2 and app.research is None
+            assert app.session.memory.recent_turn_count == 1
+            await send(app, pilot, "Show my tasks")
+            assert "review the proposal" in app.query(AssistantMessage).last().source
+            assert app.session.memory.recent_turn_count == 2 and app.research is None
             assert not app.query(ErrorMessage)
 
     asyncio.run(scenario())
@@ -176,13 +193,14 @@ def test_research_mode_selection_and_ambiguous_write_restore_chat(tmp_path, monk
             interrupted.assert_awaited_once()
             assert app.research is None
             assert "Check the destination" in str(app.query(ErrorMessage).last().content)
-            await send(app, pilot, "hello")
-            assert "hello" in app.query(AssistantMessage).last().source
+            await send(app, pilot, "Show my tasks")
+            assert app.query(AssistantMessage).last().source
 
     asyncio.run(scenario())
 
 
-def test_second_submission_and_new_chat_during_publication_do_not_replay_write(tmp_path, monkeypatch):
+@pytest.mark.parametrize("explicit_research", [False, True])
+def test_input_new_chat_and_quit_during_publication_do_not_replay_write(tmp_path, monkeypatch, explicit_research):
     pytest.importorskip("mcp")
     from loopy.research.tools import ResearchTools
 
@@ -203,13 +221,14 @@ def test_second_submission_and_new_chat_during_publication_do_not_replay_write(t
         app = offline_app()
         async with app.run_test() as pilot:
             prompt = app.query_one("#prompt", Input)
-            await send(app, pilot, "/research How does MCP connect to Notion?")
+            prefix = "/research " if explicit_research else ""
+            await send(app, pilot, prefix + "Research how MCP connects to Notion")
             prompt.value = "Save that to Notion as Release notes"
             await pilot.press("enter", "enter")
             await asyncio.wait_for(started.wait(), timeout=10)
             try:
-                await pilot.press("ctrl+n")
-                assert prompt.disabled and app.research is not None
+                await pilot.press("ctrl+n", "ctrl+q")
+                assert prompt.disabled and app.is_running
             finally:
                 release.set()
             await app.workers.wait_for_complete()
@@ -217,7 +236,98 @@ def test_second_submission_and_new_chat_during_publication_do_not_replay_write(t
             assert "memory://notion/" in app.query(AssistantMessage).last().source
             await pilot.press("ctrl+n")
             assert app.research is None and not app.query(AssistantMessage)
-            await send(app, pilot, "/research Find Release notes in Notion")
+            await send(app, pilot, prefix + "Find Release notes in Notion")
             assert "No matching pages" in app.query(AssistantMessage).last().source
 
     asyncio.run(scenario())
+
+
+def test_tasks_and_notion_share_the_personal_assistant_prompt():
+    pytest.importorskip("mcp")
+
+    async def scenario():
+        app = offline_app()
+        async with app.run_test() as pilot:
+            await send(app, pilot, "Add a task to review the proposal")
+            assert "review the proposal" in app.query(AssistantMessage).last().source
+            await send(app, pilot, "Research how MCP connects to Notion")
+            assert "## Sources" in app.query(AssistantMessage).last().source
+            await send(app, pilot, "Save that to Notion as Release notes")
+            saved = re.search(r"memory://notion/[\w-]+", app.query(AssistantMessage).last().source).group()
+            assert app.research is None
+            assert app.session.memory.recent_turn_count == 3
+            await send(app, pilot, "/compact")
+            await send(app, pilot, "/context")
+            summary = str(app.query(ResearchTrace).last().content)
+            assert "Compactions  1" in summary and saved in summary
+            await send(app, pilot, "Show my tasks")
+            assert "review the proposal" in app.query(AssistantMessage).last().source
+            await send(app, pilot, "Find Release notes in Notion")
+            assert saved in app.query(AssistantMessage).last().source
+            await pilot.press("ctrl+n")
+            await send(app, pilot, "Show my tasks")
+            assert "review the proposal" in app.query(AssistantMessage).last().source
+            assert not app.query(ErrorMessage)
+
+    asyncio.run(scenario())
+
+
+@pytest.fixture
+def launch_env(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with patch.dict(os.environ):
+        for name in ("NEBIUS_API_KEY", "NOTION_TOKEN", "NOTION_PARENT_PAGE_ID", "LOOPY_MODEL", "LOOPY_BASE_URL",
+                     "LOOPY_API_KEY"):
+            os.environ.pop(name, None)
+        yield tmp_path
+
+
+@pytest.mark.parametrize(("settings", "argv", "expected_model", "expected_mode"), [
+    ({}, [], "offline", "rehearsal"),
+    ({"NEBIUS_API_KEY": "configured"}, [], "zai-org/GLM-5.3", "preview"),
+    ({"NEBIUS_API_KEY": "configured", "NOTION_TOKEN": "test", "NOTION_PARENT_PAGE_ID": "test"},
+     [], "zai-org/GLM-5.3", "live"),
+    ({"NEBIUS_API_KEY": "configured", "NOTION_TOKEN": "test"}, [], "zai-org/GLM-5.3", "preview"),
+    ({"NEBIUS_API_KEY": "configured"}, ["--mode", "rehearsal"], "offline", "rehearsal"),
+    ({"NEBIUS_API_KEY": "configured"}, ["--model", "offline"], "offline", "rehearsal"),
+    ({"NEBIUS_API_KEY": "configured", "LOOPY_MODEL": "test"}, ["--mode", "rehearsal"], "test", "rehearsal"),
+    ({"NEBIUS_API_KEY": "configured", "LOOPY_MODEL": "qwen", "LOOPY_BASE_URL": "http://localhost:8000/v1"},
+     [], "qwen", "rehearsal"),
+    ({"NEBIUS_API_KEY": "configured"}, ["--model", "qwen", "--base-url", "http://localhost:8000/v1"],
+     "qwen", "rehearsal"),
+    ({"NEBIUS_API_KEY": "configured", "LOOPY_MODEL": "qwen", "LOOPY_BASE_URL": "http://localhost:8000/v1"},
+     ["--mode", "rehearsal"], "qwen", "rehearsal"),
+])
+def test_launch_configuration(launch_env, monkeypatch, settings, argv, expected_model, expected_mode):
+    from loopy.app import tui
+    from loopy.research.models import NEBIUS_URL
+
+    (launch_env / ".env").write_text("\n".join(f"{key}={value}" for key, value in settings.items()))
+    select = Mock(wraps=tui.resolve_model)
+    app = Mock()
+    monkeypatch.setattr(tui, "resolve_model", select)
+    monkeypatch.setattr(tui, "LoopyApp", app)
+    tui.main(argv)
+    name, base_url, api_key = select.call_args.args
+    assert name == expected_model
+    if expected_model.startswith("zai-org/"):
+        assert base_url == NEBIUS_URL and api_key == "configured"
+    elif expected_model == "qwen":
+        assert base_url == "http://localhost:8000/v1" and api_key is None
+    assert app.call_args.kwargs["mode"] == expected_mode
+    app.return_value.run.assert_called_once_with()
+
+
+def test_explicit_env_file_and_cli_overrides(launch_env, monkeypatch):
+    from loopy.app import tui
+
+    (launch_env / ".env").write_text("LOOPY_MODEL=should-not-load\nNEBIUS_API_KEY=wrong-file\n")
+    path = launch_env / "settings.env"
+    path.write_text("LOOPY_MODEL=from-file\nLOOPY_BASE_URL=http://localhost:9000/v1\nLOOPY_API_KEY=local-key\n")
+    select = Mock(wraps=tui.resolve_model)
+    app = Mock()
+    monkeypatch.setattr(tui, "resolve_model", select)
+    monkeypatch.setattr(tui, "LoopyApp", app)
+    tui.main(["--env-file", str(path), "--model", "cli-model", "--context-budget", "6000"])
+    select.assert_called_once_with("cli-model", "http://localhost:9000/v1", "local-key")
+    assert app.call_args.kwargs == {"mode": "rehearsal", "context_budget": 6000}

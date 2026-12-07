@@ -1,99 +1,83 @@
-# From a cited answer to a Notion page in four minutes
+# Plan dinner and save the recipe to Notion in four minutes
 
-Ask how Notion reads a page as Markdown. The student researches the question and shows a cited answer in chat. Ask it to save that answer under a name you choose, then find, read and edit the same page. A final question about the saved text gives the audience something concrete to check after you compact the conversation.
+Open one Loopy chat. Start with an ordinary dinner-party question, ask it to find a burger recipe for two, then save the recipe and check a detail against the page. Full GLM-5.3 handles the hosted conversation. It can answer directly, call a web research specialist, or call a Notion specialist. Both specialists use MiniMax-M3.1-Flash in the same app process and share the chat’s current draft and selected page. The activity trace shows each handoff.
 
-## Start a session
+## Start Loopy
 
-From the repository root on macOS or Linux, install the research dependencies and open the terminal app.
+From the repository root on macOS or Linux, use Python 3.11 or newer.
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[research]'
-loopy
+python -m pip install -e '.[research,browser]'
 ```
 
-Ordinary Loopy chat defaults to the built-in offline model. Enter `/research` for the offline rehearsal, `/research mode preview` for hosted research with temporary pages, or `/research mode live` for a real Notion parent. Keep the same chat open for all the steps. `/research exit` returns to ordinary chat.
+Run `loopy` for the terminal app. For the same interface in a browser, run `loopy --browser` and open [Loopy on this computer](http://127.0.0.1:8000). Start the recipe walkthrough in **live** mode to open the result in Notion, or **preview** to practice with a temporary page.
 
-| Research mode | Models and web sources | Where the page goes |
+| Default mode | What selects it | Sources and page destination |
 | --- | --- | --- |
-| `rehearsal` | Scripted teacher and student, five recorded Notion/MCP documentation excerpts. Works offline after installation. | A temporary local store for this session. |
-| `preview` | GLM-5.3 teaches. MiniMax-M3.1-Flash handles the conversation and summarization. Exa searches the web. | A temporary local store for this session. |
-| `live` | Same hosted models and web search as preview by default. | A child of the Notion parent you configure. It persists after the chat ends. |
+| `rehearsal` | No keys | The offline assistant supports local tasks. Its scripted worker uses five recorded Notion/MCP documentation excerpts and temporary pages. |
+| `preview` | `NEBIUS_API_KEY` | Hosted conversation and live Exa web search. Pages are temporary and belong to this chat. |
+| `live` | Nebius key plus both Notion settings | Hosted conversation and live web search. Pages persist under the configured Notion parent. |
 
-## Configure hosted research
+The app selects the mode on startup. To choose one explicitly, use `loopy --mode preview`, for example. The browser accepts the same options, including `loopy --browser --mode preview`.
 
-1. Copy `.env.example` to `.env` and set `NEBIUS_API_KEY`. Both hosted modes send research queries to Exa and send the student the relevant conversation, search excerpts or page text needed to answer. Hosted model calls can incur charges. Exa offers rate-limited search without an Exa key. [Exa MCP](https://exa.ai/docs/get-started/exa-mcp)
-2. For live mode, create an internal Notion connection. Enable **Read content** to find and read pages, **Insert content** to create them, and **Update content** to edit a page or move it to Trash. Put the connection token in `NOTION_TOKEN` in `.env`. [Notion developer portal](https://app.notion.com/developers/connections) · [Connection capabilities](https://developers.notion.com/reference/capabilities)
-3. Choose a dedicated parent page, such as **Research demo**. On that page, open **••• → Add connections** and select your connection. Put its page ID in `NOTION_PARENT_PAGE_ID`. The ID is the 32 hexadecimal characters at the end of the page URL path, optionally separated by hyphens. Use an unused child title for the demo so you can recognize the page you create. [Notion authorization](https://developers.notion.com/guides/authorization/overview#connection-permissions)
+## Connect Nebius and Notion
 
-`--env-file PATH` selects a different credentials file. The default hosted teacher is `zai-org/GLM-5.3` and the student is `MiniMaxAI/MiniMax-M3.1-Flash`. `LOOPY_TEACHER_MODEL` and `LOOPY_STUDENT_MODEL` override them. To use a different OpenAI-compatible student endpoint, set `LOOPY_STUDENT_BASE_URL`, select a model with native function calling and supply its own `LOOPY_STUDENT_API_KEY` if required.
+1. For a new configuration, run `cp .env.example .env` in the repository root. Create a Nebius Token Factory key and set `NEBIUS_API_KEY` in the file. This enables the hosted assistant and live recipe search. Hosted model calls go to Nebius and can incur charges. Exa's public MCP server accepts searches without an Exa key at its free rate limit. [Nebius API key instructions](https://docs.tokenfactory.nebius.com/api-reference/introduction#authentication) · [Exa search setup](https://exa.ai/docs/get-started/exa-mcp)
+2. For live pages, create an internal Notion connection for the workspace. Copy its token into `NOTION_TOKEN`. Enable **Read content** and **Insert content** for the recipe walkthrough. Enable **Update content** if you also want to append text or move a page to Trash. [Notion developer portal](https://app.notion.com/developers/connections) · [Connection capabilities](https://developers.notion.com/reference/capabilities)
+3. On the parent page where the recipe should go, choose **••• → Add connections** and select your connection. Copy the page ID from its link into `NOTION_PARENT_PAGE_ID`. Use the 32 hexadecimal characters at the end of the URL path, with or without hyphens. Start Loopy and check the page destination shown in the interface. [Notion page access](https://developers.notion.com/guides/authorization/overview#connection-permissions)
+
+Loopy reads `.env` from the current directory. To reuse another file, run `loopy --env-file /path/to/.env` or `loopy --browser --env-file /path/to/.env`.
 
 ## Four-minute walkthrough
 
-Before the talk, open the TUI in `preview` or `live` and prepare a second hosted chat with the research answer already on screen. That gives you a completed answer to continue from if web search takes longer than the allotted minute. Use **Release notes** as the demo title under a dedicated, empty Notion parent. Have the teacher’s instructions available beside the TUI. [Saved GLM playbook](examples/notion-glm-playbook.json)
+Use the ordinary assistant chat and a parent without a child already named **Saturday burgers**. If live search latency matters during a talk, prepare a second chat with the cited recipe already on screen.
 
-| Clock | Enter in the research chat | What to show |
+| Time | Say or type | What to show |
 | --- | --- | --- |
-| 0:00–1:00 | `Search the web for the official Notion endpoint to read a page as Markdown.` | Point to GLM’s reusable search limit or section template, then the actual query MiniMax sends to Exa. Open one numbered citation and compare the answer with the source. [Notion’s Markdown guide](https://developers.notion.com/guides/data-apis/working-with-markdown-content) |
-| 1:00–1:40 | `Save that to Notion as Release notes` | The requested title and the cited answer become a page. Loopy reads back the title, body and citation links. Open the returned page URL in live mode. |
-| 1:40–2:20 | `Find Release notes in Notion` then `What does Release notes say about Markdown?` | The first request searches titles of the configured parent’s direct children. The second reads the selected page body to answer the specific question. |
-| 2:20–2:50 | `Add “Owner: Bill” to that page` | Show the appended line on the page. The existing report and citations stay above it. |
-| 2:50–3:35 | `/compact` then `/context` | MiniMax summarizes the actual completed turns in this hosted chat. Show the displayed method, compaction count, summary and saved page link. If it reports local excerpts, identify those as the fallback. |
-| 3:35–4:00 | `What does Release notes say about the owner?` | Check the answer against **Owner: Bill** on the page. If demonstrating deletion, follow with `Archive that page` only while the selected page is the **Release notes** page you created for this demo. This moves it to Notion Trash. [Notion’s Trash behavior](https://developers.notion.com/reference/trash-page) |
+| 0:00–0:35 | “I’m having someone over for dinner on Saturday. Can you help me write a casual invitation?” | GLM drafts the invitation. You can start with any ordinary question. |
+| 0:35–1:45 | “Hey, can you search a recipe for a great burger for two?” | Show GLM delegating to the web research specialist, the Exa search and the cited recipe. Open a source and check an ingredient or preparation step. |
+| 1:45–2:35 | “Write the recipe to Notion as Saturday burgers” | The Notion specialist uses the recipe from the previous turn. Look for page creation followed by readback of the title, body and source links. Open the page URL in live mode. |
+| 2:35–3:10 | `/compact` then `/context` | Show the assistant’s summary, how it was produced, the compaction count and the saved page reference. |
+| 3:10–4:00 | “What does the Saturday burgers page say about the ingredients?” | Show the Notion read in the trace. Compare the answer with the ingredient quantities on the saved page. |
 
-Page discovery searches only the titles of the configured parent’s direct children. To find a fact inside a page, give its title and ask about the contents. Loopy searches the retrieved text of that page.
+For a **one-turn** version, start a fresh demo using **“Find me a great burger recipe and save it to Notion as Saturday burgers.”** The request authorizes a save of the new research result. Loopy creates the page from that draft and checks the saved page within the same turn.
 
-If the live connection drops during a write, inspect the page under the demo parent before repeating the request. The page or appended line may already be there.
+Other page requests work in the same chat. Try `Find Saturday burgers in Notion` or `Add “Serve with slaw” to that page`. Page search matches the titles of the configured parent’s direct children. A question about a specific page retrieves its contents. `Archive that page` moves the selected page to Trash. If the connection drops during a write, inspect the destination before retrying. [Notion Trash behavior](https://developers.notion.com/reference/trash-page)
 
-### Replay in the interactive CLI
+## Offline rehearsal and direct worker access
 
-This transcript uses local rehearsal data. Change `--mode rehearsal` to `--mode preview` to run the same conversation with live web search and hosted summarization. Use `--mode live` for the dedicated Notion parent after configuring the connection.
+With no keys, start `loopy` and try `Add a task to buy burger buns`, `Show my tasks` and `Mark task 1 done` (use the ID Loopy returned). These explicit commands use a local SQLite database that persists across sessions. `LOOPY_TASKS_PATH` overrides its location.
+
+For a research rehearsal, ask `Research how MCP connects to Notion`, followed by `Save that to Notion as Release notes`. The recorded sources cover Notion documentation. Use preview or live for a web recipe. [Example source used in rehearsal](https://developers.notion.com/guides/data-apis/working-with-markdown-content)
+
+You can also talk to the worker directly. In the UI, `/research` starts a separate rehearsal conversation, `/research mode preview` or `/research mode live` switches that conversation’s mode, and `/research exit` returns to the assistant. In the standalone CLI, interactive mode lets you review a draft before saving. A one-shot invocation publishes and verifies the brief automatically in the selected destination.
 
 ```bash
-loopy research --mode rehearsal --interactive --show-playbook <<'CHAT'
-Search the web for the official Notion endpoint to read a page as Markdown.
-Save that to Notion as Release notes
-Find Release notes in Notion
-What does Release notes say about Markdown?
-Add “Owner: Bill” to that page
-/compact
-/context
-What does Release notes say about the owner?
-Archive that page
-/quit
-CHAT
+loopy research --mode rehearsal --interactive --show-playbook "How does MCP connect to Notion?"
+loopy research --mode rehearsal "How does MCP connect to Notion?"
 ```
 
-A single-question CLI run without `--interactive` researches, publishes and verifies the brief in one pass. Use the TUI or `--interactive` when you want to review the answer before choosing to save.
+## What Loopy keeps
 
-## What carries over
+**The playbook** contains research instructions, section and search templates, and a search limit. The teacher generates it on first use. Preview and live share the hosted cache. Rehearsal has its own cache. In the research CLI, use `--playbook PATH` to select a file, `--show-playbook` to inspect it and `--rebuild` to regenerate it. If tool selection fails validation, the worker can ask the teacher for one correction in that turn. The teacher receives the validation problem and offered tool schemas. The correction guides a retry and expires with the turn. Runtime teaching uses instructions and a validated JSON playbook. Adaptive rent/coach/compile selection and learning new executable skills during chat belong to the research proposal. [Saved GLM playbook](examples/notion-glm-playbook.json)
 
-**The playbook persists between runs.** On the first run the teacher writes instructions, section headings, a search limit and templates. The student follows that workflow for new research questions. Preview and live share a local playbook cache. Rehearsal has its own cache. Use `--playbook PATH` to choose a file, `--show-playbook` to display it and `--rebuild` to ask the teacher to regenerate it.
+**Conversation memory** has a separate budget for each model. GLM summarizes the assistant chat. MiniMax summarizes the shared specialist history. Loopy automatically compacts older completed turns before the next request would exceed its estimated input limit. `/compact` runs that process on demand in the active conversation. `/context` shows the input limit, counter, summary and compaction method, including when Loopy fell back to local excerpts. Loopy retains recent page references and source links within the notes budget. A page-content question retrieves the page again.
 
-**Conversation memory belongs to the chat.** `/context` shows the estimated application budget, recent turns, compaction count and available notes. Loopy automatically summarizes older completed exchanges when history would exceed the budget. `/compact` runs the summarizer on completed turns immediately. Page links and decisions can survive in the notes. A later request for saved content reads the page again. The scripted rehearsal runs locally. In hosted research the student writes the summary, with a local excerpt fallback if summarization fails.
+| Default model and role | Estimated input limit | Reply reserve |
+| --- | ---: | ---: |
+| GLM-5.3, personal assistant | 70,000 tokens | 2,200 tokens |
+| MiniMax-M3.1-Flash, research and Notion worker | 16,000 tokens | 2,200 tokens |
 
-**The conversation model sets the default threshold.** In hosted research, GLM writes one reusable playbook. MiniMax handles subsequent turns and summarizes the chat. The GLM threshold applies when full GLM-5.3 handles ordinary chat or is selected as the research student.
+The estimate includes instructions, conversation, tool schemas and tool results. The app uses pinned tokenizers when available and a conservative UTF-8 byte counter otherwise. `--context-budget N` overrides the **total** per conversation, including the reply reserve. To change the assistant model, use `--model` or `LOOPY_MODEL`. An OpenAI-compatible endpoint can use `--base-url` or `LOOPY_BASE_URL` with `LOOPY_API_KEY`. The research models have separate settings in `.env.example`. [GLM tokenizer](https://huggingface.co/zai-org/GLM-5.3/blob/ba32f8c19c8738e2c57c71798c601d477a7bf844/tokenizer.json) · [MiniMax tokenizer](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash/blob/ce7f4df87d2e05262f5775f373dac4772f134041/tokenizer.json)
 
-| Model running the conversation | Estimated input limit | Reply reserve | Total budget |
-| --- | ---: | ---: | ---: |
-| MiniMax-M3.1-Flash | 16,000 | 2,200 | 18,200 |
-| GLM-5.3 | 70,000 | 2,200 | 72,200 |
+## Research evidence
 
-The input estimate includes instructions, conversation history, tool definitions and tool results. For these two models, Loopy downloads the corresponding pinned tokenizer on first use and reuses it locally. If the tokenizer is unavailable, Loopy counts UTF-8 bytes conservatively and displays that fallback in `/context`. Provider message formatting can affect the final count. [MiniMax tokenizer](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash/blob/ce7f4df87d2e05262f5775f373dac4772f134041/tokenizer.json) · [GLM tokenizer](https://huggingface.co/zai-org/GLM-5.3/blob/ba32f8c19c8738e2c57c71798c601d477a7bf844/tokenizer.json)
+**Why these models?** On AppWorld, MiniMax-M3.1-Flash recovered **30 of 34 eligible held-out tasks** with a Python function built by **GLM-5.3-Flash**. Each was a task MiniMax failed alone in a scenario with an available function and a failed development version. The demo uses full GLM-5.3 and a JSON playbook. Measuring reliability on the recipe and Notion workflow requires a separate evaluation. [Analysis](../results/pilot/stage2a/analysis_part_a_2026-11-25.json) · [Eligibility and protocol](../experiments/stage2/PROTOCOL_PART_A.md)
 
-Loopy keeps complete turns at the limit and summarizes older turns when the next request would exceed it. `--context-budget N` overrides the **total**, including the reply reserve. Use `/compact` to show a real summary during the four-minute demo without filling the window.
+**Why compact?** The harness selects which turns, tool results and page excerpts a model sees next. Reading the page again checks whether the assistant can still use the result after compaction. [Agent harness design](https://www.anthropic.com/research/managed-agents)
 
-## Where the model choice comes from
+On Context Arena’s eight-needle MRCR v2 conversation-recall test, full GLM-5.3 at high reasoning effort scored 94.3% at 32K, 89.6% at 64K, 69.3% at 128K and 41.9% at 512K. Loopy’s 70,000-token trigger sits near the 64K test bin. Other tasks have different recall requirements. Mercor reports 78.0% for GLM-5.3 Max on the original AA-LCR multi-document test. [Context Arena results](https://contextarena.ai/?needles=8&showExtra=true&models=z-ai%2Fglm-5.3%7Chigh) · [Mercor AA-LCR results](https://www.mercor.com/apex/mercor-extended/ots-held-out-aa-lcr-leaderboard/)
 
-In the AppWorld analysis, MiniMax-M3.1-Flash recovered **30 of 34** eligible held-out tasks it had failed alone when it could call a Python function built by **GLM-5.3-Flash**. Eligibility required an available function and a scenario the student had also failed on the development version. The Notion demo applies that teacher–student idea to another task, using the full GLM-5.3 teacher and a JSON playbook. [Analysis](../results/pilot/stage2a/analysis_part_a_2026-11-25.json) · [Eligibility and protocol](../experiments/stage2/PROTOCOL_PART_A.md)
-
-## Why compact a million-token conversation?
-
-In an agent, context engineering decides which instructions, turns, sources and tool outputs the model sees next. The surrounding harness also routes tool calls and checks the resulting state. For example, reading a saved Notion page back verifies the write. Selecting relevant passages from that read for MiniMax is a context decision. [Anthropic’s 2026 description of an agent harness](https://www.anthropic.com/research/managed-agents)
-
-The effective window depends on the task and the score you require. On Context Arena’s eight-needle MRCR v2 conversation-recall test, full GLM-5.3 at high reasoning effort scored 94.3% in the 32K bin, 89.6% at 64K, 69.3% at 128K and 41.9% at 512K. For an illustrative 80% text-match target, 64K was the longest tested bin that met it. The 70,000-token trigger is close to the upper edge of that bin (65,536 tokens). Its recall score on the Notion workflow is unknown. On a different task, Mercor measured 78.0% for GLM-5.3 at max reasoning on 100 public multi-document questions averaging about 100K tokens each. [Context Arena results](https://contextarena.ai/?needles=8&showExtra=true&models=z-ai%2Fglm-5.3%7Chigh) · [Mercor AA-LCR results](https://www.mercor.com/apex/mercor-extended/ots-held-out-aa-lcr-leaderboard/)
-
-As of December 6, 2026, Context Arena’s full eight-needle leaderboard includes the older MiniMax-M3 and has no result for M3.1-Flash. Nebius lists up to one million tokens for M3.1-Flash, and MiniMax reports 60.3 on LOCA-Bench 256K. Loopy uses 16,000 input tokens as a starting point for short research conversations. Measuring an effective window for this task would require running the same page-selection and follow-up questions with different amounts of history and checking the answers against Notion. [Context Arena data](https://contextarena.ai/api/needle-summary?needles=8) · [Nebius MiniMax-M3.1-Flash](https://nebius.com/models/MiniMaxAI/MiniMax-M3.1-Flash) · [MiniMax model card](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash#benchmarks)
-
-For the presentation, show what survived compaction, then verify the saved detail against Notion. Microsoft’s 2026 CompactionBench study analyzed 13.5 million coding-agent sessions and evaluated how compaction affects downstream work. That motivates checking the next action as well as displaying a summary. [CompactionBench](https://www.microsoft.com/en-us/research/publication/benchmarking-long-horizon-agent-context-compaction-with-compactionbench/)
+Nebius lists up to one million tokens for MiniMax-M3.1-Flash. MiniMax reports 60.3 on LOCA-Bench 256K. The Context Arena eight-needle dataset on December 7, 2026 included the older MiniMax-M3. Loopy’s 16,000-token worker limit is a starting point for short research turns. To evaluate either limit on this task, vary the amount of intervening chat and compare the post-compaction answers with the saved page. Microsoft’s CompactionBench likewise checks downstream task performance after compaction. [Context Arena data](https://contextarena.ai/api/needle-summary?needles=8) · [Nebius model listing](https://nebius.com/models/MiniMaxAI/MiniMax-M3.1-Flash) · [MiniMax benchmarks](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash#benchmarks) · [CompactionBench](https://www.microsoft.com/en-us/research/publication/benchmarking-long-horizon-agent-context-compaction-with-compactionbench/)

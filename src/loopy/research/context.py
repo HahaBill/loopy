@@ -22,6 +22,8 @@ _PAGE_LINK = re.compile(
     rf"\[[^\[\]\n]{{1,200}}\]\({_PAGE_URL}\)|{_PAGE_URL}",
     re.IGNORECASE,
 )
+_SOURCE_URL = re.compile(r"https?://[^\s)<>`]{1,800}", re.IGNORECASE)
+_PAGE_ID = re.compile(r"^Page ID: [\w-]{1,128}$", re.MULTILINE)
 _DECISION = re.compile(
     r"\b(?:decision|decided|agreed|selected|chose|chosen|approved|settled on)\b",
     re.IGNORECASE,
@@ -111,6 +113,8 @@ class _Notes:
     text: str = ""
     pages: tuple[str, ...] = ()
     decisions: tuple[str, ...] = ()
+    page_ids: tuple[str, ...] = ()
+    sources: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -123,6 +127,8 @@ def _notes(previous: _Notes, turns: Sequence[Turn], digest: str, limit: int) -> 
     """Keep recent links and explicit decisions even if the summarizer omits them."""
     links = dict.fromkeys(previous.pages)
     decisions = dict.fromkeys(previous.decisions)
+    page_ids = dict.fromkeys(previous.page_ids)
+    sources = dict.fromkeys(previous.sources)
 
     def keep(items: dict[str, None], item: str) -> None:
         items.pop(item, None)
@@ -133,6 +139,11 @@ def _notes(previous: _Notes, turns: Sequence[Turn], digest: str, limit: int) -> 
     def scan(text: str) -> None:
         for match in _PAGE_LINK.finditer(text):
             keep(links, match.group())
+        for match in _PAGE_ID.finditer(text):
+            keep(page_ids, match.group())
+        for match in _SOURCE_URL.finditer(text):
+            if not _PAGE_LINK.fullmatch(match.group()):
+                keep(sources, match.group())
         for line in text.splitlines():
             if match := _DECISION.search(line):
                 # Keep the decision even if it follows a long paragraph of background.
@@ -151,14 +162,14 @@ def _notes(previous: _Notes, turns: Sequence[Turn], digest: str, limit: int) -> 
     synopsis_budget = min(limit // 2, _size(_clip(digest, limit)) - 2)
     room = limit - synopsis_budget
     pinned = []
-    for item in [*reversed(links), *reversed(decisions)]:
+    for item in [*reversed(links), *reversed(page_ids), *reversed(decisions), *reversed(sources)]:
         cost = _size(item)  # two bytes for the escaped newline between entries
         if cost <= room and item not in pinned:
             pinned.append(item)
             room -= cost
     synopsis = _clip(digest.strip(), room + synopsis_budget)
     text = "\n".join([*(item for item in pinned if item not in synopsis), synopsis]).strip()
-    return _Notes(text, tuple(links), tuple(decisions))
+    return _Notes(text, tuple(links), tuple(decisions), tuple(page_ids), tuple(sources))
 
 
 class Conversation:

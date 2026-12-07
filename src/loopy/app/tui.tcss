@@ -42,3 +42,25 @@ ResearchTrace {
     padding: 0 1;
     color: $text-muted;
 }
+
+#welcome {
+    margin: 1 0;
+    padding: 1;
+    border-left: thick $primary;
+}
+
+LoopyApp.narrow #body {
+    layout: vertical;
+}
+
+LoopyApp.narrow #chat {
+    width: 100%;
+    height: 1fr;
+}
+
+LoopyApp.narrow #usage {
+    dock: top;
+    width: 100%;
+    height: auto;
+    padding: 0 1;
+}

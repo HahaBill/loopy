@@ -114,6 +114,18 @@ class HostedModels:
         except ValueError:
             raise ValueError("The teacher returned an invalid research playbook.") from None
 
+    async def coach(self, problem: str, tools: list[dict]) -> str:
+        """Give task-local guidance on a rejected selection using only its public tool schemas."""
+        message = await self._request(
+            self.teacher, self.teacher_name, messages=[
+                {"role": "system", "content": "Coach a student whose tool call failed validation. "
+                 "Give one concrete correction using the offered tool names and arguments. "
+                 "You cannot execute a tool. Never invent values or report success. Keep it to two sentences."},
+                {"role": "user", "content": json.dumps({"validation_problem": problem, "offered_tools": tools})},
+            ], max_tokens=1000,
+        )
+        return (message.content or "").strip()[:550]
+
     async def summarize(self, text: str) -> str:
         message = await self._request(
             self.student, self.student_name,

@@ -27,6 +27,57 @@ def choice(name, **arguments):
     }}]}
 
 
+def test_combined_recipe_request_researches_first_and_verifies_one_new_page():
+    async def run():
+        pages = MemoryPages()
+        book = notebook(pages)
+        book.state.draft = BriefResult("Old draft", "Unrelated material")
+        fresh = BriefResult("Burger", "Ingredients and cooking steps. [Recipe](https://example.org/burger)")
+        book.session.draft = AsyncMock(return_value=fresh)
+        pages.publish = AsyncMock(wraps=pages.publish)
+        pages.read_page = AsyncMock(wraps=pages.read_page)
+        result = await book.run("Hey, can you find me a burger with onions and cheese and then "
+                                "write the recipe to Notion as Burgers and Fries?")
+        book.session.draft.assert_awaited_once_with("find me a burger with onions and cheese")
+        pages.publish.assert_awaited_once_with("Burgers and Fries", fresh.markdown)
+        pages.read_page.assert_awaited_once_with(result.page_id)
+        assert result.markdown == fresh.markdown and book.state.page["id"] == result.page_id
+        pages.publish.reset_mock()
+        await book.run("Find a recipe in my Notion and save it to Notion")
+        pages.publish.assert_not_awaited()
+        book.session.draft.assert_awaited_once()
+
+    asyncio.run(run())
+
+
+def test_search_failure_cannot_publish_an_earlier_draft():
+    async def run():
+        pages = MemoryPages()
+        book = notebook(pages)
+        book.state.draft = BriefResult("Stale", "Old answer")
+        book.session.draft = AsyncMock(side_effect=ResearchToolError("No sources"))
+        with pytest.raises(ResearchToolError, match="No sources"):
+            await book.run("Find me a burger recipe and save it to Notion")
+        assert await pages.find_pages("") == []
+
+    asyncio.run(run())
+
+
+def test_notion_specialist_cannot_send_a_page_query_to_web_search():
+    async def run():
+        pages = MemoryPages()
+        model = SimpleNamespace(act=AsyncMock(return_value=choice("research_web")), summarize=AsyncMock())
+        book = notebook(pages, model)
+        book.session.draft = AsyncMock()
+        with pytest.raises(ResearchToolError, match="one available action"):
+            await book.run("Which of my notes mentions the trip?", role="notion")
+        assert all("research_web" not in [t["function"]["name"] for t in c.args[1]]
+                   for c in model.act.await_args_list)
+        book.session.draft.assert_not_awaited()
+
+    asyncio.run(run())
+
+
 def test_explicit_web_search_with_selected_page_passes_original_request_to_research():
     async def run():
         page = {"id": "existing", "title": "Demo verification", "url": "memory://notion/existing"}
@@ -254,6 +305,7 @@ def test_unconfirmed_append_is_not_replayed():
 
 
 @pytest.mark.parametrize("question", ["What does Release notes say about the owner?",
+                                      "What does the Release notes page say about the owner?",
                                       "Who is the owner listed on the Release notes page?"])
 def test_known_page_question_after_compaction_reads_body_before_answering(question):
     async def run():
