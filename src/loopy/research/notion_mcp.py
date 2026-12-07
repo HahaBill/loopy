@@ -13,6 +13,8 @@ from uuid import UUID, uuid4
 import httpx
 from mcp.server.fastmcp import FastMCP
 
+from loopy.research.page_format import leading_heading, page_structure
+
 
 # Rehearsal uses these fixed summaries of the linked documentation.
 SOURCES = (
@@ -53,6 +55,13 @@ def checked_text(value: str, label: str, maximum: int) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > maximum:
         raise ValueError(f"{label} must contain 1 to {maximum} characters.")
     return value.strip()
+
+
+def checked_markdown(value: str) -> str:
+    # Indentation and trailing spaces can be significant in supplied Markdown.
+    if value != "":  # An explicitly requested title-only page has no body.
+        checked_text(value, "Markdown", 24_000)
+    return value
 
 
 def check_search(query: str, limit: int) -> str:
@@ -122,7 +131,7 @@ class MemoryPages:
 
     async def publish(self, title: str, markdown: str) -> dict:
         title = checked_text(title, "Title", 240)
-        markdown = checked_text(markdown, "Markdown", 24_000)
+        markdown = checked_markdown(markdown)
         page_id = str(uuid4())
         with self.db:
             self.db.execute("INSERT INTO pages(id, title, markdown) VALUES (?, ?, ?)",
@@ -267,31 +276,60 @@ class NotionPages:
 
     async def publish(self, title: str, markdown: str) -> dict:
         title = checked_text(title, "Title", 240)
-        markdown = checked_text(markdown, "Markdown", 24_000)
+        markdown = checked_markdown(markdown)
         body = {
             "parent": {"type": "page_id", "page_id": self.parent_id},
             "properties": {"title": {"type": "title", "title": [{"type": "text", "text": {"content": title}}]}},
-            "markdown": markdown,
-            "markdown_version": "v2",
         }
+        if markdown:
+            body.update(markdown=markdown, markdown_version="v2")
         async with self.client() as client:
             page = await self.request(client, "POST", "pages", json=body)
-        page_id = page_uuid(page.get("id"))
-        return {"id": page_id, "url": page.get("url") or page_url(page_id)}
+            page_id = page_uuid(page.get("id"))
+            url = page.get("url") or page_url(page_id)
+            heading = leading_heading(markdown)
+            if heading:
+                try:
+                    await self._preserve_heading(client, page_id, *heading)
+                except ValueError as error:
+                    raise ValueError(f"Created {url}. Could not confirm the first heading. {error}") from None
+        return {"id": page_id, "url": url}
 
-    async def read_page(self, page_id: str) -> dict:
-        page_id = page_uuid(page_id)
-        async with self.client() as client:
-            page = await self._active_page(client, page_id)
-            content = await self.request(client, "GET", f"pages/{page_id}/markdown",
-                                         params={"markdown_version": "v2"})
+    async def _preserve_heading(self, client: httpx.AsyncClient, page_id: str, heading: str, remainder: str) -> None:
+        # Notion can consume an opening H1 as a title. Only insert it when the
+        # complete saved body matches exactly what would remain without it.
+        saved = await self._markdown(client, page_id)
+        if page_structure(saved) != page_structure(remainder):
+            return
+        try:
+            await self.request(client, "PATCH", f"pages/{page_id}/markdown", json={
+                "type": "insert_content", "markdown_version": "v2",
+                "insert_content": {"content": heading, "position": {"type": "start"}},
+            })
+        except ValueError:
+            # A lost acknowledgement can still leave a saved heading. Read
+            # the result once before reporting uncertainty, without replaying it.
+            saved = await self._markdown(client, page_id)
+            if page_structure(saved) != page_structure(heading + "\n" + remainder):
+                raise
+
+    async def _markdown(self, client: httpx.AsyncClient, page_id: str) -> str:
+        content = await self.request(client, "GET", f"pages/{page_id}/markdown",
+                                     params={"markdown_version": "v2"})
         if content.get("object") != "page_markdown" or page_uuid(content.get("id")) != page_id:
             raise ValueError("Notion did not return Markdown for the requested page.")
         if content.get("truncated") or content.get("unknown_block_ids"):
             raise ValueError("Notion returned an incomplete page.")
         if not isinstance(content.get("markdown"), str):
             raise ValueError("Notion did not return the saved Markdown.")
-        return {"id": page_id, "title": page["title"], "markdown": content["markdown"]}
+        return content["markdown"]
+
+    async def read_page(self, page_id: str) -> dict:
+        page_id = page_uuid(page_id)
+        async with self.client() as client:
+            page = await self._active_page(client, page_id)
+            markdown = await self._markdown(client, page_id)
+        return {"id": page_id, "title": page["title"], "markdown": markdown}
 
     async def append_page(self, page_id: str, text: str) -> dict:
         page_id = page_uuid(page_id)
@@ -342,7 +380,7 @@ def make_server(mode: str, *, store_path: Path | None = None) -> FastMCP:
         pages = MemoryPages(store_path)
     if mode == "rehearsal":
         server.add_tool(recorded_search, name="search", description="Find documented sources in the rehearsal.")
-    server.add_tool(pages.publish, name="publish", description="Publish one research brief under the demo parent.")
+    server.add_tool(pages.publish, name="publish", description="Create one Markdown page under the configured parent.")
     server.add_tool(pages.find_pages, name="find_pages", description="Find active child pages by title under the configured parent.")
     server.add_tool(pages.read_page, name="read_page", description="Read the saved title and Markdown of a child page.")
     server.add_tool(pages.append_page, name="append_page", description="Append and verify one plain-text paragraph on a child page.")

@@ -25,7 +25,7 @@ The app selects the mode on startup. To choose one explicitly, use `loopy --mode
 ## Connect Nebius and Notion
 
 1. For a new configuration, run `cp .env.example .env` in the repository root. Create a Nebius Token Factory key and set `NEBIUS_API_KEY` in the file. This enables the hosted assistant and live recipe search. Hosted model calls go to Nebius and can incur charges. Exa's public MCP server accepts searches without an Exa key at its free rate limit. [Nebius API key instructions](https://docs.tokenfactory.nebius.com/api-reference/introduction#authentication) · [Exa search setup](https://exa.ai/docs/get-started/exa-mcp)
-2. For live pages, create an internal Notion connection for the workspace. Copy its token into `NOTION_TOKEN`. Enable **Read content** and **Insert content** for the recipe walkthrough. Enable **Update content** if you also want to append text or move a page to Trash. [Notion developer portal](https://app.notion.com/developers/connections) · [Connection capabilities](https://developers.notion.com/reference/capabilities)
+2. For live pages, create an internal Notion connection for the workspace. Copy its token into `NOTION_TOKEN`. Enable **Read content** and **Insert content** for the recipe walkthrough. Enable **Update content** for appending text, archiving pages and restoring a leading heading if Notion absorbs it into the title. [Notion developer portal](https://app.notion.com/developers/connections) · [Connection capabilities](https://developers.notion.com/reference/capabilities)
 3. On the parent page where the recipe should go, choose **••• → Add connections** and select your connection. Copy the page ID from its link into `NOTION_PARENT_PAGE_ID`. Use the 32 hexadecimal characters at the end of the URL path, with or without hyphens. Start Loopy and check the page destination shown in the interface. [Notion page access](https://developers.notion.com/guides/authorization/overview#connection-permissions)
 
 Loopy reads `.env` from the current directory. To reuse another file, run `loopy --env-file /path/to/.env` or `loopy --browser --env-file /path/to/.env`.
@@ -42,9 +42,41 @@ Use the ordinary assistant chat and a parent without a child already named **Sat
 | 2:35–3:10 | `/compact` then `/context` | Show the assistant’s summary, how it was produced, the compaction count and the saved page reference. |
 | 3:10–4:00 | “What does the Saturday burgers page say about the ingredients?” | Show the Notion read in the trace. Compare the answer with the ingredient quantities on the saved page. |
 
-For a **one-turn** version, start a fresh demo using **“Find me a great burger recipe and save it to Notion as Saturday burgers.”** The request authorizes a save of the new research result. Loopy creates the page from that draft and checks the saved page within the same turn.
+For a **one-turn** version, say **“Find me a great burger recipe for two, save that to my Notion page.”** Loopy searches the web for the recipe, creates a child page under the configured parent, and reads it back before showing the link. Add “as Saturday burgers” to choose a title. An immediate follow-up such as “For the recipe, use the web and then save your findings to my Notion pages” returns the verified page from that search. Starting another search starts a new draft.
 
 Other page requests work in the same chat. Try `Find Saturday burgers in Notion` or `Add “Serve with slaw” to that page`. Page search matches the titles of the configured parent’s direct children. A question about a specific page retrieves its contents. `Archive that page` moves the selected page to Trash. If the connection drops during a write, inspect the destination before retrying. [Notion Trash behavior](https://developers.notion.com/reference/trash-page)
+
+## Create a formatted page
+
+For a page that needs no web research, try **“Create a Notion page titled ‘Kitchen conversions’ with a two-column table for inches and centimeters, followed by a Python function in a fenced code block.”** In hosted mode MiniMax drafts the body. Loopy publishes it and checks the saved formatting. A title-only request creates an empty page.
+
+To supply exact content, paste the whole message below into the terminal or browser chat and press Enter once. This works in rehearsal with temporary pages or in live mode under your configured parent.
+
+~~~~text
+Create a Notion page titled "Kitchen prep" with this Markdown:
+## Prep for two
+
+| Ingredient | Quantity |
+| --- | --- |
+| Buns | 2 |
+| Lettuce | 4 leaves |
+
+- [ ] Toast the buns
+- [x] Wash the lettuce
+
+```python
+def portions(guests):
+    return guests * 2
+```
+~~~~
+
+Open the returned page to see the native table, checkboxes and Python code block. For the readback, Loopy checks cell contents, checkbox states, links and code indentation. It also recognizes equivalent spellings in Notion’s export, such as `py` for Python. [Notion Markdown reference](https://developers.notion.com/guides/data-apis/notion-flavored-markdown)
+
+To check a new workspace before the presentation, run the live integration test below with your configured `.env`. It creates one uniquely named page, inspects its native blocks and table cells, appends a paragraph, and moves the test page to Trash. Set `LOOPY_TEST_ENV_FILE` if the configuration lives elsewhere.
+
+```bash
+LOOPY_TEST_LIVE_NOTION=1 python -m pytest -q tests/test_research_tools.py -k live_notion_formatted_page_round_trip
+```
 
 ## Offline rehearsal and direct worker access
 

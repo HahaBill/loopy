@@ -16,6 +16,9 @@ from loopy.agent.chat import ModelConversation
 from loopy.agent.models import ModelChoice
 from loopy.agent.tasks import PersonalTasks
 from loopy.research.chat import BriefResult, ResearchChat
+from loopy.research.intent import PRIVATE_SOURCE, SAVE, SEARCH, search_and_save, source_choice, unclosed_quote
+from loopy.research.models import DEFAULT_TEACHER, NEBIUS_URL
+from loopy.research.page_authoring import match_create_page
 
 if TYPE_CHECKING:
     from loopy.research.notebook import NotebookState
@@ -96,10 +99,27 @@ def _worker_request(command: str, state: NotebookState | None, *, previous_direc
     return any(page["title"].casefold() in command.casefold() for page in known)
 
 
+def _lookup_role(command: str, state: NotebookState | None, *, previous_direct: bool) -> str:
+    """Resolve named sources and references to the page selected in the preceding turn."""
+    if (SEARCH.match(command) or re.match(r"^list\b", command, re.I)) and PRIVATE_SOURCE.search(command):
+        return "notion"
+    if _WEB.match(command):
+        return "web"
+    if previous_direct or not state or not (state.page or state.matches):
+        return ""
+    if _PAGE_QUESTION.search(command) and _PAGE_WORDS.search(command):
+        return "notion"
+    if _PAGE_ACTION.match(command) and _CURRENT_PAGE.search(command):
+        return "notion"
+    return ""
+
+
 class AssistantSession(ModelConversation):
     def __init__(self, choice: ModelChoice, *, mode: str, context_budget: int | None = None,
                  tasks: PersonalTasks | None = None) -> None:
         super().__init__(choice, token_budget=context_budget)
+        if choice.model.model_name == DEFAULT_TEACHER and str(choice.model.base_url).rstrip("/") == NEBIUS_URL:
+            self.model_settings["extra_body"] = {"chat_template_kwargs": {"reasoning_effort": "low"}}
         self.research = ResearchChat(mode, context_budget=context_budget)
         self._context_budget = context_budget
         self.tasks = tasks if tasks is not None else PersonalTasks()
@@ -130,7 +150,7 @@ class AssistantSession(ModelConversation):
         return ("I'm running the built-in offline assistant. For open-ended drafting and conversation, "
                 "start Loopy with a configured model using `--model`.\n\n" + _HELP)
 
-    async def _choose(self, prompt: str, request: ModelRequest) -> ModelResponse | str:
+    async def _choose(self, prompt: str, request: ModelRequest, explicit_role: str = "") -> ModelResponse | str:
         await self.memory.prepare(prompt, self._summarize, instructions=INSTRUCTIONS, schemas=_SCHEMAS)
         with self._track_usage() as usage:
             usage.requests += 1
@@ -141,6 +161,8 @@ class AssistantSession(ModelConversation):
             )
             usage.incr(response.usage)
         if not response.tool_calls:
+            if explicit_role:
+                return explicit_role
             if not (response.text or "").strip():
                 raise ValueError("The assistant returned an empty response.")
             return response
@@ -152,8 +174,11 @@ class AssistantSession(ModelConversation):
         return _ROLES[calls[0].tool_name]
 
     async def ask(self, prompt: str, emit: Callable[[str], None]) -> BriefResult:
-        prompt = prompt.strip()
-        if not prompt:
+        command = _POLITE.sub("", prompt.lstrip())
+        creation = match_create_page(command)
+        if not creation:
+            prompt, command = prompt.strip(), command.strip()
+        if not prompt.strip():
             raise ValueError("Enter a message for Loopy.")
         async with self.memory.stream_lock:
             state = self.research.notebook
@@ -168,7 +193,30 @@ class AssistantSession(ModelConversation):
 
             task_answer = self.tasks.handle(prompt)
             request = ModelRequest(parts=[UserPromptPart(prompt)])
-            command = _POLITE.sub("", prompt)
+            pair = None if creation else search_and_save(command)
+            save = None if creation else SAVE.fullmatch(command)
+            subject = pair["query"].strip() if pair else command
+            source = "" if creation else source_choice(subject)
+            if state and not (source or pair or save):
+                state.source_topic = None
+            # A coordinator can ask the source question directly, before the first
+            # worker turn. Recover only the human's search subject on the next reply.
+            if source and self._previous_direct:
+                previous, question = self._previous_direct
+                previous = _POLITE.sub("", previous)
+                if (SEARCH.match(previous) and not PRIVATE_SOURCE.search(previous) and "?" in question
+                        and re.search(r"\b(?:web|online|internet)\b", question, re.I)
+                        and re.search(r"\b(?:notion|pages|notes)\b", question, re.I)):
+                    from loopy.research.notebook import NotebookState, SearchTopic
+
+                    if state is None:
+                        state = self.research.notebook = NotebookState()
+                    state.source_topic = SearchTopic(previous)
+            requested_role = "notion" if creation or save else source
+            if pair and SEARCH.match(subject) and not unclosed_quote(subject):
+                requested_role = "notion" if PRIVATE_SOURCE.search(subject) else "web"
+            elif not requested_role:
+                requested_role = _lookup_role(command, state, previous_direct=self._previous_direct is not None)
             role = "notion"
             if task_answer is not None:
                 answer = task_answer
@@ -177,17 +225,19 @@ class AssistantSession(ModelConversation):
             elif self._offline:
                 await self.memory.prepare(prompt, self._summarize, instructions=INSTRUCTIONS)
                 delegates = _worker_request(command, state, previous_direct=self._previous_direct is not None)
-                if _WEB.match(command) or (not delegates and re.match(r"(?:search|find|look up)\b", command, re.I)):
+                if requested_role:
+                    role, delegates = requested_role, True
+                elif _WEB.match(command) or (not delegates and re.match(r"(?:search|find|look up)\b", command, re.I)):
                     role, delegates = "web", True
                 answer = None if delegates else self._offline_reply(command)
             else:
-                response = await self._choose(prompt, request)
-                if isinstance(response, ModelResponse):
+                response = await self._choose(prompt, request, requested_role)
+                if isinstance(response, ModelResponse) and not requested_role:
                     answer = (response.text or "").strip()
                     self.memory.remember_run(prompt, answer, [request, response])
                     self._previous_direct = (prompt, answer)
                     return BriefResult("", answer)
-                role = response
+                role = requested_role or response
                 answer = None
 
             if answer is None and state and state.draft and self._previous_direct and _SAVE_REFERENCE.match(command):

@@ -78,6 +78,17 @@ def test_unreturned_citation_never_reaches_publisher():
     tools.read_page.assert_not_awaited()
 
 
+def test_followup_search_shows_new_evidence_with_the_same_citation_id():
+    from loopy.research.workflow import _collect
+
+    known = {}
+    first, = _collect([SOURCE], known)
+    second, = _collect([dict(SOURCE, snippet="The next step is to list resources.")], known)
+    assert first["id"] == second["id"] == 1 and len(known) == 1
+    assert first["snippet"] == SOURCE["snippet"]
+    assert second["snippet"] == "The next step is to list resources."
+
+
 def test_repetitive_student_is_bounded_by_search_and_turn_limits():
     models = RehearsalModels()
     tools = local_tools()
@@ -95,6 +106,24 @@ def test_repetitive_student_is_bounded_by_search_and_turn_limits():
     with pytest.raises((ValueError, RuntimeError)):
         asyncio.run(session.run(QUESTION))
     assert 0 < tools.search.await_count <= guide.max_searches
+    tools.publish.assert_not_awaited()
+
+
+def test_prose_after_search_requires_a_cited_submission_before_any_write():
+    models = RehearsalModels()
+    models.act = AsyncMock(side_effect=[
+        call(1, "web_search", {"query": QUESTION}),
+        {"role": "assistant", "content": "Here is the answer without the required sources."},
+        call(3, "draft_brief", {"title": "MCP", "sections": [
+            {"heading": "Evidence", "text": "Clients discover tools.", "source_ids": [1]},
+        ]}),
+    ])
+    tools = local_tools()
+    session = ResearchSession(models, tools, playbook(), Conversation(), emit=lambda _: None)
+    result = asyncio.run(session.draft(QUESTION))
+    assert SOURCE["url"] in result.markdown
+    assert [tool["function"]["name"] for tool in models.act.await_args.args[1]] == ["draft_brief"]
+    tools.search.assert_awaited_once()
     tools.publish.assert_not_awaited()
 
 

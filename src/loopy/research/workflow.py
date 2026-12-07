@@ -7,18 +7,17 @@ import json
 import os
 import re
 from collections.abc import Callable
-from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Annotated
 from urllib.parse import quote, urlsplit
 
-from markdown_it import MarkdownIt
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from .chat import BriefResult
 from .context import Conversation
 from .models import HostedModels, Playbook, RehearsalModels
+from .page_format import page_structure as _page_structure
 from .tools import ResearchToolError, ResearchTools
 
 Models = HostedModels | RehearsalModels
@@ -123,11 +122,14 @@ def _collect(rows: list[dict], known: dict[str, dict]) -> list[dict]:
         try:
             url = _source_url(row["url"])
             title = " ".join(row["title"].split())[:150]
-            snippet = " ".join(row["snippet"].split())[:550]
+            snippet = " ".join(row["snippet"].split())[:1000]
         except (KeyError, AttributeError, TypeError, ValueError):
             continue
         if title and snippet:
-            item = known.setdefault(url, {"id": len(known) + 1, "url": url, "title": title, "snippet": snippet})
+            # A follow-up search can return a different passage from the same page.
+            # Keep the citation number while showing the evidence for this query.
+            source = known.setdefault(url, {"id": len(known) + 1, "url": url, "title": title})
+            item = {**source, "snippet": snippet}
             if item not in returned:
                 returned.append(item)
     return returned
@@ -168,35 +170,6 @@ def _render(draft: Draft, known: dict[str, dict], playbook: Playbook) -> str:
     for source_id, source in sorted(cited.items()):
         sources.append(f"- [{source_id}. {_plain(source['title'])}]({source['url']})")
     return "\n\n".join([*sections, "\n".join(sources)])
-
-
-class _PageStructure(HTMLParser):
-    """Compare block types, visible text, inline styles and clickable URLs after a Notion v2 round trip."""
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.parts = []
-
-    def handle_starttag(self, tag, attrs):
-        tag = {"b": "strong", "i": "em", "del": "s"}.get(tag, tag)
-        self.parts.append(("open", tag, dict(attrs).get("href")))
-
-    def handle_endtag(self, tag):
-        self.parts.append(("close", {"b": "strong", "i": "em", "del": "s"}.get(tag, tag)))
-
-    def handle_data(self, data):
-        if data.strip():
-            self.parts.append(("text", " ".join(data.split())))
-
-
-def _page_structure(markdown: str) -> list[tuple]:
-    rendered = MarkdownIt("commonmark", {"html": True}).render(markdown)
-    # A blank line between source bullets makes CommonMark wrap each item in a paragraph.
-    rendered = re.sub(r"<li>\s*<p>((?:(?!</?p>|</li>)[\s\S])*)</p>\s*</li>", r"<li>\1</li>", rendered)
-    page = _PageStructure()
-    page.feed(rendered)
-    page.close()
-    return page.parts
 
 
 class ResearchSession:
@@ -264,9 +237,10 @@ class ResearchSession:
                   "Apply the playbook's research and writing guidance to this draft."
                   if finish_name == "draft_brief" else "Publish once using publish_brief.")
         system = SYSTEM.format(finish=finish) + self.playbook.model_dump_json()
+        finish_requested = False
         for _ in range(MAX_STEPS):
             schemas = [SEARCH] if not known else [SEARCH, finish_tool]
-            if searches >= self.playbook.max_searches:
+            if finish_requested or searches >= self.playbook.max_searches:
                 if not known:
                     raise ResearchToolError("The search budget was used without finding usable evidence.")
                 schemas = [finish_tool]
@@ -283,8 +257,12 @@ class ResearchSession:
                 # Give the student one more opportunity to send a native tool call.
                 if pending and pending[-1].get("role") == "user":
                     raise ResearchToolError("The student ended its turn without calling a research tool.")
+                if known:
+                    finish_requested = True
+                    schemas = [finish_tool]
                 feedback = await self.teacher_feedback("The student answered without a native tool call.", schemas)
-                nudge = "Continue the original question using the available tools."
+                nudge = (f"Submit the answer with {finish_name}, citing the source IDs you have already received."
+                         if finish_requested else "Continue the original question using the available tools.")
                 if feedback:
                     nudge += "\nTeacher feedback: " + feedback
                 pending.extend([{"role": "assistant", "content": detail[:400]},

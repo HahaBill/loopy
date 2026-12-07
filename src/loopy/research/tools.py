@@ -15,7 +15,7 @@ import httpx
 from mcp import ClientSession, StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
-from loopy.research.notion_mcp import check_search, checked_text, page_uuid, title_query
+from loopy.research.notion_mcp import check_search, checked_markdown, checked_text, page_uuid, title_query
 
 EXA_URL = "https://mcp.exa.ai/mcp"
 TIMEOUT = timedelta(seconds=45)
@@ -107,7 +107,7 @@ class ResearchTools:
 
     async def publish(self, title: str, markdown: str) -> dict:
         title = checked_text(title, "Title", 240)
-        markdown = checked_text(markdown, "Markdown", 24_000)
+        markdown = checked_markdown(markdown)
         try:
             result = _object(await _call(self.notion, "publish", {"title": title, "markdown": markdown}))
             return {"id": page_uuid(result["id"]), "url": result["url"]}

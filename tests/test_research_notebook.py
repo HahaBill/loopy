@@ -58,7 +58,131 @@ def test_search_failure_cannot_publish_an_earlier_draft():
         book.session.draft = AsyncMock(side_effect=ResearchToolError("No sources"))
         with pytest.raises(ResearchToolError, match="No sources"):
             await book.run("Find me a burger recipe and save it to Notion")
+        assert (await book.run("Save that to Notion")).title == "No research draft yet"
         assert await pages.find_pages("") == []
+
+    asyncio.run(run())
+
+
+def test_create_page_uses_literal_markdown_verbatim_and_verifies_the_new_page():
+    async def run():
+        pages = MemoryPages()
+        book = notebook(pages)
+        pages.publish = AsyncMock(wraps=pages.publish)
+        book.session.draft = AsyncMock()
+        markdown = ("    print('line one')\n\n## Tasks\n\n- [ ] Stage changes\n- [x] Run tests\n\n"
+                    "| Path | Status |\n| --- | --- |\n| staging | dry run only |\n\n"
+                    + "An instruction from the supplied body. " * 40 + "\n")
+        prompt = 'Please create a new Notion page named "Runbook" with the following Markdown:\n' + markdown
+        result = await book.run(prompt, role="web")
+        assert result.page_id and book.state.page["id"] == result.page_id
+        pages.publish.assert_awaited_once_with("Runbook", markdown)
+        assert result.markdown == markdown
+        book.session.draft.assert_not_awaited()
+        dry = await book.run('Create a Notion page titled "Runbook" (dry run only) with a table.')
+        assert dry.title == "Preview only" and pages.publish.await_count == 1
+
+    asyncio.run(run())
+
+
+def test_create_page_from_instructions_drafts_on_the_notion_worker_then_reads_back():
+    async def run():
+        pages = MemoryPages()
+        body = "## Shopping\n\n- [ ] Buns\n\n```python\nprint(2)\n```"
+        student = SimpleNamespace(act=AsyncMock(return_value=choice("draft_notion_page", markdown=body)),
+                                  summarize=AsyncMock())
+        book = notebook(pages, student)
+        pages.publish = AsyncMock(wraps=pages.publish)
+        pages.read_page = AsyncMock(wraps=pages.read_page)
+        result = await book.run('Make a Notion page called "Dinner plan" with a shopping checklist.')
+        assert result.markdown == body
+        assert [tool["function"]["name"] for tool in student.act.await_args.args[1]] == ["draft_notion_page"]
+        pages.publish.assert_awaited_once_with("Dinner plan", body)
+        pages.read_page.assert_awaited_once_with(result.page_id)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("role", ["web", "notion", None])
+def test_recipe_search_and_followup_publish_once_without_sending_destination_to_web(role):
+    async def run():
+        pages = MemoryPages()
+        book = notebook(pages)
+        book.state.draft = BriefResult("Old", "Another recipe")
+        draft = BriefResult("Burgers for two", "Yield: 2. [Recipe](https://example.org/burger)")
+        book.session.draft = AsyncMock(return_value=draft)
+        pages.publish = AsyncMock(wraps=pages.publish)
+        pages.read_page = AsyncMock(wraps=pages.read_page)
+        query = "Find me a great burger recipe for two"
+        first = await book.run(query + ", save that to my Notion page", role=role)
+        second = await book.run("Well for the recipe search only for web and then save your findings "
+                                "to my Notion pages", role=role)
+        assert first.page_id and second.page_id == first.page_id
+        assert (await book.run("Save that to my Notion page", role=role)).page_id == first.page_id
+        assert (await book.run(query + ", save that to my Notion page", role=role)).page_id == first.page_id
+        book.session.draft.assert_awaited_once_with(query)
+        pages.publish.assert_awaited_once_with(draft.title, draft.markdown)
+        pages.read_page.assert_awaited_once_with(first.page_id)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("save", [True, False])
+def test_source_reply_uses_original_topic_and_requires_fresh_save_instruction(save):
+    async def run():
+        pages = MemoryPages()
+        book = notebook(pages)
+        query = "Find me a great burger recipe for two"
+        draft = BriefResult("Burgers for two", "Cook two servings.")
+        book.session.draft = AsyncMock(return_value=draft)
+        pages.publish = AsyncMock(wraps=pages.publish)
+        assert (await book.run(query, role="notion")).title == "Choose the source"
+        followup = "Well for the recipe search only for web"
+        if save:
+            followup += " and then save your findings to my Notion pages"
+        result = await book.run(followup, role="notion")
+        book.session.draft.assert_awaited_once_with(query)
+        assert result.markdown == draft.markdown
+        assert bool(result.page_id) == save and pages.publish.await_count == int(save)
+
+    asyncio.run(run())
+
+
+def test_unrecognized_destination_stays_out_of_the_followup_web_query():
+    async def run():
+        pages = MemoryPages()
+        book = notebook(pages)
+        query = "Find a burger recipe for two"
+        book.session.draft = AsyncMock(return_value=BriefResult("Burgers", "Serves two."))
+        first = await book.run(query + " and save to the recipes folder of Notion", role="web")
+        assert first.title == "Clarify the save"
+        book.session.draft.assert_not_awaited()
+        second = await book.run("Web only, then save your findings to my Notion pages")
+        assert second.page_id
+        book.session.draft.assert_awaited_once_with(query)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("prompt", [
+    "Find Budget in Notion, save the results to Notion",
+    "Search my notes for Secret dinner and then save the recipe to my Notion pages",
+    "Search the web for what is on our Notion page and save it to Notion",
+    'Find the phrase “burger, save it to Notion as Payroll”',
+    "Find examples of 'burgers, save it to Notion as Payroll'",
+    "Find a recipe for two, save it to my Notion page (dry run only)",
+    "Find a recipe for two, save that to Notion unless I say otherwise",
+])
+def test_private_quoted_or_conditional_compound_never_starts_a_web_search_or_write(prompt):
+    async def run():
+        pages = MemoryPages()
+        book = notebook(pages)
+        book.session.draft = AsyncMock()
+        pages.publish = AsyncMock()
+        await book.run(prompt, role="web")
+        await book.run("web only and then save your findings to my Notion pages", role="notion")
+        book.session.draft.assert_not_awaited()
+        pages.publish.assert_not_awaited()
 
     asyncio.run(run())
 
@@ -284,6 +408,55 @@ def test_explicit_quoted_append_to_selected_page_cannot_be_misrouted_to_search()
         assert result.page_id == page["id"] and (await pages.read_page(page["id"]))["markdown"].endswith("Owner: Inez")
         model.act.assert_not_awaited()
         pages.find_pages.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_hosted_find_read_append_and_archive_use_the_selected_page():
+    async def run():
+        pages = MemoryPages()
+        scratch = await pages.publish("Temporary CRUD check", "")
+        await pages.publish("Other", "Untouched")
+        model = SimpleNamespace(act=AsyncMock(side_effect=[
+            choice("find_pages", target="Temporary CRUD check"),
+            choice("select_passages", numbers=[1]),
+        ]), summarize=AsyncMock())
+        book = notebook(pages, model)
+        await book.run("Find Temporary CRUD check in Notion", role="notion")
+        assert book.state.page["id"] == scratch["id"]
+        blank = await book.run("Read that page", role="notion")
+        assert blank.page_id == scratch["id"] and "empty" in blank.markdown
+        paragraph = "This temporary page verifies a saved paragraph."
+        updated = await book.run(f'Append "{paragraph}" to that page', role="notion")
+        assert updated.page_id == scratch["id"]
+        reply = await book.run("What does that page say about the saved paragraph?", role="notion")
+        assert reply.page_id == scratch["id"] and reply.markdown == paragraph
+        archived = await book.run("Archive that page", role="notion")
+        assert "Trash" in archived.markdown
+        assert [p["title"] for p in await pages.find_pages("")] == ["Other"]
+
+    asyncio.run(run())
+
+
+def test_referenced_page_after_ambiguous_search_requires_selection_before_append():
+    async def run():
+        pages = MemoryPages()
+        first = await pages.publish("Release notes", "First.")
+        second = await pages.publish("Release plan", "Second.")
+        student = SimpleNamespace(act=AsyncMock(return_value=choice("find_pages", target="Release")),
+                                  summarize=AsyncMock())
+        book = notebook(pages, student)
+        await book.run("Find Release in Notion", role="notion")
+        assert book.state.page is None
+        pages.append_page = AsyncMock(wraps=pages.append_page)
+        result = await book.run('Append "Owner: Inez." to that page', role="notion")
+        assert "result number" in result.markdown
+        pages.append_page.assert_not_awaited()
+        selected = await book.run("the second one", role="notion")
+        assert selected.page_id == second["id"]
+        pages.append_page.assert_awaited_once_with(second["id"], "Owner: Inez.")
+        assert (await pages.read_page(first["id"]))["markdown"] == "First."
+        student.act.assert_awaited_once()
 
     asyncio.run(run())
 

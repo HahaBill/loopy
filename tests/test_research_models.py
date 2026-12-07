@@ -98,10 +98,35 @@ def test_hosted_pair_uses_native_calls_and_isolates_alternate_endpoint(monkeypat
     assert teacher_requests[0][1]["response_format"] == {"type": "json_object"}
     assert [auth for auth, _ in student_requests] == ["Bearer local", "Bearer local"]
     assert student_requests[0][1]["tools"] == [tool]
+    assert student_requests[0][1]["tool_choice"] == "auto"
     assert student_requests[0][1]["messages"] == question
     assert student_requests[1][1]["messages"] == [
         {"role": "system", "content": models.SUMMARY_SYSTEM}, {"role": "user", "content": "original memory"},
     ]
+
+
+def test_minimax_submits_single_offered_tool_with_compatible_provider_schema(monkeypatch):
+    from loopy.research.workflow import DRAFT, SEARCH
+
+    async def run():
+        async with models.model_pair("preview") as pair:
+            messages = [{"role": "user", "content": "Draft a cited result."}]
+            await pair.act(messages, [DRAFT])
+            await pair.act(messages, [SEARCH, DRAFT])
+
+    with endpoint(lambda _: {"role": "assistant", "content": ""}) as (url, requests):
+        monkeypatch.setattr(models, "NEBIUS_URL", url)
+        monkeypatch.setenv("NEBIUS_API_KEY", "test-key")
+        monkeypatch.setenv("LOOPY_STUDENT_MODEL", models.DEFAULT_STUDENT)
+        monkeypatch.delenv("LOOPY_STUDENT_BASE_URL", raising=False)
+        asyncio.run(run())
+    forced, selectable = (req[1] for req in requests)
+    assert forced["tool_choice"] == "required"
+    assert "maxLength" not in json.dumps(forced["tools"])
+    assert forced["tools"][0]["function"]["parameters"]["required"] == ["title", "sections"]
+    assert selectable["tool_choice"] == "auto"
+    assert selectable["tools"] == [SEARCH, DRAFT]
+    assert DRAFT["function"]["parameters"]["properties"]["title"]["maxLength"] == 240
 
 
 def test_rehearsal_uses_current_topic_and_cites_returned_evidence(monkeypatch):

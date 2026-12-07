@@ -22,6 +22,15 @@ DEFAULT_STUDENT = "MiniMaxAI/MiniMax-M3.1-Flash"
 REQUEST_TIMEOUT = 90.0
 
 
+def _minimax_schema(value):
+    """Nebius's MiniMax tool grammar cannot compile string length constraints."""
+    if isinstance(value, dict):
+        return {k: _minimax_schema(v) for k, v in value.items() if k not in {"minLength", "maxLength"}}
+    if isinstance(value, list):
+        return [_minimax_schema(item) for item in value]
+    return value
+
+
 class Playbook(BaseModel):
     """A validated, topic-independent skill that can be saved across sessions."""
 
@@ -138,8 +147,17 @@ class HostedModels:
         return summary[:1200]
 
     async def act(self, messages: list[dict], tools: list[dict]) -> dict:
+        choice = "auto"
+        options = {}
+        if self.student_name == DEFAULT_STUDENT and str(self.student.base_url).rstrip("/") == NEBIUS_URL:
+            # Keep the reply allowance available for tool arguments on reasoning models.
+            options["extra_body"] = {"chat_template_kwargs": {"reasoning_effort": "low"}}
+            if len(tools) == 1:
+                # Local validators still check the full schema before executing anything.
+                tools = [_minimax_schema(tools[0])]
+                choice = "required"
         message = await self._request(
-            self.student, self.student_name, messages=messages, tools=tools, tool_choice="auto", max_tokens=2200,
+            self.student, self.student_name, messages=messages, tools=tools, tool_choice=choice, max_tokens=2200, **options,
         )
         result = {"role": "assistant", "content": message.content}
         if message.tool_calls:

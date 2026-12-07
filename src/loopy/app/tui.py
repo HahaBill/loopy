@@ -10,8 +10,8 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.events import Resize
-from textual.widgets import Footer, Header, Input, Markdown, Static
+from textual.events import Key, Resize
+from textual.widgets import Footer, Header, Markdown, Static, TextArea
 
 from loopy.agent.assistant import AssistantSession
 from loopy.agent.llm import load_env_file
@@ -37,6 +37,16 @@ class ResearchTrace(Static):
 
 
 CHAT_PROMPT = "Message Loopy…"
+
+
+class ChatPrompt(TextArea):
+    BINDINGS = [Binding("ctrl+shift+a", "select_all", "Select all", show=False)]
+
+    async def on_key(self, event: Key) -> None:
+        if event.key == "enter":
+            event.prevent_default()
+            event.stop()
+            await self.run_action("app.submit_prompt")
 
 
 class UsagePanel(Static):
@@ -99,7 +109,7 @@ class LoopyApp(App[None]):
             with Vertical(id="chat"):
                 with VerticalScroll(id="messages"):
                     yield Static(self.welcome_text(), id="welcome", markup=False)
-                yield Input(placeholder=CHAT_PROMPT, id="prompt")
+                yield ChatPrompt(placeholder=CHAT_PROMPT, id="prompt", highlight_cursor_line=False)
             yield UsagePanel(id="usage")
         yield Footer()
 
@@ -124,12 +134,13 @@ class LoopyApp(App[None]):
         self.query_one("#messages", VerticalScroll).anchor()
         self.select_research(None)
 
-    async def on_input_submitted(self, event: Input.Submitted) -> None:
-        prompt = event.value.strip()
-        if not prompt or event.input.disabled:
+    async def action_submit_prompt(self) -> None:
+        editor = self.query_one(ChatPrompt)
+        prompt = editor.text
+        if not prompt.strip() or editor.disabled:
             return
-        event.input.clear()
-        event.input.disabled = True
+        editor.load_text("")
+        editor.disabled = True
         await self.query("#welcome").remove()
         await self.query_one("#messages", VerticalScroll).mount(UserMessage(terminal_text(prompt)))
         self.respond(prompt)
@@ -144,7 +155,7 @@ class LoopyApp(App[None]):
             self.research.close()
         self.research = chat
         self.sub_title = f"Research · {chat.mode}" if chat else f"Personal assistant · {self.mode}"
-        self.query_one("#prompt", Input).placeholder = (
+        self.query_one(ChatPrompt).placeholder = (
             "Ask about the web or a Notion page, or type /research exit" if chat else CHAT_PROMPT
         )
         self.refresh_usage()
@@ -184,13 +195,14 @@ class LoopyApp(App[None]):
 
     async def research_turn(self, prompt: str, messages: VerticalScroll) -> None:
         explicit = prompt.split(maxsplit=1)[0] == "/research"
-        question = prompt.removeprefix("/research").lstrip() if explicit else prompt
-        if explicit and question == "exit":
+        question = prompt.lstrip().removeprefix("/research").lstrip() if explicit else prompt
+        command = question.strip()
+        if explicit and command == "exit":
             self.select_research(None)
             await messages.mount(Static("Returned to your personal assistant."))
             return
         mode = self.research.mode if self.research else "rehearsal"
-        words = question.split(maxsplit=1)
+        words = command.split(maxsplit=1)
         if explicit and words[:1] == ["mode"]:
             mode = words[1] if len(words) == 2 else ""
             if mode not in MODES:
@@ -205,20 +217,21 @@ class LoopyApp(App[None]):
             await messages.mount(Static(f"Research · {chat.mode}\n{MODES[chat.mode]}\n"
                                         "Enter a question. Use /research mode to choose a mode, "
                                         "/compact to summarize, /context for memory, or /research exit to leave."))
-        elif (explicit and question in {"compact", "context"}) or prompt in {"/compact", "/context"}:
-            await self.show_context(chat, question in {"compact", "/compact"}, messages)
+        elif (explicit and command in {"compact", "context"}) or command in {"/compact", "/context"}:
+            await self.show_context(chat, command in {"compact", "/compact"}, messages)
         else:
             await self.answer(chat, question, messages)
 
     @work(group="chat")
     async def respond(self, prompt: str) -> None:
         messages = self.query_one("#messages", VerticalScroll)
+        command = prompt.strip()
         try:
-            if self.research is not None or prompt.split(maxsplit=1)[0] == "/research":
+            if self.research is not None or command.split(maxsplit=1)[0] == "/research":
                 await self.research_turn(prompt, messages)
-            elif prompt in {"/compact", "/context"}:
-                await self.show_context(self.session, prompt == "/compact", messages)
-            elif prompt == "/help":
+            elif command in {"/compact", "/context"}:
+                await self.show_context(self.session, command == "/compact", messages)
+            elif command == "/help":
                 await messages.mount(Static(self.welcome_text(), markup=False))
             else:
                 await self.answer(self.session, prompt, messages)
@@ -232,12 +245,12 @@ class LoopyApp(App[None]):
             await messages.mount(ErrorMessage(terminal_text(detail)))
         finally:
             self.refresh_usage()
-            prompt_input = self.query_one("#prompt", Input)
+            prompt_input = self.query_one(ChatPrompt)
             prompt_input.disabled = False
             prompt_input.focus()
 
     def turn_in_progress(self) -> bool:
-        if self.query_one("#prompt", Input).disabled:
+        if self.query_one(ChatPrompt).disabled:
             self.notify("Wait for the current request to finish.")
             return True
         return False
@@ -250,7 +263,7 @@ class LoopyApp(App[None]):
         messages = self.query_one("#messages", VerticalScroll)
         await messages.remove_children()
         await messages.mount(Static(self.welcome_text(), id="welcome", markup=False))
-        self.query_one("#prompt", Input).focus()
+        self.query_one(ChatPrompt).focus()
 
     async def action_quit(self) -> None:
         if not self.turn_in_progress():

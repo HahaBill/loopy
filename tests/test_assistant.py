@@ -98,6 +98,102 @@ def test_model_cannot_replace_current_request_or_replay_an_uncertain_write(tmp_p
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("decision", ["web", "notion", "both", "prose", "empty"])
+def test_hosted_recipe_search_and_save_uses_one_verified_page(decision, tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    from loopy.research.workflow import ResearchSession
+
+    def respond(messages, info):
+        web, notion = info.function_tools
+        parts = {"web": [ToolCallPart(web.name, {})], "notion": [ToolCallPart(notion.name, {})],
+                 "both": [ToolCallPart(notion.name, {}), ToolCallPart(web.name, {})],
+                 "prose": [TextPart("Where should I search?")], "empty": []}
+        return ModelResponse(parts=parts[decision])
+
+    async def run():
+        session = AssistantSession(ModelChoice(FunctionModel(respond), "stand-in", False), mode="rehearsal",
+                                   tasks=PersonalTasks(tmp_path / "tasks"))
+        events = []
+        query = "Find me a great burger recipe for two"
+        try:
+            first = await session.ask(query + ", save that to my Notion page", events.append)
+            second = await session.ask("Well for the recipe search only for web and then save your findings "
+                                       "to my Notion pages", events.append)
+            assert first.page_id and first == second
+            assert first.page_url.startswith("memory://notion/")
+            assert sum("Notion MCP · create page" in line for line in events) == 1
+            research.assert_awaited_once_with(query)
+        finally:
+            session.close()
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    research = AsyncMock(return_value=BriefResult("Burger recipe for two", "[Recipe](https://example.org/burger)"))
+    monkeypatch.setattr(ResearchSession, "draft", research)
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("wrong_role", [False, True])
+def test_explicit_page_operations_require_verified_worker_results(tmp_path, wrong_role):
+    pytest.importorskip("mcp")
+
+    def respond(messages, info):
+        part = ToolCallPart(info.function_tools[0].name, {}) if wrong_role else TextPart("Already done.")
+        return ModelResponse(parts=[part])
+
+    async def run():
+        session = AssistantSession(ModelChoice(FunctionModel(respond), "stand-in", False), mode="rehearsal",
+                                   tasks=PersonalTasks(tmp_path / "tasks"))
+        events = []
+        try:
+            created = await session.ask('Create a Notion page titled "Garden notes"', events.append)
+            found = await session.ask("Find Garden notes in Notion", events.append)
+            assert created.page_url in found.markdown
+            updated = await session.ask('Append "Sow peas in spring." to that page', events.append)
+            assert updated.page_id == created.page_id
+            read = await session.ask("What does that page say about peas?", events.append)
+            assert "Sow peas in spring." in read.markdown and read.page_id == created.page_id
+            await session.ask("Archive that page", events.append)
+            after = await session.ask("Find Garden notes in Notion", events.append)
+            assert "No matching pages" in after.markdown
+            assert not any("Web MCP" in line for line in events)
+        finally:
+            session.close()
+
+    asyncio.run(run())
+
+
+def test_hosted_source_clarification_can_resume_the_original_public_topic(tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    from loopy.research.workflow import ResearchSession
+
+    query = "Find me a burger recipe for two"
+
+    def respond(messages, info):
+        if user_prompts(messages)[-1] == query:
+            return ModelResponse(parts=[TextPart("Should I search the web or your Notion pages?")])
+        return ModelResponse(parts=[ToolCallPart(info.function_tools[1].name, {})])
+
+    async def run():
+        session = AssistantSession(ModelChoice(FunctionModel(respond), "stand-in", False), mode="rehearsal",
+                                   tasks=PersonalTasks(tmp_path / "tasks"))
+        try:
+            assert "Should I search" in (await session.ask(query, print)).markdown
+            followup = "Well for the recipe search only for web and then save your findings to my Notion pages"
+            assert (await session.ask(followup, print)).page_id
+            research.assert_awaited_once_with(query)
+            await session.ask(query, print)
+            await session.ask("Show my tasks", print)
+            assert not (await session.ask(followup, print)).page_id
+            research.assert_awaited_once()
+        finally:
+            session.close()
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    research = AsyncMock(return_value=BriefResult("Burger recipe for two", "Dinner."))
+    monkeypatch.setattr(ResearchSession, "draft", research)
+    asyncio.run(run())
+
+
 def test_read_only_handoff_keeps_the_referenced_assistant_turn_as_history(tmp_path):
     def respond(messages, info):
         if user_prompts(messages)[-1].startswith("Research"):

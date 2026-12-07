@@ -6,11 +6,12 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
-from textual.widgets import Input, Static
+from textual.events import Paste
+from textual.widgets import Static
 
 from loopy.agent.models import ModelChoice
 from loopy.agent.offline import offline_model
-from loopy.app.tui import AssistantMessage, ErrorMessage, LoopyApp, ResearchTrace, UserMessage
+from loopy.app.tui import AssistantMessage, ChatPrompt, ErrorMessage, LoopyApp, ResearchTrace, UserMessage
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +25,7 @@ def offline_app() -> LoopyApp:
 
 
 async def send(app: LoopyApp, pilot, prompt: str) -> None:
-    app.query_one("#prompt", Input).value = prompt
+    app.post_message(Paste(prompt))
     await pilot.press("enter")
     await app.workers.wait_for_complete()
     await pilot.pause()
@@ -41,12 +42,41 @@ def test_first_prompt_gets_a_model_reply():
             await pilot.resize_terminal(44, 24)
             status = str(app.query_one("#usage", Static).content)
             assert "Rehearsal" in status and "Worker" in status and "0 compactions" in status
-            await send(app, pilot, "What is the capital of Sweden?")
-            assert len(app.query(UserMessage)) == 1
+            await pilot.press(*"What is the capital of Sweden?", "enter")
+            await app.workers.wait_for_complete()
+            assert str(app.query_one(UserMessage).content) == "What is the capital of Sweden?"
             assert "Stockholm" in app.query_one(AssistantMessage).source
             assert app.session.usage.requests == 1
             assert app.session.memory.recent_turn_count == 1
-            assert not app.query_one("#prompt", Input).disabled
+            assert app.query_one(ChatPrompt).has_focus
+
+    asyncio.run(scenario())
+
+
+def test_pasted_multiline_prompt_creates_one_page_with_the_literal_markdown():
+    pytest.importorskip("mcp")
+    body = ("## Release steps\n\n| Owner | Task |\n| --- | --- |\n| Kim | Ship |\n\n"
+            "```python\nif ready:\n    ship()\n```\n\nKeep this hard break.  \n")
+    prompt = 'Create a Notion page titled "Runbook" with the following Markdown:\n' + body
+
+    async def scenario():
+        app = offline_app()
+        async with app.run_test() as pilot:
+            editor = app.query_one(ChatPrompt)
+            app.post_message(Paste(prompt))
+            await pilot.pause()
+            assert editor.text == prompt
+            assert not app.query(UserMessage)
+            await pilot.press("enter")
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            assert str(app.query_one(UserMessage).content) == prompt
+            assert app.query_one(AssistantMessage).source.startswith(body + "\n\n**Page**")
+            assert "memory://notion/" in app.query_one(AssistantMessage).source
+            trace = str(app.query_one(ResearchTrace).content)
+            assert trace.count("Notion MCP · create page") == 1 and "Notion MCP · read back" in trace
+            assert app.session.memory.recent_turn_count == 1
+            assert editor.text == "" and editor.has_focus
 
     asyncio.run(scenario())
 
@@ -101,7 +131,7 @@ def test_model_errors_are_shown_in_the_chat():
             await send(app, pilot, "hello")
 
             assert "model server is down" in str(app.query_one(ErrorMessage).content)
-            assert not app.query_one("#prompt", Input).disabled
+            assert not app.query_one(ChatPrompt).disabled
 
     asyncio.run(scenario())
 
@@ -220,10 +250,10 @@ def test_input_new_chat_and_quit_during_publication_do_not_replay_write(tmp_path
         monkeypatch.setattr(ResearchTools, "publish", publish)
         app = offline_app()
         async with app.run_test() as pilot:
-            prompt = app.query_one("#prompt", Input)
+            prompt = app.query_one(ChatPrompt)
             prefix = "/research " if explicit_research else ""
             await send(app, pilot, prefix + "Research how MCP connects to Notion")
-            prompt.value = "Save that to Notion as Release notes"
+            app.post_message(Paste("Save that to Notion as Release notes"))
             await pilot.press("enter", "enter")
             await asyncio.wait_for(started.wait(), timeout=10)
             try:

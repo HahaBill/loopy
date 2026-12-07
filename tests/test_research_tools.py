@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -38,7 +39,9 @@ def test_rehearsal_through_stdio(monkeypatch):
                 await tools.search("MCP", 11)
             with pytest.raises(ValueError, match="Title"):
                 await tools.publish("", "body")
-            markdown = "## Sources\n\n" + "\n".join(f"- [{s['title']}]({s['url']})" for s in sources)
+            markdown = "    literal indentation\n\n## Sources\n\n" + "\n".join(
+                f"- [{s['title']}]({s['url']})" for s in sources
+            ) + "\n"
             page = await tools.publish("Notion research", markdown)
             assert page["url"].startswith("memory://")
             assert (await tools.read_page(page["id"])) == {
@@ -158,15 +161,22 @@ def test_webpage_title_lines_remain_in_their_own_excerpt():
 def test_live_notion_fixed_parent_and_independent_readback():
     parent_id, page_id, foreign_id = (str(uuid4()) for _ in range(3))
     requests = []
-    markdown = "See [source](https://example.com/source)."
+    markdown = (
+        "  ## Checklist\n\n- [ ] Review\n- [x] Read\n\n"
+        "| Item | Quantity |\n| --- | --- |\n| Apple | 2 |\n\n"
+        "1. Record the result.\n\n```python\nprint('**literal**')\n```\n\n"
+        "See [source](https://example.com/source).\n"
+    )
 
     def handler(request):
         requests.append((request.method, request.url.path))
         assert request.headers["Authorization"] == "Bearer unit-test-value"
+        assert request.headers["Notion-Version"] == "2026-12-01"
         if request.method == "POST":
             payload = json.loads(request.content)
             assert payload["parent"]["page_id"] == parent_id
             assert payload["markdown"] == markdown
+            assert payload["markdown_version"] == "v2"
             assert payload["properties"]["title"]["title"][0]["text"]["content"] == "Test title"
             return httpx.Response(200, json={"id": page_id, "url": "https://notion.so/example"})
         if request.url.path == f"/v1/blocks/{parent_id}/children":
@@ -195,6 +205,83 @@ def test_live_notion_fixed_parent_and_independent_readback():
     assert requests == [("GET", f"/v1/blocks/{parent_id}/children"), ("POST", "/v1/pages"),
                         ("GET", f"/v1/blocks/{parent_id}/children"), ("GET", f"/v1/pages/{page_id}"),
                         ("GET", f"/v1/pages/{page_id}/markdown")]
+
+
+@pytest.mark.parametrize("observed,insert", [
+    ("# Coffee **for two**\n\nNext paragraph.", False),
+    ("Next paragraph.", True),
+    ("Changed by another writer.", False),
+])
+def test_live_create_sends_the_authored_heading_and_restores_only_a_missing_heading(observed, insert):
+    parent, page = str(uuid4()), str(uuid4())
+    title = "Demo - Coffee ratios"
+    heading = "# Coffee **for two**\n"
+    markdown = heading + "\nNext paragraph."
+    methods = []
+
+    def handler(request):
+        methods.append(request.method)
+        if request.method == "POST":
+            assert request.url.path == "/v1/pages"
+            data = json.loads(request.content)
+            assert data["properties"]["title"]["title"][0]["text"]["content"] == title
+            assert data["markdown"] == markdown and data["markdown_version"] == "v2"
+            return httpx.Response(200, json={"id": page})
+        assert request.url.path == f"/v1/pages/{page}/markdown"
+        if request.method == "GET":
+            assert request.url.params["markdown_version"] == "v2"
+            return httpx.Response(200, json={"id": page, "object": "page_markdown", "markdown": observed})
+        assert request.method == "PATCH" and insert
+        assert json.loads(request.content) == {
+            "type": "insert_content", "markdown_version": "v2",
+            "insert_content": {"content": heading, "position": {"type": "start"}},
+        }
+        return httpx.Response(200, json={"id": page, "object": "page_markdown", "markdown": markdown})
+
+    service = NotionPages("test-value", parent, transport=httpx.MockTransport(handler))
+    assert asyncio.run(service.publish(title, markdown))["id"] == page
+    assert methods == (["POST", "GET", "PATCH"] if insert else ["POST", "GET"])
+
+
+def test_live_title_only_page_omits_markdown():
+    parent, page = str(uuid4()), str(uuid4())
+    methods = []
+
+    def handler(request):
+        methods.append(request.method)
+        assert request.url.path == "/v1/pages"
+        payload = json.loads(request.content)
+        assert set(payload) == {"parent", "properties"}
+        assert payload["parent"]["page_id"] == parent
+        assert payload["properties"]["title"]["title"][0]["text"]["content"] == "Empty page"
+        return httpx.Response(200, json={"id": page})
+
+    service = NotionPages("test-value", parent, transport=httpx.MockTransport(handler))
+    assert asyncio.run(service.publish("Empty page", ""))["id"] == page
+    assert methods == ["POST"]
+
+
+@pytest.mark.parametrize("was_saved", [False, True])
+def test_live_lost_heading_write_is_read_back_without_replaying(was_saved):
+    page = str(uuid4())
+    methods = []
+
+    def handler(request):
+        methods.append(request.method)
+        if request.method == "POST":
+            return httpx.Response(200, json={"id": page})
+        if request.method == "PATCH":
+            raise httpx.ReadTimeout("lost acknowledgement")
+        markdown = "# Heading" if "PATCH" in methods and was_saved else ""
+        return httpx.Response(200, json={"id": page, "object": "page_markdown", "markdown": markdown})
+
+    service = NotionPages("test-value", str(uuid4()), transport=httpx.MockTransport(handler))
+    if was_saved:
+        assert asyncio.run(service.publish("Title", "# Heading"))["id"] == page
+    else:
+        with pytest.raises(ValueError, match=rf"Created https://www.notion.so/{page.replace('-', '')}"):
+            asyncio.run(service.publish("Title", "# Heading"))
+    assert methods == ["POST", "GET", "PATCH", "GET"]
 
 
 def test_uncertain_notion_write_is_not_retried():
@@ -317,3 +404,38 @@ def test_preview_searches_the_web_and_reads_a_local_page():
             assert (await tools.read_page(page["id"]))["markdown"] == markdown
 
     asyncio.run(run())
+
+
+@pytest.mark.skipif(os.getenv("LOOPY_TEST_LIVE_NOTION") != "1", reason="opt-in live Notion round trip")
+def test_live_notion_formatted_page_round_trip():
+    from loopy.agent.llm import load_env_file
+    from loopy.research.page_format import page_structure
+
+    async def run():
+        native = NotionPages(os.environ["NOTION_TOKEN"], os.environ["NOTION_PARENT_PAGE_ID"])
+        title = f"Loopy format check {uuid4()}"
+        markdown = ("# Prep\n\n| Item | Count |\n| --- | --- |\n| Buns | 2 |\n\n"
+                    "- [ ] Toast\n- [x] Wash\n\n```python\ndef buns(guests):\n    return guests\n```")
+        async with connect_tools("live") as tools:
+            page = await tools.publish(title, markdown)
+            page_id = page["id"]
+            try:
+                saved = await tools.read_page(page_id)
+                assert saved["title"] == title and page_structure(saved["markdown"]) == page_structure(markdown)
+                async with native.client() as client:
+                    blocks = [b async for b in native._children(client, page_id)]
+                    assert [b["type"] for b in blocks] == ["heading_1", "table", "to_do", "to_do", "code"]
+                    rows = [b["table_row"]["cells"] async for b in native._children(client, blocks[1]["id"])]
+                assert [[cell[0]["plain_text"] for cell in row] for row in rows] == [["Item", "Count"], ["Buns", "2"]]
+                assert [b["to_do"]["checked"] for b in blocks[2:4]] == [False, True]
+                code = blocks[-1]["code"]
+                assert code["language"] == "python"
+                assert "".join(r["plain_text"] for r in code["rich_text"]) == "def buns(guests):\n    return guests"
+                assert (await tools.append_page(page_id, "Checked in Notion."))["text"] == "Checked in Notion."
+            finally:
+                await tools.archive_page(page_id)
+            assert await tools.find_pages(title) == []
+
+    with patch.dict(os.environ):
+        load_env_file(os.environ.get("LOOPY_TEST_ENV_FILE", ".env"))
+        asyncio.run(run())
