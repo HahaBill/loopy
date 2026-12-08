@@ -116,7 +116,7 @@ loopy research --mode rehearsal "How does MCP connect to Notion?"
 
 ### How the context window slides
 
-![Earlier exchanges fold into rolling notes while recent turns and the current tool exchange remain intact](figures/loopy-context-window.png)
+![GLM’s 72,200-token budget divided into 66,500 input, a 3,500-token buffer and 2,200 for the reply](figures/loopy-context-window.png)
 
 GLM summarizes the assistant chat. MiniMax summarizes the shared specialist history. Before a new request, Loopy counts the instructions, tools, conversation and current input. When that estimate would exceed the usable input, Loopy folds a prefix of the oldest completed exchanges into the rolling notes. Recent exchanges that fit remain verbatim. The active user message and its in-progress tool calls and results travel together. An active request that is already too large on its own stops before the model call.
 

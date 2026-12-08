@@ -1,71 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1600 900" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
 <title id="title">Context Engineering</title>
-<desc id="description">When the next model request would exceed usable input, Loopy combines the oldest completed turns with any previous summary and keeps the newest complete turns that fit. In one six-turn example, the first three turns became a 135-token summary and the last three stayed verbatim in 1,098 tokens. The split was 11% and 89% of stored history. The next input includes instructions, tools, history, and the active message and tool results. Loopy separately sets aside 5% of the nominal input budget and normally reserves 2,200 tokens for a reply.</desc>
-<defs>
-  <marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M1 1l7 4-7 4" fill="none" stroke="#486176" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>
-</defs>
-<rect width="1600" height="900" fill="#FFFFFF"/>
+<desc id="desc">Loopy assigns GLM-5.3 a total of 72,200 tokens. The single bar is proportional: 66,500 input, a 3,500-token safety buffer, and a normal 2,200-token reply reserve. Within input, older turns become a rolling summary and recent turns that fit stay verbatim, together with the current request, instructions and tools. MiniMax-M3.1-Flash uses 15,200 input tokens, an 800-token buffer and 2,200 reserved for a reply.</desc>
+<defs><clipPath id="bar"><rect x="100" y="364" width="1400" height="137" rx="15"/></clipPath></defs>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#FDFDFB"/>
 <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
-<g id="heading">
-  <text x="70" y="113" text-anchor="start" font-size="70" font-weight="680" fill="#132A40" letter-spacing="-2.4">Context Engineering</text>
-  <text x="72" y="177" text-anchor="start" font-size="32" font-weight="450" fill="#3F566A">When a request would exceed the input limit, Loopy compacts older turns.</text>
+<g id="slide-title">
+  <text x="98" y="167" text-anchor="start" font-size="85" font-weight="620" letter-spacing="-3.7" fill="#202224">Context engineering</text>
 </g>
-<g id="timeline">
-  <text x="70" y="229" text-anchor="start" font-size="26" font-weight="550" fill="#132A40">One six-turn example. The split varies with message length.</text>
-  <rect x="70" y="253" width="225" height="71" rx="9" fill="#ECF4FE" stroke="#9CBBDF" stroke-width="2"/>
-  <text x="182.5" y="298" text-anchor="middle" font-size="29" font-weight="610" fill="#1D5094">Turn 1</text>
-  <rect x="315" y="253" width="225" height="71" rx="9" fill="#ECF4FE" stroke="#9CBBDF" stroke-width="2"/>
-  <text x="427.5" y="298" text-anchor="middle" font-size="29" font-weight="610" fill="#1D5094">Turn 2</text>
-  <rect x="560" y="253" width="225" height="71" rx="9" fill="#ECF4FE" stroke="#9CBBDF" stroke-width="2"/>
-  <text x="672.5" y="298" text-anchor="middle" font-size="29" font-weight="610" fill="#1D5094">Turn 3</text>
-  <rect x="805" y="253" width="225" height="71" rx="9" fill="#E7F5F1" stroke="#87BBB1" stroke-width="2"/>
-  <text x="917.5" y="298" text-anchor="middle" font-size="29" font-weight="610" fill="#0B625C">Turn 4</text>
-  <rect x="1050" y="253" width="225" height="71" rx="9" fill="#E7F5F1" stroke="#87BBB1" stroke-width="2"/>
-  <text x="1162.5" y="298" text-anchor="middle" font-size="29" font-weight="610" fill="#0B625C">Turn 5</text>
-  <rect x="1295" y="253" width="225" height="71" rx="9" fill="#E7F5F1" stroke="#87BBB1" stroke-width="2"/>
-  <text x="1407.5" y="298" text-anchor="middle" font-size="29" font-weight="610" fill="#0B625C">Turn 6</text>
+<g id="model">
+  <text x="101" y="322" text-anchor="start" font-size="48" font-weight="585" letter-spacing="-1.9" fill="#202224">GLM-5.3</text>
+  <text x="1500" y="319" text-anchor="end" font-size="32" font-weight="440" letter-spacing="-0.45" fill="#52575A">72,200-token Loopy budget</text>
 </g>
-<g id="group-complete-turns">
-  <path d="M182.5 332V350H672.5V332" fill="none" stroke="#486176" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M427.5 332V396" fill="none" stroke="#486176" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#head)"/>
-  <path d="M917.5 332V350H1407.5V332" fill="none" stroke="#486176" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M1162.5 332V396" fill="none" stroke="#486176" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#head)"/>
+<g id="token-budget" clip-path="url(#bar)">
+<rect x="100" y="364" width="1289.4736842105262" height="137" rx="0" fill="#202224"/>
+<rect x="1389.4736842105262" y="364" width="67.86703601108033" height="137" rx="0" fill="#94AFB8"/>
+<rect x="1457.3407202216065" y="364" width="42.659279778393355" height="137" rx="0" fill="#D4D7D8"/>
 </g>
-<g id="older-history">
-  <rect x="70" y="406" width="715" height="139" rx="11" fill="#ECF4FE" stroke="#9CBBDF" stroke-width="2"/>
-  <text x="98" y="457" text-anchor="start" font-size="33" font-weight="650" fill="#1D5094">Update the rolling summary</text>
-  <text x="98" y="498" text-anchor="start" font-size="26" font-weight="450" fill="#3F566A">Older turns + previous notes</text>
-  <text x="751" y="511" text-anchor="end" font-size="48" font-weight="650" fill="#1D5094">11%</text>
-  <text x="751" y="537" text-anchor="end" font-size="19" font-weight="450" fill="#3F566A">of history tokens</text>
+<g id="input">
+  <text x="134" y="425" text-anchor="start" font-size="44" font-weight="560" letter-spacing="-1" fill="#FDFDFB">66,500 input tokens</text>
+  <text x="136" y="473" text-anchor="start" font-size="29" font-weight="425" letter-spacing="-0.3" fill="#F0F1F2">Older turns become notes. Recent turns stay word for word.</text>
 </g>
-<g id="recent-history">
-  <rect x="805" y="406" width="715" height="139" rx="11" fill="#E7F5F1" stroke="#87BBB1" stroke-width="2"/>
-  <text x="833" y="457" text-anchor="start" font-size="33" font-weight="650" fill="#0B625C">Keep recent turns</text>
-  <text x="833" y="498" text-anchor="start" font-size="26" font-weight="450" fill="#3F566A">Original messages, word for word</text>
-  <text x="1486" y="511" text-anchor="end" font-size="48" font-weight="650" fill="#0B625C">89%</text>
-  <text x="1486" y="537" text-anchor="end" font-size="19" font-weight="450" fill="#3F566A">of history tokens</text>
+<g id="buffer">
+  <path d="M1423.41 508V528H1177V546" fill="none" stroke="#82888A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1177" y="591" text-anchor="middle" font-size="36" font-weight="550" letter-spacing="-0.8" fill="#202224">3,500 buffer</text>
+  <text x="1177" y="629" text-anchor="middle" font-size="24" font-weight="440" letter-spacing="-0.2" fill="#52575A">5% of input budget</text>
 </g>
-<g id="assemble-history">
-  <path d="M427.5 554V581H1162.5V554" fill="none" stroke="#486176" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M795 581V620" fill="none" stroke="#486176" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#head)"/>
+<g id="reply">
+  <path d="M1478.67 508V546" fill="none" stroke="#82888A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1500" y="591" text-anchor="end" font-size="36" font-weight="550" letter-spacing="-0.8" fill="#202224">2,200 reply</text>
 </g>
-<g id="model-input">
-  <rect x="70" y="631" width="978" height="187" rx="12" fill="#F6F8FB" stroke="#C2CFD9" stroke-width="2"/>
-  <text x="99" y="681" text-anchor="start" font-size="32" font-weight="650" fill="#132A40">Next model input</text>
-  <text x="99" y="744" text-anchor="start" font-size="27" font-weight="550" fill="#132A40">Instructions</text>
-  <text x="99" y="779" text-anchor="start" font-size="25" font-weight="450" fill="#3F566A">and tools</text>
-  <text x="323" y="757" text-anchor="middle" font-size="34" font-weight="450" fill="#3F566A">+</text>
-  <text x="363" y="744" text-anchor="start" font-size="27" font-weight="550" fill="#132A40">Summary and</text>
-  <text x="363" y="779" text-anchor="start" font-size="25" font-weight="450" fill="#3F566A">recent turns</text>
-  <text x="600" y="757" text-anchor="middle" font-size="34" font-weight="450" fill="#3F566A">+</text>
-  <text x="643" y="744" text-anchor="start" font-size="27" font-weight="550" fill="#132A40">Current message</text>
-  <text x="643" y="779" text-anchor="start" font-size="25" font-weight="450" fill="#3F566A">and tool results</text>
-</g>
-<g id="reserved-capacity">
-  <rect x="1072" y="631" width="448" height="187" rx="12" fill="#FFF5DD" stroke="#D9BA77" stroke-width="2"/>
-  <text x="1101" y="681" text-anchor="start" font-size="32" font-weight="650" fill="#8B540C">Reserved space</text>
-  <text x="1101" y="738" text-anchor="start" font-size="26" font-weight="550" fill="#132A40">5% of input for a buffer</text>
-  <text x="1101" y="780" text-anchor="start" font-size="26" font-weight="450" fill="#3F566A">2,200 tokens for the reply</text>
+<g id="worker-budget">
+  <text x="101" y="765" text-anchor="start" font-size="31" font-weight="580" letter-spacing="-0.8" fill="#202224">MiniMax-M3.1-Flash</text>
+  <text x="420" y="765" text-anchor="start" font-size="31" font-weight="425" letter-spacing="-0.3" fill="#52575A">15,200 input   ·   800 buffer   ·   2,200 reply</text>
 </g>
 </g>
 </svg>
