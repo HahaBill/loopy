@@ -33,7 +33,9 @@ Start with a dinner invitation or ask what you could serve. Then try these two m
 
 > Write the recipe to Notion as Saturday burgers
 
-The research specialist returns a cited recipe. The Notion specialist creates the named page from that recipe and reads back its title, contents and links. You can also ask in one turn, **“Find me a great burger recipe for two, save that to my Notion page.”** Type `/compact`, then ask **“What does that page say about the ingredients?”** to see Loopy retrieve the saved text. GLM chat compacts automatically at 70,000 estimated input tokens and the MiniMax specialists at 16,000. Use `/context` to inspect the active conversation.
+The research specialist returns a cited recipe. The Notion specialist creates the named page from that recipe and reads back its title, contents and links. You can also ask in one turn, **“Find me a great burger recipe for two, save that to my Notion page.”** Type `/compact`, then ask **“What does that page say about the ingredients?”** to see Loopy retrieve the saved text.
+
+Type `/context` to see how much conversation Loopy keeps word for word and how much space the rolling summary uses. With a 5% input buffer, automatic compaction starts when a request would exceed 66,500 estimated input tokens for GLM or 15,200 for MiniMax. Both reserve another 2,200 tokens for a reply. [Agent workflow and slide diagrams](docs/notion-research-demo.md#how-the-assistant-works)
 
 Tell Loopy who the answer is for. For example, ask for an introduction to perceptrons with an example you can work through on paper. Then say “Save your findings to Notion, call it AI COMS4701: Perceptron.” Open the link in the reply to read the saved lesson. Expand **Activity details** in chat to inspect the searches and Notion readback.
 

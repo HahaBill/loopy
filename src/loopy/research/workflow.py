@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from .chat import BriefResult
 from .context import Conversation
 from .lesson_review import is_lesson, reader_preferences, review_request
-from .models import HostedModels, Playbook, RehearsalModels
+from .models import HostedModels, Playbook, RehearsalModels, with_context
 from .page_format import page_structure as _page_structure
 from .tools import ResearchToolError, ResearchTools
 
@@ -196,7 +196,7 @@ def _validated_brief(draft: Draft, known: dict[str, dict], playbook: Playbook) -
 class ResearchSession:
     def __init__(self, models: Models, tools: ResearchTools, playbook: Playbook,
                  memory: Conversation, emit: Callable[[str], None] = print):
-        self.models = models
+        self.models = with_context(models, memory)
         self.tools = tools
         self.playbook = playbook
         self.memory = memory
@@ -249,7 +249,7 @@ class ResearchSession:
         return await self.save_draft(report.title, report.markdown, question.strip())
 
     def _draft_allowance(self, models: HostedModels, messages: list[dict], schemas: list[dict]) -> int:
-        remaining = self.memory.token_budget - self.memory.request_tokens(messages, schemas)
+        remaining = self.memory.remaining_output_tokens(messages, schemas)
         return min(models.draft_output_limit, remaining)
 
     async def _finish_brief(self, raw: dict, known: dict, evidence: list[dict],
@@ -259,8 +259,7 @@ class ResearchSession:
         if not isinstance(self.models, HostedModels) or not is_lesson(
                 question, [section.heading for section in draft.sections], preferences):
             return original
-        teacher_window = Conversation(self.memory.token_budget, self.memory.response_reserve,
-                                      model_name=self.models.teacher_name)
+        teacher_window = self.memory.for_model(self.models.teacher_name)
         request = review_request(teacher_window, question, preferences, draft.model_dump(), evidence)
         if request is None:
             self.emit("Teacher · lesson review exceeds the context budget; kept the student's cited draft")

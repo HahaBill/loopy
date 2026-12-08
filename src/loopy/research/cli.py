@@ -28,7 +28,7 @@ def _brief(console: Console, result, *, page_label: str = "Verified page") -> No
 
 async def _run(args, console: Console) -> None:
     from .context import Conversation
-    from .models import model_pair
+    from .models import model_pair, with_context
     from .notebook import Notebook, NotebookState
     from .tools import connect_tools
     from .workflow import PublicationError, ResearchSession, load_playbook
@@ -38,6 +38,7 @@ async def _run(args, console: Console) -> None:
     console.print(_text(MODES[args.mode]))
     async with model_pair(args.mode) as models, connect_tools(args.mode) as tools:
         memory = Conversation(args.context_budget, model_name=models.student_name)
+        models = with_context(models, memory)
         console.print(_text(f"Teacher  {models.teacher_name}"))
         console.print(_text(f"Student  {models.student_name}"))
         playbook, reused = await load_playbook(models, path, rebuild=args.rebuild)
@@ -79,7 +80,7 @@ async def _run(args, console: Console) -> None:
             if question in {"/compact", "/context"}:
                 if question == "/compact" and not await memory.compact(models.summarize):
                     console.print(_text("No completed turns to compact."))
-                console.print(_text(context_text(memory, models.student_name)))
+                console.print(_text(context_text(memory, models.student_name, conversation="Research worker")))
             elif question.startswith("/"):
                 console.print(_text("Available commands are /compact, /context and /quit."))
             elif question:
@@ -93,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="rehearsal uses fixtures, preview searches the web, live publishes to Notion")
     parser.add_argument("--interactive", action="store_true", help="continue with a research conversation")
     parser.add_argument("--context-budget", type=int, metavar="N",
-                        help="override the model's context budget, including the 2,200-token reply reserve")
+                        help="override the total context budget, including the 2,200-token reply reserve and safety buffer")
     parser.add_argument("--env-file", type=Path, metavar="PATH", help="load settings from this file (default ./.env)")
     parser.add_argument("--playbook", type=Path, metavar="PATH", help="use this file for the saved teacher playbook")
     parser.add_argument("--show-playbook", action="store_true", help="print the teacher's saved playbook before researching")

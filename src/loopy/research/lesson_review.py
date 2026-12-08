@@ -56,7 +56,7 @@ def review_request(teacher_window: Conversation, question: str, preferences: lis
                    "sources": [{**source, "snippet": source["snippet"][:limit]} for source in sources]}
         messages = [{"role": "system", "content": _SYSTEM}, {"role": "user", "content":
                     json.dumps(request, ensure_ascii=False, separators=(",", ":"))}]
-        available = teacher_window.token_budget - teacher_window.request_tokens(messages)
+        available = teacher_window.remaining_output_tokens(messages)
         if available >= teacher_window.response_reserve:
             return messages, min(6000, available)
     return None

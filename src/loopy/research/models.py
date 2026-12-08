@@ -8,13 +8,14 @@ import os
 import re
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, field
 from typing import Annotated
 
 from openai import APIConnectionError, APIError, APIStatusError, AsyncOpenAI, DefaultAsyncHttpxClient
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from .context import SUMMARY_SYSTEM
+from .context import SUMMARY_SYSTEM, Conversation
 
 NEBIUS_URL = "https://api.tokenfactory.nebius.com/v1"
 DEFAULT_TEACHER = "zai-org/GLM-5.3"
@@ -94,11 +95,23 @@ class HostedModels:
     student_name: str
     teacher: AsyncOpenAI
     student: AsyncOpenAI
+    student_window: Conversation = field(init=False, repr=False)
 
-    async def _request(self, client: AsyncOpenAI, model: str, **kwargs):
+    def __post_init__(self):
+        self.student_window = Conversation(model_name=self.student_name)
+
+    async def _request(self, client: AsyncOpenAI, model: str, *, messages: list[dict], max_tokens: int, **options):
+        # This boundary also covers retries, teaching, and optional reviews that do
+        # not build their input from conversation history.
+        window = self.student_window if model == self.student_name else self.student_window.for_model(model)
+        available = window.remaining_output_tokens(messages, options.get("tools", ()))
+        if available < window.response_reserve:
+            raise RuntimeError(f"The request for {model} exceeds its {window.input_limit:,}-token input limit "
+                               "after setting aside the reply reserve and safety buffer.")
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT):
-                reply = await client.chat.completions.create(model=model, **kwargs)
+                reply = await client.chat.completions.create(model=model, messages=messages,
+                                                            max_tokens=min(max_tokens, available), **options)
         except (TimeoutError, APIConnectionError):
             raise RuntimeError(f"Could not reach {model} within the request timeout.") from None
         except APIStatusError as exc:
@@ -144,7 +157,7 @@ class HostedModels:
         choice = await self._request(
             self.student, self.student_name,
             messages=[{"role": "system", "content": SUMMARY_SYSTEM}, {"role": "user", "content": text}],
-            max_tokens=2048,
+            max_tokens=min(2048, self.student_window.response_reserve),
         )
         summary = (choice.message.content or "").strip()
         if not summary:
@@ -182,7 +195,7 @@ class HostedModels:
             raise ValueError("The draft review was incomplete.")
         return choice.message.content or ""
 
-    async def act(self, messages: list[dict], tools: list[dict], *, max_tokens: int = 2200) -> dict:
+    async def act(self, messages: list[dict], tools: list[dict], *, max_tokens: int | None = None) -> dict:
         tool_choice = "auto"
         options = {}
         if self._hosted_minimax:
@@ -194,7 +207,8 @@ class HostedModels:
                 tool_choice = "required"
         choice = await self._request(
             self.student, self.student_name, messages=messages, tools=tools, tool_choice=tool_choice,
-            max_tokens=max_tokens, **options,
+            max_tokens=min(2200, self.student_window.response_reserve) if max_tokens is None else max_tokens,
+            **options,
         )
         if choice.finish_reason == "length":
             # Even syntactically valid arguments may belong to a partially emitted batch.
@@ -263,6 +277,14 @@ class RehearsalModels:
             "id": f"rehearsal_{name}_{len(messages)}", "type": "function",
             "function": {"name": name, "arguments": json.dumps(arguments)},
         }]}
+
+
+def with_context(models: HostedModels | RehearsalModels, memory: Conversation) -> HostedModels | RehearsalModels:
+    """Share API clients while keeping the context policy scoped to one research session."""
+    if isinstance(models, HostedModels) and models.student_window is not memory:
+        models = copy(models)
+        models.student_window = memory
+    return models
 
 
 def _client(url: str, api_key: str) -> AsyncOpenAI:

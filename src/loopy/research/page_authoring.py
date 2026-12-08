@@ -143,7 +143,6 @@ def _draft_body(reply: dict) -> str:
 
 
 async def _check_shopping_plan(request: PageRequest, markdown: str, session: ResearchSession) -> str:
-    from .context import Conversation
     from .models import HostedModels
 
     if not isinstance(session.models, HostedModels) or not re.search(
@@ -158,9 +157,8 @@ async def _check_shopping_plan(request: PageRequest, markdown: str, session: Res
                  "Give only the requested content. No new links or workspace actions."},
                 {"role": "user", "content": json.dumps({"title": request.title, "request": request.instructions,
                                                        "draft": markdown}, ensure_ascii=False)}]
-    window = Conversation(session.memory.token_budget, session.memory.response_reserve,
-                          model_name=session.models.teacher_name)
-    room = window.token_budget - window.request_tokens(messages)
+    window = session.memory.for_model(session.models.teacher_name)
+    room = window.remaining_output_tokens(messages)
     if room < window.response_reserve:
         return markdown
     session.emit(f"Teacher · {session.models.teacher_name} · checking quantities and preparation steps")

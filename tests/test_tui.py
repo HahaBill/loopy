@@ -6,12 +6,13 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from textual.containers import VerticalScroll
 from textual.events import Paste
 from textual.widgets import Static
 
 from loopy.agent.models import ModelChoice
 from loopy.agent.offline import offline_model
-from loopy.app.tui import AssistantMessage, ChatPrompt, ErrorMessage, LoopyApp, ResearchTrace, UserMessage
+from loopy.app.tui import AssistantMessage, ChatPrompt, ContextMessage, ErrorMessage, LoopyApp, ResearchTrace, UserMessage
 
 
 @pytest.fixture(autouse=True)
@@ -98,17 +99,71 @@ def test_context_defaults_follow_the_chat_model_across_modes(monkeypatch):
         async with app.run_test(size=(68, 24)) as pilot:
             status = str(app.query_one("#usage", Static).content)
             assert all(label in status for label in ("Preview", "temporary pages", "GLM-5.3", "MiniMax-M3.1-Flash"))
-            assert app.session.memory.input_limit == 70_000
-            assert app.session.research.memory.input_limit == 16_000
+            assert app.session.memory.input_limit == 66_500
+            assert app.session.research.memory.input_limit == 15_200
             await send(app, pilot, "/research mode preview")
-            assert app.research.memory.input_limit == 16_000
+            assert app.research.memory.input_limit == 15_200
             monkeypatch.setenv("LOOPY_STUDENT_MODEL", "zai-org/GLM-5.3")
             await send(app, pilot, "/research mode live")
-            assert app.research.memory.input_limit == 70_000
+            assert app.research.memory.input_limit == 66_500
             await send(app, pilot, "/research mode rehearsal")
-            assert app.research.memory.input_limit == 13_800
+            assert app.research.memory.input_limit == 13_110
             await pilot.press("ctrl+n")
-            assert app.session.memory.input_limit == 70_000
+            assert app.session.memory.input_limit == 66_500
+
+    asyncio.run(scenario())
+
+
+def test_context_commands_show_stored_shares_prepared_history_and_active_chat():
+    async def scenario():
+        app = offline_app()
+        memory = app.session.memory
+        async with app.run_test(size=(112, 36)) as pilot:
+            async def report(command):
+                await send(app, pilot, command)
+                return str(app.query(ContextMessage).last().content)
+
+            empty = await report("/context")
+            assert "Personal assistant memory" in empty and "No completed turns yet." in empty
+            assert "No input prepared yet." in empty and "0 folded · 0 kept verbatim" in empty
+            assert "Safety buffer  690 tokens" in empty and "Reply reserve  2,200 tokens" in empty
+            assert "Input compaction threshold  13,110" in empty and "Context budget  16,000" in empty
+            assert re.search(r"Summary notes +0 +—", empty) and re.search(r"Verbatim chat +0 +—", empty)
+
+            await send(app, pilot, "hello")
+            before = memory.recent_tokens
+            full = await report("/context")
+            assert "% total" in full and re.search(rf"Verbatim chat +{before:,} +100%", full)
+            assert "History included  0 note tokens · 0 verbatim tokens" in full
+
+            folded = await report("/compact")
+            notes = memory.summary_tokens
+            assert re.search(rf"Summary notes +{notes:,} +100%", folded)
+            assert re.search(r"Verbatim chat +0 +0%", folded) and "1 folded · 0 kept verbatim" in folded
+            assert f"{before:,} → {notes:,} note tokens" in folded and "local excerpts" in folded
+            assert memory.summary and memory.summary in folded
+            assert (await report("/compact")).startswith("No verbatim turns to compact.")
+            assert memory.compactions == 1
+
+            await send(app, pilot, "hello again")
+            messages = app.query_one("#messages", VerticalScroll)
+            assert messages.scroll_y == messages.max_scroll_y
+            mixed = await report("/context")
+            total = notes + memory.recent_tokens
+            assert f"Stored history  {total:,} est. tokens" in mixed
+            assert re.search(rf"Summary notes +{notes:,} +{notes / total:.0%}", mixed)
+            assert re.search(rf"Verbatim chat +{memory.recent_tokens:,} +{memory.recent_tokens / total:.0%}", mixed)
+            assert re.search(r"Older  ▓+░+  Newer", mixed) and "1 folded · 1 kept verbatim" in mixed
+            assert f"History included  {notes:,} note tokens · 0 verbatim tokens" in mixed
+
+            await pilot.resize_terminal(44, 24)
+            assert "History · 1 folded · 1 verbatim" in str(app.query_one("#usage", Static).content)
+            worker = await report("/research context")
+            assert "Research worker memory" in worker and "No completed turns yet." in worker
+            assert "History · 0 folded · 0 verbatim" in str(app.query_one("#usage", Static).content)
+            await send(app, pilot, "/research exit")
+            assert (await report("/context")) == mixed
+            assert messages.region.y <= app.query(ContextMessage).last().region.y < messages.region.bottom
 
     asyncio.run(scenario())
 

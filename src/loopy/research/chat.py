@@ -55,17 +55,58 @@ def playbook_lines(playbook: Playbook) -> list[str]:
     ]
 
 
-def context_text(memory: Conversation, summarizer: str = "") -> str:
-    method = memory.last_compaction_method or ""
-    if summarizer:
-        method = method.replace("model", summarizer)
-    source = f"Last compaction  {method}\n" if method else ""
-    return (f"Input compaction threshold  {memory.input_limit:,} estimated tokens\n"
-            f"Reply reserve  {memory.response_reserve:,} tokens\n"
-            f"Context budget  {memory.token_budget:,} tokens\n"
-            f"Input counter  {memory.counter_name}\nRecent turns  {memory.recent_turn_count}\n"
-            f"Compactions  {memory.compactions}\n{source}"
-            f"{memory.summary or 'No summary yet. Recent turns are retained verbatim.'}")
+def stored_history_text(memory: Conversation) -> str:
+    """Show the rolling notes and verbatim turns as shares of stored history."""
+    notes, verbatim = memory.summary_tokens, memory.recent_tokens
+    total = notes + verbatim
+    lines = [f"Stored history  {total:,} est. tokens"]
+    if total:
+        width = 18
+        note_cells = round(width * notes / total)
+        lines.append(f"Older  {'▓' * note_cells}{'░' * (width - note_cells)}  Newer")
+    else:
+        lines.append("No completed turns yet.")
+
+    lines.append(f"{'':15} {'Tokens':>6} {'% total':>7}")
+    for label, tokens in (("▓ Summary notes", notes), ("░ Verbatim chat", verbatim)):
+        share = "—"
+        if total:
+            percentage = tokens * 100 / total
+            if 0 < percentage < 1:
+                share = "<1%"
+            elif 99 < percentage < 100:
+                share = ">99%"
+            else:
+                share = f"{percentage:.0f}%"
+        lines.append(f"{label:<15} {tokens:>6,} {share:>7}")
+    lines.append(f"Turns  {memory.folded_turn_count:,} folded · {memory.recent_turn_count:,} kept verbatim")
+    return "\n".join(lines)
+
+
+def context_text(memory: Conversation, summarizer: str = "", *, conversation: str = "") -> str:
+    lines = [stored_history_text(memory), f"Compactions  {memory.compactions:,}"]
+    if conversation:
+        lines.insert(0, f"{conversation} memory")
+    if last := memory.last_compaction:
+        method = last.method.replace("model", summarizer or "model")
+        turns = "turn" if last.turn_count == 1 else "turns"
+        lines.extend([f"Last compaction  {last.turn_count:,} {turns} folded with {method}",
+                      f"Prior notes + folded turns  {last.before_tokens:,} → {last.after_tokens:,} note tokens"])
+    lines.append("")
+    if prepared := memory.last_prepared:
+        lines.extend([f"Last prepared input  {prepared.input_tokens:,} estimated tokens",
+                      f"History included  {prepared.summary_tokens:,} note tokens · "
+                      f"{prepared.recent_tokens:,} verbatim tokens"])
+    else:
+        lines.append("No input prepared yet.")
+    lines.extend([f"Input compaction threshold  {memory.input_limit:,} estimated tokens",
+                  f"Safety buffer  {memory.safety_buffer:,} tokens",
+                  f"Reply reserve  {memory.response_reserve:,} tokens",
+                  f"Context budget  {memory.token_budget:,} tokens",
+                  f"Input counter  {memory.counter_name}"])
+    if memory.summary:
+        lines.extend(["", "Rolling notes", memory.summary])
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -102,13 +143,13 @@ class ResearchChat:
             self._store = None
 
     async def compact(self) -> bool:
-        from .models import model_pair
+        from .models import model_pair, with_context
 
         if not self.memory.recent_turn_count:
             return False
         async with model_pair(self.mode) as models:
             self.student_name = models.student_name
-            return await self.memory.compact(models.summarize)
+            return await self.memory.compact(with_context(models, self.memory).summarize)
 
     @contextmanager
     def expire_references_on_error(self, *, new_search: bool) -> Iterator[None]:
@@ -125,7 +166,7 @@ class ResearchChat:
     async def ask(self, question: str, emit: Callable[[str], None], *, role: str | None = None,
                   direct_answer: str | None = None) -> BriefResult:
         from .intent import PRIVATE_SOURCE, SEARCH
-        from .models import model_pair
+        from .models import model_pair, with_context
         from .notebook import Notebook, NotebookState, _command
         from .tools import connect_tools
         from .workflow import PublicationError, ResearchSession, load_playbook
@@ -141,6 +182,7 @@ class ResearchChat:
         with self.expire_references_on_error(new_search=new_search):
             # Each worker opens and closes its own MCP transports in the same task.
             async with model_pair(self.mode) as models, connect_tools(self.mode, store_path=store_path) as tools:
+                models = with_context(models, self.memory)
                 self.student_name = models.student_name
                 emit(f"Teacher  {models.teacher_name}")
                 emit(f"Student  {models.student_name}")

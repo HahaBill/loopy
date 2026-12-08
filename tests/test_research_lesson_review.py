@@ -48,7 +48,7 @@ def test_one_teacher_review_checks_the_worked_lesson_before_publication(decision
     result = asyncio.run(session.run(question))
     models.review_draft_json.assert_awaited_once()
     messages, max_tokens = models.review_draft_json.await_args.args
-    assert memory.request_tokens(messages) + max_tokens <= 6200
+    assert max_tokens == min(6000, memory.remaining_output_tokens(messages))
     submitted = json.loads(messages[1]["content"])
     assert submitted["question"] == question and submitted["reader_preferences"] == [reader]
     assert submitted["draft"]["sections"][0]["text"] == original["sections"][0]["text"]

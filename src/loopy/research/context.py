@@ -46,7 +46,7 @@ def _size(value: object) -> int:
 
 @dataclass(frozen=True)
 class _ModelContext:
-    input_limit: int
+    nominal_input_limit: int
     tokenizer_repo: str
     revision: str
 
@@ -123,6 +123,26 @@ class _RememberedTurn:
     cost: int
 
 
+@dataclass(frozen=True)
+class Compaction:
+    """Estimated cost of the previous notes and folded exchanges, then their replacement."""
+
+    turn_count: int
+    before_tokens: int
+    after_tokens: int
+    method: str
+
+
+@dataclass(frozen=True)
+class PreparedContext:
+    """Estimated input and the history actually included in one prepared request."""
+
+    input_tokens: int
+    summary_tokens: int
+    recent_tokens: int
+    recent_turn_count: int
+
+
 def _notes(previous: _Notes, turns: Sequence[Turn], digest: str, limit: int) -> _Notes:
     """Keep recent links and explicit decisions even if the summarizer omits them."""
     links = dict.fromkeys(previous.pages)
@@ -176,21 +196,33 @@ class Conversation:
     def __init__(self, token_budget: int | None = None, response_reserve: int = 2200, *, model_name: str = ""):
         model_id = model_name.casefold().rsplit(":", 1)[-1].rsplit("/", 1)[-1]
         self._profile = _MODEL_CONTEXTS.get(model_id)
+        self._budget_override = token_budget
         if token_budget is None:
-            token_budget = self._profile.input_limit + response_reserve if self._profile else 16_000
+            token_budget = self._profile.nominal_input_limit + response_reserve if self._profile else 16_000
         if not 0 < response_reserve < token_budget:
             raise ValueError("response_reserve must be positive and smaller than token_budget")
         self.token_budget = token_budget
         self.response_reserve = response_reserve
         self._notes = _Notes()
         self.compactions = 0
-        self.last_compaction_method: str | None = None
+        self.folded_turn_count = 0
+        self.last_compaction: Compaction | None = None
+        self.last_prepared: PreparedContext | None = None
         self._turns: list[_RememberedTurn] = []
         self._lock = asyncio.Lock()
 
+    def for_model(self, model_name: str) -> "Conversation":
+        """Use the other model's policy, honoring the same explicit budget and reply reserve."""
+        return Conversation(self._budget_override, self.response_reserve, model_name=model_name)
+
+    @property
+    def safety_buffer(self) -> int:
+        """Five percent of the nominal input allowance, rounded down to whole tokens."""
+        return (self.token_budget - self.response_reserve) // 20
+
     @property
     def input_limit(self) -> int:
-        return self.token_budget - self.response_reserve
+        return self.token_budget - self.response_reserve - self.safety_buffer
 
     @property
     def counter_name(self) -> str:
@@ -209,6 +241,9 @@ class Conversation:
     def request_tokens(self, messages: Sequence[dict], schemas: Sequence[dict] = ()) -> int:
         return count_tokens(messages, schemas, measure=self.serialized_tokens)
 
+    def remaining_output_tokens(self, messages: Sequence[dict], schemas: Sequence[dict] = ()) -> int:
+        return max(0, self.token_budget - self.safety_buffer - self.request_tokens(messages, schemas))
+
     def remember(self, user: str, answer: str, *, minimum_cost: int = 0) -> None:
         """Store a completed exchange. Native messages may cost more than their text."""
         turn = (user, answer)
@@ -220,8 +255,26 @@ class Conversation:
         return len(self._turns)
 
     @property
+    def recent_tokens(self) -> int:
+        """Estimated cost of all stored verbatim exchanges, including native model parts."""
+        return sum(turn.cost for turn in self._turns)
+
+    @property
     def summary(self) -> str:
         return self._notes.text
+
+    @property
+    def summary_message(self) -> dict | None:
+        """Full stored notes in request form. A specific request can use a shorter excerpt."""
+        return _history(self.summary) if self.summary else None
+
+    @property
+    def summary_tokens(self) -> int:
+        return self.last_compaction.after_tokens if self.last_compaction else 0
+
+    @property
+    def last_compaction_method(self) -> str | None:
+        return self.last_compaction.method if self.last_compaction else None
 
     async def compact(self, summarize: Summarize) -> bool:
         """Fold all completed turns into the rolling notes. Return whether any were folded."""
@@ -234,7 +287,8 @@ class Conversation:
     async def _compact_prefix(self, count: int, summarize: Summarize) -> None:
         # Both callers hold the lock. A new completed turn can still be appended
         # by remember() while the summarizer is running, so remove only this prefix.
-        turns = [turn.text for turn in self._turns[:count]]
+        folded = self._turns[:count]
+        turns = [turn.text for turn in folded]
         limit = self.input_limit
         note_limit = min(2400, limit // 4)
         previous = self._notes
@@ -293,9 +347,15 @@ class Conversation:
             method = "model + local excerpts" if start else "local excerpts"
         if not previous.text:
             raise ValueError("The context budget is too small to retain conversation notes.")
+        self.last_compaction = Compaction(
+            turn_count=count,
+            before_tokens=self.summary_tokens + sum(turn.cost for turn in folded),
+            after_tokens=_message_cost(_history(previous.text), self.serialized_tokens),
+            method=method,
+        )
         self._notes = previous
-        self.last_compaction_method = method
         del self._turns[:count]
+        self.folded_turn_count += count
         self.compactions += 1
 
     async def messages(
@@ -304,20 +364,20 @@ class Conversation:
         """Prepare one request, preserving the entire active turn and its tool calls."""
         system_message = {"role": "system", "content": system}
         active = [{"role": "user", "content": user}, *pending]
-        fixed = self.request_tokens([system_message, *active], schemas) + self.response_reserve
-        if fixed > self.token_budget:
+        fixed = self.request_tokens([system_message, *active], schemas)
+        if fixed > self.input_limit:
             raise ValueError(
-                f"The active request requires an estimated {fixed} tokens including tool "
-                f"schemas and response reserve, exceeding the {self.token_budget}-token budget."
+                f"The active request requires an estimated {fixed:,} input tokens including tool schemas. "
+                f"The input limit is {self.input_limit:,} after setting aside the "
+                f"{self.response_reserve:,}-token reply reserve and {self.safety_buffer:,}-token safety buffer."
             )
-        space = self.token_budget - fixed
+        space = self.input_limit - fixed
         async with self._lock:
             turns = self._turns.copy()
             used = sum(turn.cost for turn in turns)
-            summary_cost = _message_cost(_history(self.summary), self.serialized_tokens) if self.summary else 0
             summary_frame = _message_cost(_history(""), self.serialized_tokens)
             cut = 0
-            if used + summary_cost > space:
+            if used + self.summary_tokens > space:
                 # Leave room for a rolling summary and keep the most recent complete
                 # exchanges verbatim. A large current tool result can use all space.
                 summary_room = min(space // 3, 2400 + summary_frame)
@@ -327,12 +387,21 @@ class Conversation:
                 if cut:
                     await self._compact_prefix(cut, summarize)
 
-            summary = self.summary
-            if summary and _message_cost(_history(summary), self.serialized_tokens) > space - used:
-                summary = _clip(summary, space - used - summary_frame)
-                if _message_cost(_history(summary), self.serialized_tokens) > space - used:
-                    summary = ""
-            history = [_history(summary)] if summary else []
+            summary_message = self.summary_message
+            summary_cost = self.summary_tokens
+            if summary_cost > space - used:
+                summary = _clip(self.summary, space - used - summary_frame)
+                summary_message = _history(summary) if summary else None
+                summary_cost = _message_cost(summary_message, self.serialized_tokens) if summary_message else 0
+                if summary_cost > space - used:
+                    summary_message, summary_cost = None, 0
+            history = [summary_message] if summary_message else []
             for turn in turns[cut:]:
                 history.extend(_exchange(turn.text))
+            self.last_prepared = PreparedContext(
+                input_tokens=fixed + summary_cost + used,
+                summary_tokens=summary_cost,
+                recent_tokens=used,
+                recent_turn_count=len(turns) - cut,
+            )
             return [system_message, *history, *active]

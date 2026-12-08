@@ -30,11 +30,20 @@ class _ChatMemory(Conversation):
     async def prepare(self, prompt: str, summarize: Summarize, *, instructions: str = INSTRUCTIONS,
                       schemas: list[dict] | None = None) -> None:
         prepared = await self.messages(instructions, prompt, [], schemas or [], summarize)
+        self._refresh_history(prepared[1] if prepared[1]["role"] == "assistant" else None)
+
+    async def compact(self, summarize: Summarize) -> bool:
+        changed = await super().compact(summarize)
+        if changed:
+            self._refresh_history(self.summary_message)
+        return changed
+
+    def _refresh_history(self, summary_message: dict | None) -> None:
         evicted = len(self._native_turns) - self.recent_turn_count
         del self._native_turns[:evicted]
         history: list[ModelMessage] = []
-        if prepared[1]["role"] == "assistant":
-            history.append(ModelResponse(parts=[TextPart(prepared[1]["content"])]))
+        if summary_message:
+            history.append(ModelResponse(parts=[TextPart(summary_message["content"])]))
         for turn in self._native_turns:
             history.extend(turn)
         self.history = history
@@ -88,10 +97,7 @@ class ModelConversation:
     async def compact(self) -> bool:
         memory = self.memory
         async with memory.stream_lock:
-            changed = await memory.compact(self._summarize)
-            if changed:
-                await memory.prepare("", self._summarize)
-            return changed
+            return await memory.compact(self._summarize)
 
     def new_chat(self) -> None:
         self.memory = _ChatMemory(self.memory.token_budget, self.memory.response_reserve, self.choice.model.model_name)

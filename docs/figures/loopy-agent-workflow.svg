@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title desc">
+<title id="title">How Loopy handles a request</title><desc id="desc">From a chat in the terminal or browser, GLM-5.3 can answer directly, delegate research to a MiniMax worker using Exa over MCP, or route an explicit save to a Notion worker. A Notion save reuses the current draft, creates the page, reads it back by ID, and returns the verified link. GLM provides the research playbook and may coach a worker retry. Explicit local to-do commands use SQLite.</desc>
+<style>
+    text {font-family:"Avenir Next", Avenir, "Helvetica Neue", Arial, sans-serif;fill:#132f33}
+    .title {font-size:72px;font-weight:650;letter-spacing:-2px}
+    .lead {font-size:35px;font-weight:450;fill:#445e60}
+    .node {font-size:40px;font-weight:650;letter-spacing:-0.7px}
+    .sub {font-size:29px;font-weight:450}
+    .label {font-size:32px;font-weight:600}
+    .small {font-size:26px;font-weight:500}
+    .connector {fill:none;stroke:#68817e;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<defs><marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L10 6L2 11" fill="none" stroke="#68817e" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1920" height="1080" rx="0" fill="#fbfaf6" stroke="none" stroke-width="2"/>
+<text x="92" y="130" class="title">How Loopy handles a request</text>
+<text x="96" y="197" class="lead">“Find a burger recipe.” Then, “Save it to Notion.”</text>
+<g id="request-and-delegation"><path class="connector" d="M371 529H449" marker-end="url(#arrow)" /><path class="connector" d="M824 529H949" marker-end="url(#arrow)" /><path class="connector" d="M884 529V306H949" marker-end="url(#arrow)" /><path class="connector" d="M884 529V752H949" marker-end="url(#arrow)" /></g>
+<g id="user"><rect x="96" y="464" width="258" height="130" rx="14" fill="#f1e5d4" stroke="#d4c0a5" stroke-width="2"/><text x="123" y="519" class="node" style="fill:#52391e">You</text><text x="123" y="564" class="sub" style="fill:#624a32">Chat message</text></g>
+<g id="orchestrator"><rect x="467" y="464" width="340" height="130" rx="14" fill="#204743" stroke="#204743" stroke-width="2"/><text x="494" y="519" class="node" style="fill:#ffffff">GLM-5.3</text><text x="494" y="564" class="sub" style="fill:#d4e7df">Assistant and teacher</text></g>
+<g id="direct"><rect x="966" y="241" width="381" height="130" rx="14" fill="#dcefe7" stroke="#a4cbbd" stroke-width="2"/><text x="993" y="296" class="node" style="fill:#143f35">Answer in chat</text><text x="993" y="341" class="sub" style="fill:#315d50">Everyday questions</text></g>
+<g id="researcher"><rect x="966" y="464" width="381" height="130" rx="14" fill="#e6edef" stroke="#bdcbd1" stroke-width="2"/><text x="993" y="519" class="node" style="fill:#203d4a">Web worker</text><text x="993" y="564" class="sub" style="fill:#445e68">MiniMax-M3.1-Flash</text></g>
+<g id="notion-worker"><rect x="966" y="687" width="381" height="130" rx="14" fill="#e6edef" stroke="#bdcbd1" stroke-width="2"/><text x="993" y="742" class="node" style="fill:#203d4a">Notion worker</text><text x="993" y="787" class="sub" style="fill:#445e68">MiniMax-M3.1-Flash</text></g>
+<g id="tool-calls-and-observations"><path class="connector" d="M1368 511H1428" marker-end="url(#arrow)" /><path class="connector" d="M1428 545H1368" marker-end="url(#arrow)" /><path class="connector" d="M1368 734H1428" marker-end="url(#arrow)" /><path class="connector" d="M1428 768H1368" marker-end="url(#arrow)" /></g>
+<g id="exa"><rect x="1452" y="464" width="372" height="130" rx="14" fill="#f5f5ed" stroke="#c3cfc4" stroke-width="2"/><text x="1479" y="519" class="node" style="fill:#294541">Exa MCP</text><text x="1479" y="564" class="sub" style="fill:#415d56">Sources for the recipe</text></g>
+<g id="notion"><rect x="1452" y="687" width="372" height="130" rx="14" fill="#f5f5ed" stroke="#c3cfc4" stroke-width="2"/><text x="1479" y="742" class="node" style="fill:#294541">Notion MCP</text><text x="1479" y="787" class="sub" style="fill:#415d56">Save → verify → link</text></g>
+<g id="teacher-guidance"><path class="connector" d="M637 606V653" stroke-dasharray="5 9"/><text x="637" y="702" class="small" style="fill:#445e60" text-anchor="middle">Reusable playbook</text><text x="637" y="739" class="small" style="fill:#445e60" text-anchor="middle">and optional coaching</text></g>
+<g id="results"><rect x="96" y="895" width="1728" height="95" rx="14" fill="#e9f2ec" stroke="none" stroke-width="2"/><text x="129" y="956" class="label" style="fill:#234f43">You get a recipe with sources, then a link to the saved Notion page.</text></g>
+</svg>

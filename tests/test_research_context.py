@@ -10,11 +10,13 @@ async def never_summarize(text):
     pytest.fail("The request should use its original history")
 
 
-@pytest.mark.parametrize("model_name,input_limit", [
-    ("zai-org/GLM-5.3", 70_000),
-    ("MiniMaxAI/MiniMax-M3.1-Flash", 16_000),
+@pytest.mark.parametrize("model_name,nominal_input,input_limit", [
+    ("zai-org/GLM-5.3", 70_000, 66_500),
+    ("MiniMaxAI/MiniMax-M3.1-Flash", 16_000, 15_200),
 ])
-def test_model_compacts_above_input_limit_with_tools_and_reserves_its_reply(monkeypatch, model_name, input_limit):
+def test_model_compacts_above_input_limit_with_tools_and_reserves_its_reply(
+    monkeypatch, model_name, nominal_input, input_limit,
+):
     from tokenizers import Tokenizer, models, pre_tokenizers
 
     # Use a local tokenizer with one token per word so CI does not require a model download.
@@ -28,11 +30,16 @@ def test_model_compacts_above_input_limit_with_tools_and_reserves_its_reply(monk
     system = {"role": "system", "content": "system"}
     current = {"role": "user", "content": "next"}
     prompt = [system, *history, current, *pending]
-    assert memory.input_limit == input_limit and memory.token_budget == input_limit + 2200
+    assert memory.input_limit == input_limit and memory.token_budget == nominal_input + 2200
+    assert memory.safety_buffer == nominal_input - input_limit
     history[1]["content"] += " sample" * (input_limit - memory.request_tokens(prompt, schemas))
     memory.remember("remember", history[1]["content"])
     assert memory.request_tokens(prompt, schemas) == input_limit
+    assert memory.remaining_output_tokens(prompt, schemas) == 2200
     assert asyncio.run(memory.messages("system", "next", pending, schemas, never_summarize)) == prompt
+    assert memory.last_prepared.input_tokens == input_limit
+    assert memory.last_prepared.recent_tokens == memory.recent_tokens
+    assert memory.last_prepared.summary_tokens == memory.summary_tokens == 0
 
     async def summarize(transcript):
         assert json.loads(transcript)["user_assistant_pairs"][0][0] == "remember"
@@ -40,6 +47,9 @@ def test_model_compacts_above_input_limit_with_tools_and_reserves_its_reply(monk
 
     result = asyncio.run(memory.messages("system", "next word", pending, schemas, summarize))
     assert memory.compactions == 1 and memory.last_compaction_method == "model"
+    assert memory.last_prepared.input_tokens == memory.request_tokens(result, schemas)
+    assert memory.last_prepared.summary_tokens == memory.summary_tokens > 0
+    assert memory.last_prepared.recent_tokens == memory.recent_tokens == 0
     assert result[-1] == pending[0] and memory.request_tokens(result, schemas) < memory.input_limit
 
 
@@ -49,9 +59,33 @@ def test_model_byte_fallback_is_visible_and_explicit_budget_wins(monkeypatch, mo
 
     monkeypatch.setattr("loopy.research.context._model_tokenizer", lambda profile: None)
     memory = Conversation(6200, model_name=model_name)
-    assert memory.input_limit == 4000 and "tokenizer unavailable" in context_text(memory)
+    assert memory.input_limit == 3800 and memory.safety_buffer == 200
+    assert "tokenizer unavailable" in context_text(memory)
     assert memory.serialized_tokens("東京") == 6
     assert Conversation(model_name="zai-org/GLM-5.3-Flash").token_budget == 16_000
+    assert memory.for_model("GLM-5.3").input_limit == 3800
+    assert Conversation(model_name="MiniMax-M3.1-Flash").for_model("GLM-5.3").input_limit == 66_500
+
+
+@pytest.mark.parametrize("nominal_input,buffer", [(1, 0), (19, 0), (20, 1), (39, 1), (40, 2)])
+def test_small_overrides_round_the_buffer_down_and_preserve_the_reply(nominal_input, buffer):
+    memory = Conversation(token_budget=nominal_input + 10, response_reserve=10)
+    assert memory.safety_buffer == buffer and memory.input_limit == nominal_input - buffer
+    assert memory.remaining_output_tokens([{"role": "user", "content": "too large" * 20}]) == 0
+    with pytest.raises(ValueError, match="active request"):
+        asyncio.run(memory.messages("", "", [], [], never_summarize))
+    assert memory.last_prepared is None
+
+
+def test_budget_too_small_for_any_notes_keeps_the_completed_turn():
+    memory = Conversation(token_budget=11, response_reserve=10)
+    memory.remember("Question", "Answer")
+    before = memory.recent_tokens
+    with pytest.raises(ValueError, match="too small to retain conversation notes"):
+        asyncio.run(memory.compact(never_summarize))
+    assert memory.recent_turn_count == 1 and memory.recent_tokens == before
+    assert memory.folded_turn_count == memory.summary_tokens == memory.compactions == 0
+    assert memory.last_compaction is None
 
 
 def test_short_conversation_keeps_verbatim_turns_and_native_tool_messages():
@@ -89,24 +123,35 @@ def test_on_demand_compaction_replaces_one_turn_and_passes_notes_to_followup():
         assert conversation.last_compaction_method is None
         assert not await conversation.compact(never_summarize)
         conversation.remember("Find it", original)
+        first_cost = conversation.recent_tokens
         assert await conversation.compact(summarize)
         assert conversation.last_compaction_method == "model"
         assert conversation.compactions == 1
-        assert conversation.recent_turn_count == 1
+        assert conversation.recent_turn_count == conversation.folded_turn_count == 1
+        assert conversation.last_compaction.turn_count == 1
+        assert conversation.last_compaction.before_tokens == first_cost
+        assert conversation.last_compaction.after_tokens == conversation.summary_tokens
         messages = await conversation.messages("System", "Where is it?", [], [], never_summarize)
         assert [msg["role"] for msg in messages] == ["system", "assistant", "user", "assistant", "user"]
         assert "The user located the roadmap." in messages[1]["content"] and page in messages[1]["content"]
         assert "detail" not in messages[1]["content"]
         assert [msg["content"] for msg in messages[2:]] == ["Who owns it?", "Mina", "Where is it?"]
+        assert conversation.summary_tokens == count_tokens(messages[1:2]) - count_tokens([])
+        assert conversation.recent_tokens == count_tokens(messages[2:4]) - count_tokens([])
+        assert conversation.last_prepared.recent_turn_count == 1
 
         async def update(text):
             assert json.loads(text) == {"previous_summary": conversation.summary,
                                         "user_assistant_pairs": [["Who owns it?", "Mina"]]}
             return "Mina owns the roadmap."
 
+        before = conversation.summary_tokens + conversation.recent_tokens
         assert await conversation.compact(update)
         assert not await conversation.compact(never_summarize)
         assert conversation.recent_turn_count == 0 and conversation.compactions == 2
+        assert conversation.last_compaction.before_tokens == before
+        assert conversation.last_compaction.after_tokens == conversation.summary_tokens
+        assert conversation.folded_turn_count == 2 and conversation.recent_tokens == 0
         assert "Mina owns the roadmap." in conversation.summary and page in conversation.summary
 
     asyncio.run(run())
@@ -170,16 +215,18 @@ def test_exact_boundary_counts_schemas_unicode_arguments_results_and_reserve():
         {"role": "tool", "content": "東京" * 150, "tool_call_id": "ü"},
     ]
     expected = [{"role": "system", "content": system}, {"role": "user", "content": user}, *pending]
-    reserve = 200
-    minimum = count_tokens(expected, schemas) + reserve
-    assert minimum - count_tokens(expected) - reserve >= len(("検索" * 90).encode("utf-8"))
-    fits = Conversation(minimum, reserve)
-    assert asyncio.run(fits.messages(system, user, pending, schemas, never_summarize)) == expected
-    too_small = Conversation(minimum - 1, reserve)
-    too_small.remember("past", "answer")
-    with pytest.raises(ValueError, match="active request"):
-        asyncio.run(too_small.messages(system, user, pending, schemas, never_summarize))
-    assert too_small.compactions == 0
+    memory = Conversation(3000, 200)
+    assert count_tokens(expected, schemas) - count_tokens(expected) >= len(("検索" * 90).encode("utf-8"))
+    pending[-1]["content"] += "x" * (memory.input_limit - memory.request_tokens(expected, schemas))
+    assert memory.remaining_output_tokens(expected, schemas) == memory.response_reserve
+    assert asyncio.run(memory.messages(system, user, pending, schemas, never_summarize)) == expected
+    previous = memory.last_prepared
+    memory.remember("past", "answer")
+    pending[-1]["content"] += "x"
+    assert memory.remaining_output_tokens(expected, schemas) == memory.response_reserve - 1
+    with pytest.raises(ValueError, match="active request.*safety buffer"):
+        asyncio.run(memory.messages(system, user, pending, schemas, never_summarize))
+    assert memory.compactions == 0 and memory.recent_turn_count == 1 and memory.last_prepared is previous
 
 
 def test_oversized_escaped_transcripts_and_summary_replies_stay_bounded():
@@ -198,8 +245,8 @@ def test_oversized_escaped_transcripts_and_summary_replies_stay_bounded():
     assert sum(len(json.loads(prompt)["user_assistant_pairs"]) for prompt in prompts) == 8
     for prompt in prompts:
         request = [{"role": "system", "content": SUMMARY_SYSTEM}, {"role": "user", "content": prompt}]
-        assert count_tokens(request) + conversation.response_reserve <= conversation.token_budget
-    assert count_tokens(result) + conversation.response_reserve <= conversation.token_budget
+        assert count_tokens(request) <= conversation.input_limit
+    assert count_tokens(result) <= conversation.input_limit
     assert len(conversation.summary) < 600
     assert result[-2:] == [{"role": "user", "content": "Next"}, *pending]
 
@@ -209,8 +256,8 @@ def test_failed_summary_retains_decision_and_link_after_large_active_turn():
     record = f"Decision: ship in July.\n{page}\n" + "Notes. " * 270
     system = {"role": "system", "content": "System"}
     current = {"role": "user", "content": "Current turn " * 110}
-    reserve = 150
-    conversation = Conversation(count_tokens([system, current]) + reserve, reserve)
+    conversation = Conversation(2000, 150)
+    current["content"] += "x" * (conversation.input_limit - count_tokens([system, current]))
     conversation.remember("What did we agree?", record)
 
     async def offline(text):
@@ -218,7 +265,14 @@ def test_failed_summary_retains_decision_and_link_after_large_active_turn():
 
     first = asyncio.run(conversation.messages("System", current["content"], [], [], offline))
     assert first == [system, current]
+    assert conversation.last_prepared.summary_tokens == 0 < conversation.summary_tokens
+    # The same stored notes can be omitted, clipped, or fully included depending on this turn.
+    clipped = asyncio.run(conversation.messages("System", current["content"][:-150], [], [], offline))
+    assert clipped[1]["role"] == "assistant"
+    assert conversation.last_prepared.summary_tokens == count_tokens(clipped[1:2]) - count_tokens([])
+    assert 0 < conversation.last_prepared.summary_tokens < conversation.summary_tokens
     second = asyncio.run(conversation.messages("System", "Next", [], [], offline))
+    assert conversation.last_prepared.summary_tokens == conversation.summary_tokens
     assert page in second[1]["content"]
     assert "Decision: ship in July." in second[1]["content"]
     assert conversation.compactions == 1

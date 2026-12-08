@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title desc">
+<title id="title">How the context window slides</title><desc id="desc">Before a new input would exceed its usable limit, Loopy summarizes the oldest complete turns. Recent turns remain verbatim, and the active message, tool calls and results stay together. In a hosted six-turn GLM rehearsal with a 4,200-token total test budget, three earlier turns became 135 summary tokens and three recent turns used 1,098 tokens verbatim. Normally five percent of nominal input is held free, plus a separate 2,200-token normal reply allowance.</desc>
+<style>
+    text {font-family:"Avenir Next", Avenir, "Helvetica Neue", Arial, sans-serif;fill:#132f33}
+    .title {font-size:72px;font-weight:650;letter-spacing:-2px}
+    .lead {font-size:35px;font-weight:450;fill:#445e60}
+    .node {font-size:40px;font-weight:650;letter-spacing:-0.7px}
+    .sub {font-size:29px;font-weight:450}
+    .label {font-size:32px;font-weight:600}
+    .small {font-size:26px;font-weight:500}
+    .connector {fill:none;stroke:#68817e;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<defs><marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L10 6L2 11" fill="none" stroke="#68817e" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1920" height="1080" rx="0" fill="#fbfaf6" stroke="none" stroke-width="2"/>
+<text x="92" y="124" class="title">How the context window slides</text>
+<text x="96" y="185" class="lead">When the next request would exceed the input limit, Loopy summarizes the oldest turns.</text>
+<text x="96" y="339" class="label">Before</text>
+<g id="older-turns"><rect x="303" y="256" width="605" height="130" rx="14" fill="#f1e5d4" stroke="#d4c0a5" stroke-width="2"/><text x="330" y="311" class="node" style="fill:#52391e">Oldest turns</text><text x="330" y="356" class="sub" style="fill:#624a32">Plus any previous notes</text></g>
+<g id="recent-before"><rect x="936" y="256" width="405" height="130" rx="14" fill="#e6edef" stroke="#bdcbd1" stroke-width="2"/><text x="963" y="311" class="node" style="fill:#203d4a">Recent turns</text><text x="963" y="356" class="sub" style="fill:#445e68">Original messages</text></g>
+<g id="active-before"><rect x="1369" y="256" width="455" height="130" rx="14" fill="#dcefe7" stroke="#a4cbbd" stroke-width="2"/><text x="1396" y="311" class="node" style="fill:#143f35">Current input</text><text x="1396" y="356" class="sub" style="fill:#315d50">Message and tool results</text></g>
+<g id="transitions"><path class="connector" d="M347 402V474" marker-end="url(#arrow)" /><text x="373" y="451" class="small" style="fill:#79572f">Generate updated summary</text><path class="connector" d="M982 402V474" marker-end="url(#arrow)" /><text x="1008" y="451" class="small" style="fill:#445e60">Keep verbatim</text><path class="connector" d="M1415 402V474" marker-end="url(#arrow)" /><text x="1441" y="451" class="small" style="fill:#315d50">Keep together</text></g>
+<text x="96" y="572" class="label">After</text>
+<g id="rolling-notes"><rect x="303" y="489" width="325" height="130" rx="14" fill="#f1e5d4" stroke="#d4c0a5" stroke-width="2"/><text x="330" y="544" class="node" style="fill:#52391e">Rolling notes</text><text x="330" y="589" class="sub" style="fill:#624a32">Decisions and links</text></g>
+<text x="768" y="562" class="small" style="fill:#445e60" text-anchor="middle">Freed space</text>
+<g id="recent-after"><rect x="936" y="489" width="405" height="130" rx="14" fill="#e6edef" stroke="#bdcbd1" stroke-width="2"/><text x="963" y="544" class="node" style="fill:#203d4a">Recent turns</text><text x="963" y="589" class="sub" style="fill:#445e68">Original messages</text></g>
+<g id="active-after"><rect x="1369" y="489" width="455" height="130" rx="14" fill="#dcefe7" stroke="#a4cbbd" stroke-width="2"/><text x="1396" y="544" class="node" style="fill:#143f35">Current input</text><text x="1396" y="589" class="sub" style="fill:#315d50">Message and tool results</text></g>
+<g id="measured-history"><text x="96" y="740" class="node">Stored history after six turns</text><text x="96" y="787" class="small" style="fill:#445e60">GLM demo with a 4,200-token budget</text><rect x="96" y="821" width="99" height="20" rx="2" fill="#bc8e54" stroke="none" stroke-width="2"/><rect x="195" y="821" width="801" height="20" rx="2" fill="#72909b" stroke="none" stroke-width="2"/><text x="96" y="892" class="label" style="fill:#79572f">11% notes</text><text x="96" y="931" class="small" style="fill:#445e60">135 estimated tokens</text><text x="510" y="892" class="label" style="fill:#2e505e">89% verbatim</text><text x="510" y="931" class="small" style="fill:#445e60">1,098 estimated tokens</text></g>
+<g id="input-buffer"><rect x="1098" y="682" width="726" height="305" rx="17" fill="#204743" stroke="none" stroke-width="2"/><text x="1137" y="748" class="node" style="fill:#ffffff">Reserved space</text><text x="1137" y="808" class="label" style="fill:#a7ebcf">5% of input stays free</text><text x="1137" y="853" class="small" style="fill:#e0eee8">GLM default 3,500 · MiniMax default 800</text><text x="1137" y="929" class="sub" style="fill:#ffffff">Plus 2,200 tokens for a reply</text></g>
+</svg>

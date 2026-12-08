@@ -294,13 +294,6 @@ class Notebook:
             return _Action("research_web" if allow_web else "clarify")
         session = self.session
         rehearsal = isinstance(session.models, RehearsalModels)
-        schemas = [] if rehearsal else [s for name, s in _TOOLS.items()
-                                        if (name not in _MUTATIONS or name == write)
-                                        and (allow_web or name != "research_web")]
-        before = session.memory.compactions
-        messages = await session.memory.messages(_ROUTER, prompt, [], schemas, session.models.summarize)
-        if before != session.memory.compactions:
-            session.emit(f"Context · summarized older conversation turns · total {session.memory.compactions}")
         parsed = _scripted(command, self.state.page is not None)
         # Resolve an explicit reference against the current selection. If a search
         # returned several pages, _resolve asks the user to choose before writing.
@@ -330,6 +323,13 @@ class Notebook:
                 # The user asked for content. Search this title and continue to the
                 # actual page read, even when the page is new to this conversation.
                 return _Action("read_page", _unquote(wrapped[1]), parsed.text)
+        schemas = [] if rehearsal else [s for name, s in _TOOLS.items()
+                                        if (name not in _MUTATIONS or name == write)
+                                        and (allow_web or name != "research_web")]
+        before = session.memory.compactions
+        messages = await session.memory.messages(_ROUTER, prompt, [], schemas, session.models.summarize)
+        if before != session.memory.compactions:
+            session.emit(f"Context · summarized older conversation turns · total {session.memory.compactions}")
         if rehearsal:
             return parsed if allow_web or parsed.name != "research_web" else _Action("clarify")
         name, args = await self._select(messages, schemas, retry=write is None)

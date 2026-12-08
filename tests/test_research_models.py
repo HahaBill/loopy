@@ -213,7 +213,51 @@ def test_hosted_research_recovers_once_from_incomplete_native_draft(monkeypatch,
     assert search["max_tokens"] == selectable["max_tokens"] == 2200
     for request, schemas in ((final, [PUBLISH]), (recovery, [])):
         assert 2200 < request["max_tokens"] <= 6000
-        assert request["max_tokens"] == min(6000, memory.token_budget - memory.request_tokens(request["messages"], schemas))
+        assert request["max_tokens"] == min(6000, memory.remaining_output_tokens(request["messages"], schemas))
+
+
+def test_hosted_requests_apply_the_bound_session_budget_before_transport(monkeypatch):
+    from loopy.research.context import Conversation
+
+    def reply(payload):
+        content = json.dumps(PLAYBOOK) if payload.get("response_format") else "One useful note."
+        return {"role": "assistant", "content": content}
+
+    async def run():
+        async with models.model_pair("preview") as pair:
+            memory = Conversation(3000, response_reserve=180)
+            bound = models.with_context(pair, memory)
+            assert await bound.teach() == PLAYBOOK
+            schemas = [{"type": "function", "function": {"name": "read", "parameters": {"type": "object"}}}]
+            assert await bound.coach("Choose an offered tool.", schemas)
+            assert await bound.summarize("An older exchange.")
+            current = [{"role": "user", "content": ""}]
+            current[0]["content"] = "x" * (memory.input_limit - memory.request_tokens(current, schemas))
+            assert (await bound.act(current, schemas))["content"]
+            current[0]["content"] += "x"
+            with pytest.raises(RuntimeError, match="input limit"):
+                await bound.act(current, schemas)
+            # Binding another session to the same open clients keeps both policies independent.
+            tiny = models.with_context(pair, Conversation(200, response_reserve=150))
+            with pytest.raises(RuntimeError, match="input limit"):
+                await tiny.teach()
+            with pytest.raises(RuntimeError, match="input limit"):
+                await tiny.coach("Choose an offered tool.", schemas)
+            assert await bound.summarize("Still within this session's budget.")
+            return memory
+
+    with endpoint(reply) as (url, requests):
+        monkeypatch.setattr(models, "NEBIUS_URL", url)
+        monkeypatch.setenv("NEBIUS_API_KEY", "test-key")
+        monkeypatch.setenv("LOOPY_TEACHER_MODEL", "teacher")
+        monkeypatch.setenv("LOOPY_STUDENT_MODEL", "student")
+        monkeypatch.delenv("LOOPY_STUDENT_BASE_URL", raising=False)
+        memory = asyncio.run(run())
+    teach, coach, summary, route, next_summary = (payload for _, payload in requests)
+    assert teach["max_tokens"] == memory.remaining_output_tokens(teach["messages"])
+    assert coach["max_tokens"] == min(2200, memory.remaining_output_tokens(coach["messages"]))
+    assert summary["max_tokens"] == route["max_tokens"] == next_summary["max_tokens"] == memory.response_reserve
+    assert memory.request_tokens(route["messages"], route["tools"]) == memory.input_limit
 
 
 def test_rehearsal_uses_current_topic_and_cites_returned_evidence(monkeypatch):

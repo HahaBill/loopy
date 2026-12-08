@@ -135,7 +135,7 @@ def test_generated_shopping_plan_gets_one_quantity_review_and_literal_body_bypas
     result = asyncio.run(author_page(request, worker))
     assert result == (original if unsafe else correction)
     messages, allowance = models.review_draft_json.await_args.args
-    assert worker.memory.request_tokens(messages) + allowance <= 6200
+    assert allowance == min(6000, worker.memory.remaining_output_tokens(messages))
     assert asyncio.run(author_page(PageRequest(request.title, markdown=original), worker)) == original
     models.act.assert_awaited_once()
     models.review_draft_json.assert_awaited_once()

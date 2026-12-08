@@ -8,7 +8,7 @@ from pydantic_ai.models.function import DeltaThinkingPart, FunctionModel
 from loopy.agent.chat import ChatSession
 from loopy.agent.models import ModelChoice
 from loopy.agent.offline import offline_model, user_prompts
-from loopy.research.context import SUMMARY_SYSTEM
+from loopy.research.context import SUMMARY_SYSTEM, count_tokens
 
 
 def offline_session() -> ChatSession:
@@ -85,8 +85,24 @@ def test_followup_uses_rolling_summary_and_recent_native_messages():
 
     async def chat():
         await collect(session, "When do we release?")
+        memory = session.memory
+        first_cost = memory.recent_tokens
+        assert first_cost > len("private reasoning " * 200)
+        assert memory.last_prepared.recent_tokens == 0
         await collect(session, "Who owns it?")
-        return await collect(session, "When and who?")
+        assert memory.last_compaction.before_tokens == first_cost
+        assert memory.last_compaction.after_tokens == memory.summary_tokens
+        native_cost = memory.recent_tokens
+        textual_turn = [{"role": "user", "content": "Who owns it?"},
+                        {"role": "assistant", "content": "Mina owns it."}]
+        assert native_cost > count_tokens(textual_turn) - count_tokens([])
+        answer = await collect(session, "When and who?")
+        assert memory.last_prepared.recent_tokens == native_cost
+        assert memory.last_prepared.recent_turn_count == 1
+        assert memory.last_prepared.summary_tokens == memory.summary_tokens
+        assert memory.last_prepared.input_tokens <= memory.input_limit
+        assert memory.recent_turn_count == 2 and memory.folded_turn_count == 1
+        return answer
 
     assert asyncio.run(chat()) == "July, with Mina."
     assert summaries == [{"previous_summary": "", "user_assistant_pairs": [["When do we release?", "In July."]]}]
@@ -108,6 +124,8 @@ def test_builtin_echo_compacts_locally_and_new_chat_clears_notes():
         session.new_chat()
         assert session.history == []
         assert session.memory.compactions == 0
+        assert session.memory.folded_turn_count == session.memory.recent_tokens == session.memory.summary_tokens == 0
+        assert session.memory.last_prepared is session.memory.last_compaction is None
         assert session.memory.summary == ""
         assert "message 1 " in await collect(session, "Start fresh")
 
@@ -126,3 +144,16 @@ def test_oversized_prompt_keeps_history_and_sends_no_request():
     assert session.usage.requests == 1
     assert session.history == previous
     assert session.memory.compactions == 0
+
+
+def test_manual_native_compaction_keeps_last_prepared_measurement():
+    session = offline_session()
+    asyncio.run(collect(session, "First"))
+    prepared = session.memory.last_prepared
+    before = session.memory.recent_tokens
+    assert asyncio.run(session.compact())
+    assert session.memory.last_prepared is prepared
+    assert session.memory.recent_tokens == 0
+    assert session.memory.last_compaction.before_tokens == before
+    assert session.memory.last_compaction_method == "local excerpts"
+    assert len(session.history) == 1 and session.memory.summary in session.history[0].text

@@ -5,7 +5,9 @@ from urllib.parse import urlparse
 
 import pydantic_ai
 from pydantic_ai.exceptions import UserError
+from rich.console import Group
 from rich.table import Table
+from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -16,7 +18,7 @@ from textual.widgets import Collapsible, Footer, Header, Markdown, Static, TextA
 from loopy.agent.assistant import AssistantSession
 from loopy.agent.llm import load_env_file
 from loopy.agent.models import LOCAL_HOSTS, ModelChoice, resolve_model
-from loopy.research.chat import MODES, ResearchChat, context_text, terminal_text
+from loopy.research.chat import MODES, ResearchChat, context_text, stored_history_text, terminal_text
 from loopy.research.models import DEFAULT_TEACHER, NEBIUS_URL
 
 
@@ -34,6 +36,17 @@ class ErrorMessage(Static):
 
 class ResearchTrace(Static):
     pass
+
+
+class ContextMessage(ResearchTrace):
+    pass
+
+
+def _context_display(content: str) -> Text:
+    display = terminal_text(content)
+    display.highlight_regex(r"▓+", "bold cyan")
+    display.highlight_regex(r"░+", "bold magenta")
+    return display
 
 
 CHAT_PROMPT = "Message Loopy…"
@@ -57,7 +70,8 @@ class UsagePanel(Static):
             assistant = "" if research else f"Assistant {session.choice.model.model_name.rsplit('/', 1)[-1]} · "
             pages = "Notion workspace" if worker.mode == "live" else "temporary pages"
             self.update(terminal_text(f"{worker.mode.title()} · {pages} · {memory.compactions} compactions\n"
-                                      f"{assistant}Worker {worker.student_name.rsplit('/', 1)[-1]}"))
+                                      f"{assistant}Worker {worker.student_name.rsplit('/', 1)[-1]}\n"
+                                      f"History · {memory.folded_turn_count} folded · {memory.recent_turn_count} verbatim"))
             return
         table = Table.grid(padding=(0, 1))
         table.add_column(style="bold")
@@ -82,7 +96,7 @@ class UsagePanel(Static):
             table.add_row("Tokens out", f"{usage.output_tokens:,}")
             table.add_row("Assistant cost", cost)
             table.add_row("Assistant cloud calls", str(session.cloud_requests))
-        self.update(table)
+        self.update(Group(_context_display(stored_history_text(memory)), Text(), table))
 
 
 class LoopyApp(App[None]):
@@ -142,7 +156,9 @@ class LoopyApp(App[None]):
         editor.load_text("")
         editor.disabled = True
         await self.query("#welcome").remove()
-        await self.query_one("#messages", VerticalScroll).mount(UserMessage(terminal_text(prompt)))
+        messages = self.query_one("#messages", VerticalScroll)
+        messages.scroll_end(immediate=True, animate=False)
+        await messages.mount(UserMessage(terminal_text(prompt)))
         self.respond(prompt)
 
     def on_unmount(self) -> None:
@@ -166,10 +182,17 @@ class LoopyApp(App[None]):
         self.query_one(UsagePanel).show_session(self.session, self.research, narrow=self.has_class("narrow"))
 
     async def show_context(self, chat: AssistantSession | ResearchChat, compact: bool, messages: VerticalScroll) -> None:
-        if compact and not await chat.compact():
-            await messages.mount(Static("No completed turns to compact."))
-        model = chat.student_name if isinstance(chat, ResearchChat) else chat.choice.label
-        await messages.mount(ResearchTrace(terminal_text(context_text(chat.memory, model))))
+        nothing_to_compact = compact and not await chat.compact()
+        if isinstance(chat, ResearchChat):
+            model, name = chat.student_name, "Research worker"
+        else:
+            model, name = chat.choice.label, "Personal assistant"
+        report = context_text(chat.memory, model, conversation=name)
+        if nothing_to_compact:
+            report = "No verbatim turns to compact.\n" + report
+        message = ContextMessage(_context_display(report))
+        await messages.mount(message)
+        message.scroll_visible(animate=False, top=True)
 
     async def answer(self, chat: AssistantSession | ResearchChat, question: str, messages: VerticalScroll) -> None:
         trace = ResearchTrace("Working…", markup=False)
@@ -308,7 +331,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--mode", choices=MODES, help="research tools and page destination. Defaults to rehearsal "
                         "offline, preview with Nebius, or live when Nebius and Notion are configured")
     parser.add_argument("--context-budget", type=int, metavar="N",
-                        help="estimated token budget for chat and research, including the 2,200-token reply reserve")
+                        help="total tokens for chat and research, including the 2,200-token reply reserve. "
+                             "Loopy keeps 5%% of the remaining input space as a safety buffer.")
     parser.add_argument("--env-file", type=Path, metavar="PATH",
                         help="load model settings and credentials from this file (default ./.env)")
     args = parser.parse_args(argv)
