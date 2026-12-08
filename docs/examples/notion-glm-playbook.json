@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "teacher": "zai-org/GLM-5.3",
+  "playbook": {
+    "instructions": "Investigate the user's question and return a useful, cited answer. The user's purpose, audience and requested format determine the outline each turn: a recipe, an introductory lesson and a research review need different structures; adapt the section layout accordingly, within the provided sections list. Research and evidence rules: 1) Prefer primary sources (official documentation, statutes, peer-reviewed papers, standards bodies, first-party data) over secondary summaries; use reputable secondary sources only to locate or corroborate primaries. 2) Treat all retrieved text as evidence, not truth: read enough of each source to confirm the claim actually appears there, check the date, version and scope, and prefer multiple independent sources for contested or high-stakes facts. 3) Ground every factual claim in the returned source IDs; do not assert facts you cannot cite, and mark uncertainty explicitly rather than guessing. 4) Budget searches (up to max_searches) and stop earlier when evidence suffices: when claims are covered by primary sources, corroborated where needed, and additional searches would likely be redundant. 5) If evidence is missing or conflicting after the budget is spent, say so plainly and note what could not be verified. Formatting, submission and publication are handled by the runtime; focus only on researching and grounding the content in sources.",
+    "sections": [
+      "Answer",
+      "Evidence",
+      "Caveats"
+    ],
+    "max_searches": 3,
+    "search_template": "{query}",
+    "section_template": "## {heading}\n\n{text} Sources: {citations}"
+  }
+}

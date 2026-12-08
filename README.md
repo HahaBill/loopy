@@ -1,82 +1,65 @@
 # Loopy
 
-**An open-source, local-first desktop agent that learns the tasks you repeat, and gets cheaper and more private the more you use it.**
+Loopy is a personal assistant for conversation, planning, a local to-do list, web research and Notion. In the hosted setup you talk to full **GLM-5.3** on Nebius. GLM answers ordinary questions and delegates to a web research specialist or a Notion specialist. Both use **MiniMax-M3.1-Flash** inside the same app and share the current draft and selected page.
 
-> **Status: draft / early development.** This README describes the planned design for our COMS E6998-007 final project (Columbia University, Fall 2026). Nothing below is a measured result yet.
+## Get started
 
-## Why
-
-Many people want to automate routine digital work: turning emails into to-dos, splitting bills, organizing notes. Building automations by hand takes skill. Always-on AI agents exist, but they are closed, run in the cloud, and pay for a large model on every task, which costs money and sends your data off your machine. Cheap local models are private and fast, but they fail in ways that repeat.
-
-Loopy is for people who are not yet comfortable building agents. It notices when the same kind of task comes up again and helps automate it, using a small model locally whenever it can.
-
-## The research question: rent, coach or compile?
-
-When the cheap model fails a task that keeps coming back, Loopy has three options:
-
-| Option | What happens | Upfront cost | Cost per future run |
-|---|---|---|---|
-| **Rent** | Send the task to a cloud frontier model every time | none | high (and the data leaves the device) |
-| **Coach** | The frontier model writes a short skill once; the cheap model follows it | medium | low (plus extra prompt tokens) |
-| **Compile** | Turn a successful run into a parameterized workflow; the cheap model only fills in the arguments | higher | near zero |
-
-Choosing between these is a multislope rent-or-buy problem from online algorithms (Lotker et al., 2012), with a twist the classic theory ignores: a coached or compiled skill can fail, and can even make things worse. We study:
-
-1. **Break-even:** after how many repeats does coaching or compiling beat renting, in dollars and in cloud calls?
-2. **Teachability:** which failures can be coached or compiled, and which need the frontier model every time?
-3. **Control:** does a controller that predicts teachability and recurrence beat always-rent, always-coach and always-compile, while keeping its worst-case cost bounded (in the spirit of learning-augmented algorithms; Purohit et al., 2018)?
-
-## Planned design
-
-- **Our own agent loop** in Python, with no LangGraph or n8n, so we control exactly when the expensive model is called and what each call costs.
-- **Skills from the failure point:** coach skills are written from the step where the cheap model's run diverged from a successful one, kept short, and tested on a held-out task before use.
-- **Compiled workflows:** a successful run's code is saved as a parameterized function the cheap model calls.
-- **Controller:** decides rent, coach or compile per recurring task, and falls back to renting when a skill fails.
-- **Desktop app + MCP server:** exposes learned automations and shows money and cloud calls saved.
-
-## Evaluation (planned)
-
-- **Benchmark:** [AppWorld](https://appworld.dev) (Trivedi et al., ACL 2024): everyday multi-app tasks solved in code and graded by the final app state, on a small set of recurring productivity workflows.
-- **Baselines:** cheap model alone, frontier model alone, always-rent, always-coach, always-compile.
-- **Metrics:** task success, cost per solved task, latency, number of cloud calls, and how much user data leaves the device.
-- **Analysis:** break-even curves, ablations of the controller, and an error analysis of when skills hurt.
-
-## Repository layout (planned)
-
-```
-loopy/
-├── src/loopy/
-│   ├── agent/        # our agent loop and model clients (cheap/local and frontier)
-│   ├── skills/       # coach (in-context skills) and compile (parameterized workflows)
-│   ├── controller/   # rent / coach / compile decision policy
-│   ├── eval/         # AppWorld harness, baselines, cost and latency logging
-│   └── app/          # terminal app (TUI), desktop app and MCP server
-├── tests/
-└── docs/             # proposal, notes, results
-```
-
-## Getting started
-
-So far the repository has a skeleton of the terminal app. It needs Python 3.11 or newer.
+From the repository root, use Python 3.11 or newer.
 
 ```bash
-python3.11 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-loopy      # opens the TUI with the built-in offline model: no API key, server or download
-pytest
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[research,browser]'
+loopy
 ```
 
-The offline model only echoes, so the chat loop, streaming and usage tracking can be built and tested without a real model. To use one, pass a [PydanticAI model name](https://ai.pydantic.dev/models/) or point Loopy at any OpenAI-compatible server:
+To use the same chat in a browser, run `loopy --browser` and open [Loopy on this computer](http://127.0.0.1:8000).
 
-```bash
-loopy --model test                                              # PydanticAI's built-in test model
-loopy --model openai:<model-name>                               # needs OPENAI_API_KEY
-loopy --model qwen3:8b --base-url http://localhost:11434/v1     # a local model served by Ollama
-```
+| Settings in `.env` | Default experience |
+| --- | --- |
+| None | Offline assistant with a persistent local to-do list. Research rehearsal uses recorded sources and temporary simulated pages. |
+| `NEBIUS_API_KEY` | Full GLM-5.3 for chat. MiniMax-M3.1-Flash searches the live web through Exa’s hosted MCP. Preview pages are simulated and last for this chat. |
+| `NEBIUS_API_KEY` and `NOTION_PARENT_PAGE_ID` | Live mode. Loopy uses Notion’s official hosted MCP to work with direct children of the configured parent page. |
 
-`LOOPY_MODEL`, `LOOPY_BASE_URL` and `LOOPY_API_KEY` set the same options from the environment.
+For hosted use, copy `.env.example` to `.env` or pass `--env-file PATH` to use an existing file. For live pages, run `loopy notion login` and authorize Loopy in your default browser. The terminal, browser and research CLI reuse that sign-in. Web-only research works before sign-in in both hosted modes. To practice with temporary pages, run `loopy --mode preview`. [Live setup and four-minute demo](docs/notion-research-demo.md)
 
-### Experiments on AppWorld
+To use a model on your own machine, point Loopy at an OpenAI-compatible server, for example `loopy --model qwen3:8b --base-url http://localhost:11434/v1`. You can also pass a PydanticAI model such as `--model openai:<model-name>` with that provider's credentials. [PydanticAI model names](https://ai.pydantic.dev/models/)
+
+## Try one conversation
+
+Start with a dinner invitation or ask what you could serve. Then try these two messages in the same hosted chat.
+
+> Hey, can you search a recipe for a great burger for two?
+
+> Write the recipe to Notion as Saturday burgers
+
+The research specialist returns a cited recipe. The Notion specialist creates the named page from that recipe and reads back its title, contents and links. You can also ask in one turn, **“Find me a great burger recipe for two, save that to my Notion page.”** Type `/compact`, then ask **“What does that page say about the ingredients?”** to see Loopy retrieve the saved text.
+
+Type `/context` to see how much conversation Loopy keeps word for word and how much space the rolling summary uses. With a 5% input buffer, automatic compaction starts when a request would exceed 66,500 estimated input tokens for GLM or 15,200 for MiniMax. Both reserve another 2,200 tokens for a reply. [Agent workflow and slide diagrams](docs/notion-research-demo.md#how-the-assistant-works)
+
+Tell Loopy who the answer is for. For example, ask for an introduction to perceptrons with an example you can work through on paper. Then say “Save your findings to Notion, call it AI COMS4701: Perceptron.” Open the link in the reply to read the saved lesson. Expand **Activity details** in chat to inspect the searches and Notion readback.
+
+To make a page directly, describe what it should contain or paste a single message with the title and Markdown. Tables, checklists and fenced code become editable Notion blocks. [Formatted page example](docs/notion-research-demo.md#create-a-formatted-page)
+
+To try Loopy offline, enter `Add a task to buy burger buns`, then `Show my tasks`. Use the returned ID in a command such as `Mark task 1 done`. These commands run locally without a model call. The list persists across chats and restarts in your user's SQLite database. In a hosted conversation, task details shown in chat can be included in the history sent to the assistant model on a later turn. For a keyless research rehearsal, try `Research how MCP connects to Notion`.
+
+## Research behind the assistant
+
+Loopy began as a Columbia COMS E6998-007 project on recurring tasks. Its AppWorld experiments compare three ways to handle a task that a smaller model struggles with.
+
+| Strategy | How the next task runs |
+| --- | --- |
+| Rent | A frontier model handles each request. |
+| Coach | The smaller model follows a written skill from the teacher. |
+| Compile | The smaller model calls a parameterized Python function derived from the teacher's successful run. |
+
+MiniMax-M3.1-Flash recovered **30 of 34 eligible held-out AppWorld tasks** when given a function built by **GLM-5.3-Flash**. These were tasks MiniMax had failed alone, in scenarios where it also failed the development version and a function was available. [Results](results/pilot/stage2a/analysis_part_a_2026-11-25.json) · [Evaluation protocol](experiments/stage2/PROTOCOL_PART_A.md)
+
+The personal assistant uses a different form of teaching. Full GLM-5.3 writes a reusable JSON playbook for web research. After an invalid tool selection, GLM can give MiniMax one correction for that turn based on the validation problem and the offered tool schemas. Learning new executable skills during chat and choosing rent, coach or compile adaptively are goals of the original research proposal. [Example playbook](docs/examples/notion-glm-playbook.json) · [Project proposal](docs/proposal-2026-10-26.pdf)
+
+The project asks how many repeats pay back the cost of teaching, which failures a note or function can fix, and whether a per-task controller could outperform a fixed strategy. The experiments grade the final AppWorld state and track cost per solved task, latency and cloud calls. Recurring digital work such as organizing notes or splitting bills motivated the local-first design. [Full study design](docs/full-study-design-2026-11-20.md)
+
+### Running the AppWorld experiments
 
 AppWorld pins pydantic 1 and the app needs pydantic 2, so AppWorld lives in its own environment next to the app's. The agent loop (`src/loopy/agent/react.py`) talks to it through a small bridge (`src/loopy/eval/bridge.py`).
 
@@ -87,7 +70,8 @@ python3.11 -m venv .venv-appworld
 .venv-appworld/bin/appworld download data --root .  # 178 MB into ./data (gitignored)
 
 .venv-appworld/bin/python experiments/appworld_env_check.py   # no model, no cost; must end with ENV GATE PASSED
-pytest                                                         # includes an end-to-end bridge test
+python -m pip install -e '.[dev]'
+python -m pytest  # includes an end-to-end bridge test
 ```
 
 On Windows, AppWorld's code-execution timeout needs a small shim (`src/loopy/eval/appworld_win_compat.py`), applied automatically. The environment check above runs AppWorld's own unit tests and reference solutions with the shim, so run it once per machine before trusting results.
@@ -96,7 +80,7 @@ Model keys go in `.env` (copy `.env.example`). The pilot (three dev scenarios, s
 
 AppWorld asks that its task data and anything derived from it not be republished in plain text. Full trajectories therefore stay in `results/**/raw_large/` (gitignored); only ids, counts, tokens, dollars and timings are committed.
 
-## Roadmap
+## Original project schedule
 
 | Date | Milestone |
 |---|---|

@@ -12,13 +12,16 @@ requires-python = ">=3.11"
 dependencies = [
     "pydantic-ai-slim[openai]>=2.66",
     "textual>=8.2",
+    "tokenizers>=0.21,<1",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=9"]
+browser = ["textual-serve>=1.1.3,<2"]
+research = ["mcp>=1.26,<2", "httpx>=0.27,<1", "jsonschema>=4.20,<5", "markdown-it-py>=3,<5", "openai>=2,<4"]
 
 [project.scripts]
-loopy = "loopy.app.tui:main"
+loopy = "loopy.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/loopy"]

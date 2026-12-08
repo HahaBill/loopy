@@ -1,3 +1,4 @@
-from loopy.app.tui import main
+from loopy.cli import main
 
-main()
+if __name__ == "__main__":
+    raise SystemExit(main())

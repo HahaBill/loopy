@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+<title id="title">Agentic Workflow</title>
+<desc id="desc">You chat with GLM-5.3. It can answer or delegate to MiniMax-M3.1-Flash workers, which search the web through Exa MCP or save and verify pages through Notion MCP. Results return to chat.</desc>
+<defs><marker id="point" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1 1l7 4-7 4" fill="none" stroke="#82888A" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></marker></defs>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#FDFDFB"/>
+<g font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<g id="slide-title">
+  <text x="98" y="167" text-anchor="start" font-size="85" font-weight="620" letter-spacing="-3.7" fill="#202224">Agentic workflow</text>
+  <text x="102" y="238" text-anchor="start" font-size="37" font-weight="420" letter-spacing="-0.6" fill="#52575A">“Find a burger recipe and save it to Notion.”</text>
+</g>
+<g id="chat">
+  <text x="155" y="487" text-anchor="middle" font-size="44" font-weight="560" letter-spacing="-1.7" fill="#202224">You</text>
+</g>
+<g id="orchestrator">
+  <rect x="319" y="402" width="326" height="144" rx="17" fill="#202224"/>
+  <text x="482" y="468" text-anchor="middle" font-size="54" font-weight="600" letter-spacing="-2.1" fill="#FDFDFB">GLM-5.3</text>
+  <text x="482" y="513" text-anchor="middle" font-size="30" font-weight="420" letter-spacing="-0.3" fill="#E2E4E5">Orchestrator</text>
+</g>
+<g id="worker">
+  <text x="900" y="469" text-anchor="middle" font-size="53" font-weight="580" letter-spacing="-2.2" fill="#202224">MiniMax</text>
+  <text x="900" y="514" text-anchor="middle" font-size="29" font-weight="420" letter-spacing="-0.35" fill="#52575A">M3.1-Flash workers</text>
+</g>
+<g id="handoffs">
+  <path d="M220 474H298" fill="none" stroke="#82888A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-start="url(#point)" marker-end="url(#point)"/>
+  <path d="M668 474H754" fill="none" stroke="#82888A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-start="url(#point)" marker-end="url(#point)"/>
+  <path d="M1047 474H1155" fill="none" stroke="#82888A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-start="url(#point)"/>
+  <path d="M1155 365V582" fill="none" stroke="#82888A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1155 365H1248" fill="none" stroke="#82888A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#point)"/>
+  <path d="M1155 582H1248" fill="none" stroke="#82888A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#point)"/>
+  <text x="1126" y="441" text-anchor="end" font-size="23" font-weight="550" letter-spacing="0" fill="#52575A">MCP</text>
+</g>
+<g id="tools">
+  <text x="1280" y="366" text-anchor="start" font-size="49" font-weight="580" letter-spacing="-1.8" fill="#202224">Exa</text>
+  <text x="1281" y="409" text-anchor="start" font-size="28" font-weight="425" letter-spacing="-0.3" fill="#52575A">Search the web</text>
+  <text x="1280" y="583" text-anchor="start" font-size="49" font-weight="580" letter-spacing="-1.8" fill="#202224">Notion</text>
+  <text x="1281" y="626" text-anchor="start" font-size="28" font-weight="425" letter-spacing="-0.3" fill="#52575A">Save and verify</text>
+</g>
+</g>
+</svg>
