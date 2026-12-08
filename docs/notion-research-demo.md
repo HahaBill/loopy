@@ -62,6 +62,10 @@ You can suggest the title in a separate sentence after the lesson.
 
 > Great, I want to learn it on my way to work. Could you save it to my new Notion page? Maybe call it "AI topic: Perceptron"
 
+You can also name a new page first and refer back to the answer for its contents.
+
+> Can you create a new Notion page titled with "AI topic: Perceptron" and put the information there?
+
 Loopy creates a child page with that title and reads it back to check the lesson and its links. If the chat contains both a research brief and a later rewritten explanation, say “save the research brief” or “save your last answer” to choose which version to keep.
 
 For a hosted introductory lesson, the teacher gets one chance to check the student's worked example against the user's question, stated preferences and source excerpts. It can keep the draft or revise it. Loopy validates the revised citation IDs. If the review is unavailable or invalid, the original cited draft remains available and **Activity details** records the outcome.

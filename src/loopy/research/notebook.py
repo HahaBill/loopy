@@ -10,11 +10,11 @@ from dataclasses import dataclass, field
 from markdown_it import MarkdownIt
 
 from .intent import (
-    PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, SEQUENCED_SAVE, lookup_title, match_draft_save,
+    PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, SEQUENCED_SAVE, DraftSave, lookup_title, match_page_request,
     mentions_notion_save, page_creation_reply, search_and_save, source_choice, unclosed_quote,
 )
 from .models import RehearsalModels
-from .page_authoring import PageRequest, author_page, match_create_page
+from .page_authoring import PageRequest, author_page
 from .tools import ResearchToolError
 from .workflow import BriefResult, PublicationError, ResearchSession
 
@@ -453,10 +453,10 @@ class Notebook:
         return await self._publish(title or draft.title, draft.markdown, prompt)
 
     async def _research_request(self, prompt: str, command: str, write: str | None, topic: SearchTopic | None,
-                                direct_answer: str | None, draft_in_focus: bool) -> BriefResult | None:
+                                direct_answer: str | None, draft_in_focus: bool, save: DraftSave | None) -> BriefResult | None:
         """Run an explicit search/save or source reply before consulting either specialist router."""
         pair = search_and_save(command)
-        search, save = pair or ("", match_draft_save(command, allow_implicit=True))
+        search, save = pair or ("", save)
         sequence = SEQUENCED_SAVE.search(command) if SEARCH.match(command) else None
         if _PREVIEW.search(command) and (write or save or re.match(r"^(?:dry[ -]run|preview|do not|don['’]t)\b",
                                                                   command, re.I) or sequence):
@@ -528,21 +528,21 @@ class Notebook:
         pending, self.state.pending = self.state.pending, None
         topic, self.state.source_topic = self.state.source_topic, None
         followup, self.state.save_followup = self.state.save_followup, None
-        creation = match_create_page(command)
-        if creation:
+        page_request = match_page_request(command, allow_implicit=True)
+        if isinstance(page_request, PageRequest):
             # Prose or code in a literal body is data, even if it mentions a dry run.
-            header = command.removesuffix(creation.markdown) if creation.markdown else command
+            header = command.removesuffix(page_request.markdown) if page_request.markdown else command
             if _PREVIEW.search(header):
                 return self._reply(prompt, "Preview only", "Send a direct create request to publish this page.")
-            if len(command) > (25_500 if creation.markdown is not None else 1500):
+            if len(command) > (25_500 if page_request.markdown is not None else 1500):
                 raise ValueError("Use up to 1,500 characters of instructions or 24,000 characters of Markdown.")
-            markdown = await author_page(creation, self.session)
-            return await self._publish(creation.title, markdown, prompt)
+            markdown = await author_page(page_request, self.session)
+            return await self._publish(page_request.title, markdown, prompt)
         prompt, command = prompt.strip(), command.strip()
         if not prompt or len(prompt) > 1500:
             raise ValueError("Enter a request of 1 to 1,500 characters.")
         page_reply = page_creation_reply(command)
-        if page_reply and (followup or not match_draft_save(command, allow_implicit=True)):
+        if page_reply and (followup or not page_request):
             if followup is None:
                 if page_reply == "create":
                     return self._reply(prompt, "Clarify the request",
@@ -560,7 +560,7 @@ class Notebook:
                 self.state.source_topic = SearchTopic(topic.query, result)
             return result
         write = _write_name(command)
-        research = await self._research_request(prompt, command, write, topic, direct_answer, draft_in_focus)
+        research = await self._research_request(prompt, command, write, topic, direct_answer, draft_in_focus, page_request)
         if research is not None:
             return research
         if pending and _number(command) is not None:

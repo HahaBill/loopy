@@ -18,11 +18,11 @@ from loopy.agent.models import ModelChoice
 from loopy.agent.tasks import PersonalTasks
 from loopy.research.chat import BriefResult, ResearchChat
 from loopy.research.intent import (
-    PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, lookup_title, match_draft_save, mentions_notion_save,
-    page_creation_reply, search_and_save, source_choice, unclosed_quote,
+    PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, DraftSave, lookup_title, match_page_request,
+    mentions_notion_save, page_creation_reply, search_and_save, source_choice, unclosed_quote,
 )
 from loopy.research.models import DEFAULT_TEACHER, NEBIUS_URL
-from loopy.research.page_authoring import match_create_page
+from loopy.research.page_authoring import PageRequest
 
 if TYPE_CHECKING:
     from loopy.research.notebook import NotebookState
@@ -196,15 +196,17 @@ class AssistantSession(ModelConversation):
         return _ROLES[calls[0].tool_name]
 
     async def ask(self, prompt: str, emit: Callable[[str], None]) -> BriefResult:
-        command = _POLITE.sub("", prompt.lstrip())
-        creation = match_create_page(command)
-        if not creation:
-            prompt, command = prompt.strip(), command.strip()
         if not prompt.strip():
             raise ValueError("Enter a message for Loopy.")
         async with self.memory.stream_lock:
             previous_direct, self._previous_direct = self._previous_direct, None
             state = self.research.notebook
+            command = _POLITE.sub("", prompt.lstrip())
+            has_content = bool((state and state.draft) or (previous_direct and previous_direct.savable))
+            page_request = match_page_request(command, allow_implicit=has_content)
+            save = page_request if isinstance(page_request, DraftSave) else None
+            if not isinstance(page_request, PageRequest):
+                prompt, command = prompt.strip(), command.strip()
             page_reply = page_creation_reply(command)
             confirming_page = page_reply and state is not None and state.save_followup is not None
             if state and not confirming_page:
@@ -220,11 +222,9 @@ class AssistantSession(ModelConversation):
 
             task_answer = self.tasks.handle(prompt)
             request = ModelRequest(parts=[UserPromptPart(prompt)])
-            pair = None if creation else search_and_save(command)
-            has_content = bool((state and state.draft) or (previous_direct and previous_direct.savable))
-            save = None if creation else match_draft_save(command, allow_implicit=has_content)
+            pair = None if page_request else search_and_save(command)
             subject = pair[0] if pair else command
-            source = "" if creation else source_choice(subject)
+            source = "" if page_request else source_choice(subject)
             if state and not (source or pair or save or confirming_page or lookup_title(command)):
                 state.source_topic = None
             # A coordinator can ask the source question directly, before the first
@@ -240,7 +240,7 @@ class AssistantSession(ModelConversation):
                     if state is None:
                         state = self.research.notebook = NotebookState()
                     state.source_topic = SearchTopic(previous)
-            requested_role = "notion" if creation or save else source
+            requested_role = "notion" if page_request else source
             if pair and SEARCH.match(subject) and not unclosed_quote(subject):
                 requested_role = "notion" if PRIVATE_SOURCE.search(subject) else "web"
             elif not requested_role:
@@ -252,7 +252,7 @@ class AssistantSession(ModelConversation):
                 answer = task_answer
             elif choosing_page or confirming_page:
                 answer = None
-            elif not (creation or save or pair) and mentions_notion_save(command):
+            elif not (page_request or pair) and mentions_notion_save(command):
                 # An incomplete request to save the previous answer is still about that
                 # answer. Keep it available while the user clarifies the destination.
                 answer = SAVE_CLARIFICATION

@@ -25,6 +25,8 @@ REQUEST = ("Amazing, I want to now save your findings and research in my Notion 
            "call it AI COMS4701: Perceptron as a title of the page")
 COMMUTE_REQUEST = ("Great, I want to learn it on my way to work. Could you save it to my new Notion page? "
                    'Maybe call it "AI topic: Perceptron"')
+CREATE_WITH_PRIOR_CONTENT = ("Awesome, I want to learn this later on my Notion. Can you create a new Notion "
+                             'page titled with "AI topic: Perceptron" and put the information there?')
 DRAFT = BriefResult("Learning rule", "## Findings\n\nUpdate the weights after a mistake. [Source](https://example.org/paper)")
 REVISION = "## Explanation\n\nA perceptron adjusts its weights after a wrong prediction."
 
@@ -80,6 +82,8 @@ def chat(tmp_path, monkeypatch):
 @pytest.mark.parametrize(("request_text", "title"), [
     (REQUEST, "AI COMS4701: Perceptron"),
     (COMMUTE_REQUEST, "AI topic: Perceptron"),
+    (CREATE_WITH_PRIOR_CONTENT, "AI topic: Perceptron"),
+    ('Create a Notion page titled "Class: Reading Notes" and put the information there.', "Class: Reading Notes"),
     ("I’d like to review this before class. Would you put it in a new Notion page? "
      "Maybe name it “Perceptron: review notes!”", "Perceptron: review notes!"),
     ("Perfect! Could you please put this research in a new Notion page and title it “Weights: What changed?!”?",
@@ -111,14 +115,15 @@ def test_conversational_save_uses_exact_current_brief_and_reads_it_back(chat, de
     asyncio.run(run())
 
 
-def test_commute_save_uses_the_last_assistant_answer_without_a_research_draft(chat):
+@pytest.mark.parametrize("request_text", [COMMUTE_REQUEST, CREATE_WITH_PRIOR_CONTENT])
+def test_save_uses_the_last_assistant_answer_without_a_research_draft(chat, request_text):
     start, pages, draft, student = chat
 
     async def run():
         session = start("notion")
         reply = await session.ask("How does a perceptron learn?", lambda _: None)
         assert reply.markdown == REVISION
-        saved = await session.ask(COMMUTE_REQUEST, lambda _: None)
+        saved = await session.ask(request_text, lambda _: None)
         assert saved.page_id and (saved.title, saved.markdown) == ("AI topic: Perceptron", REVISION)
         pages.publish.assert_awaited_once_with("AI topic: Perceptron", REVISION)
         pages.read_page.assert_awaited_once_with(saved.page_id)
@@ -182,6 +187,7 @@ def test_unclear_title_in_the_research_chat_keeps_the_current_brief(chat):
     REQUEST + ", but wait for me to confirm before creating it.",
     REQUEST + ", after I approve it.",
     COMMUTE_REQUEST + " Just a preview.",
+    CREATE_WITH_PRIOR_CONTENT + " Wait for me to confirm before creating it.",
     "Great, I want to learn it on my way to work. Please don't save it to my new Notion page.",
     "Great, I want to learn it on my way to work. If I wanted to save it to Notion, how would I do that?",
     "I want to learn it on my way to work, so please explain the following example. "
@@ -240,7 +246,7 @@ def test_explicit_answer_saves_latest_assistant_text_and_preserves_the_research_
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("request_text", ["Great, save that to Notion", COMMUTE_REQUEST])
+@pytest.mark.parametrize("request_text", ["Great, save that to Notion", COMMUTE_REQUEST, CREATE_WITH_PRIOR_CONTENT])
 def test_answer_and_brief_can_be_disambiguated_on_the_next_turn(chat, request_text):
     start, pages, _, _ = chat
 

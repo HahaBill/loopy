@@ -21,10 +21,11 @@ class PageRequest:
 _CREATE = re.compile(r"^(?:create|make|write|build|add)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?"
                      r"(?P<notion>notion\s+)?page\b[ \t]*", re.I)
 _IN_NOTION = re.compile(r"\b(?:in|on)\s+(?:(?:my|our)\s+)?notion(?:\s+workspace)?\b", re.I)
-_NAMING = re.compile(r"^(?:(?:named|called|titled)\s+|with (?:the )?title(?:\s*:\s*|\s+))", re.I)
+_NAMING = re.compile(r"^(?:named|called|titled(?:\s+with)?|with\s+(?:the\s+)?title)\b(?:\s*:\s*|\s+)", re.I)
 _DETAILS = re.compile(
     r",?\s+(?:with|containing|including|that (?:has|contains|includes)|using)\b|:"
-    r"|(?:[,;.!?]\s+|\s+and\s+)(?=(?:include|add|use|write|give it|fill it)\b)", re.I,
+    r"|(?:[,;.!?]\s+(?:and\s+)?|\s+and\s+)(?=(?:then\s+)?(?:please\s+)?"
+    r"(?:put|include|add|copy|paste|place|save|store|use|write|give it|fill it)\b)", re.I,
 )
 _LITERAL = re.compile(r"(?:(?:with|using|containing)\s+)?(?:(?:the|this|following|exact|literal)\s+)*"
                       r"(?:markdown|content|text|body)\s*:", re.I)

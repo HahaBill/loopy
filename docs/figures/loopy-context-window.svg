@@ -17,8 +17,8 @@
 <rect x="1457.3407202216065" y="364" width="42.659279778393355" height="137" rx="0" fill="#D4D7D8"/>
 </g>
 <g id="input">
-  <text x="134" y="425" text-anchor="start" font-size="44" font-weight="560" letter-spacing="-1" fill="#FDFDFB">66,500 input tokens</text>
-  <text x="136" y="473" text-anchor="start" font-size="29" font-weight="425" letter-spacing="-0.3" fill="#F0F1F2">Older turns become notes. Recent turns stay word for word.</text>
+  <text x="134" y="425" text-anchor="start" font-size="44" font-weight="560" letter-spacing="-1" fill="#FDFDFB">66,500 shared input tokens</text>
+  <text x="136" y="473" text-anchor="start" font-size="29" font-weight="425" letter-spacing="-0.3" fill="#F0F1F2">Older turns summarized · Recent turns verbatim · Current request and tools</text>
 </g>
 <g id="buffer">
   <path d="M1423.41 508V528H1177V546" fill="none" stroke="#82888A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
