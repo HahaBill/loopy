@@ -1,7 +1,8 @@
 import asyncio
 from contextlib import asynccontextmanager
+from functools import partial
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
@@ -15,9 +16,10 @@ from loopy.agent.offline import user_prompts
 from loopy.agent.tasks import PersonalTasks
 from loopy.research.chat import BriefResult
 from loopy.research.models import Playbook
+from loopy.research.notion_auth import NotionAuthRequired
 from loopy.research.notion_mcp import MemoryPages
 from loopy.research.tools import ResearchToolError
-from loopy.research.workflow import ResearchSession
+from loopy.research.workflow import PublicationError, ResearchSession
 
 
 QUERY = "Search the web for how a perceptron learns."
@@ -354,6 +356,125 @@ def test_saving_an_answer_uses_the_existing_literal_page_body_validation(chat):
         await session.ask("Show me an example of a Notion child-page block.", lambda _: None)
         with pytest.raises(ResearchToolError, match="one page"):
             await session.ask("Save your last answer to Notion as Example", lambda _: None)
+        pages.publish.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("source", ["brief", "page", "assistant"])
+def test_explicit_save_after_sign_in_uses_the_same_content(chat, source):
+    start, pages, _, _ = chat
+
+    async def run():
+        session = start()
+        ask = partial(session.ask, emit=lambda _: None)
+        await ask(QUERY)
+        request, body = "Save that to Notion as Handout", DRAFT.markdown
+        if source == "page":
+            body = "## Notes\n\nThe exact text on the source page."
+            await pages.publish("Perceptron reading", body)
+            await ask("Find Perceptron reading in Notion")
+            assert (await ask(SHOW_NOTES)).markdown == body
+            pages.publish.reset_mock()
+        elif source == "assistant":
+            request, body = "Save your last answer to Notion as Handout", REVISION
+            assert (await ask("Explain that for a first-year student.")).markdown == body
+        pages.publish.side_effect = NotionAuthRequired("Run loopy notion login")
+        with pytest.raises(NotionAuthRequired, match="loopy notion login"):
+            await ask(request)
+        assert not session.research.ended
+        pages.publish.assert_awaited_once_with("Handout", body)
+        pages.publish.reset_mock(side_effect=True)
+        pages.read_page.reset_mock()
+
+        saved = await ask(request)
+        assert saved.page_id and saved.markdown == body
+        pages.publish.assert_awaited_once_with("Handout", body)
+        pages.read_page.assert_awaited_once_with(saved.page_id)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("retry", ["repeat search and save", "save the new draft"])
+def test_combined_request_keeps_the_completed_web_draft_across_sign_in(chat, retry):
+    start, pages, draft, _ = chat
+
+    async def run():
+        session = start()
+        ask = partial(session.ask, emit=lambda _: None)
+        await ask(QUERY)
+        await ask("Explain that for a first-year student.")
+        fresh = BriefResult("New topic", "## Findings\n\nFresh research on a different question.")
+        draft.return_value = fresh
+        search = "Search the web for a different topic"
+        request = search + " and save the results to Notion as New handout"
+        pages.publish.side_effect = NotionAuthRequired("Run loopy notion login")
+        for _ in range(2):
+            with pytest.raises(NotionAuthRequired, match="loopy notion login"):
+                await ask(request)
+            assert session.research.notebook.draft is fresh
+        pages.publish.reset_mock(side_effect=True)
+
+        saved = await ask(request if retry == "repeat search and save" else "Save that to Notion as New handout")
+        assert saved.page_id and saved.markdown == fresh.markdown
+        pages.publish.assert_awaited_once_with("New handout", fresh.markdown)
+        assert [entry.args[0] for entry in draft.await_args_list] == [QUERY, search]
+
+    asyncio.run(run())
+
+
+def test_sign_in_does_not_reinstate_authorization_from_an_old_confirmation(chat):
+    start, pages, _, _ = chat
+
+    async def run():
+        session = start()
+        ask = partial(session.ask, emit=lambda _: None)
+        await ask(QUERY)
+        offer = await ask("Find Perceptron in Notion")
+        assert "Create" in offer.markdown
+        pages.publish.side_effect = NotionAuthRequired("Run loopy notion login")
+        with pytest.raises(NotionAuthRequired):
+            await ask("Yes, create it")
+        pages.publish.reset_mock(side_effect=True)
+        assert not (await ask("Yes, create it")).page_id
+        pages.publish.assert_not_awaited()
+        saved = await ask("Save the research brief to Notion as Handout")
+        assert saved.page_id and saved.markdown == DRAFT.markdown
+        pages.publish.assert_awaited_once_with("Handout", DRAFT.markdown)
+
+    asyncio.run(run())
+
+
+def test_sign_in_prompt_during_readback_does_not_make_the_write_retryable(chat):
+    start, pages, _, _ = chat
+
+    async def run():
+        session = start()
+        ask = partial(session.ask, emit=lambda _: None)
+        await ask(QUERY)
+        pages.read_page.side_effect = NotionAuthRequired("Run loopy notion login")
+        with pytest.raises(PublicationError, match="Readback failed"):
+            await ask("Save that to Notion as Handout")
+        assert session.research.ended
+        assert not (await ask("Yes, create it")).page_id
+        pages.publish.assert_awaited_once_with("Handout", DRAFT.markdown)
+
+    asyncio.run(run())
+
+
+def test_setup_failure_before_a_new_combined_search_discards_the_older_draft(chat, monkeypatch):
+    start, pages, draft, _ = chat
+
+    async def run():
+        worker = start().research
+        ask = partial(worker.ask, emit=lambda _: None)
+        await ask(QUERY)
+        with monkeypatch.context() as patch:
+            patch.setattr("loopy.research.tools.connect_tools", Mock(side_effect=NotionAuthRequired("Sign in")))
+            with pytest.raises(NotionAuthRequired):
+                await ask("Search the web for a new topic and save the results to my Notion pages")
+        assert not (await ask("Save the research brief to Notion as New topic")).page_id
+        draft.assert_awaited_once_with(QUERY)
         pages.publish.assert_not_awaited()
 
     asyncio.run(run())

@@ -458,7 +458,7 @@ def launch_env(tmp_path, monkeypatch):
 @pytest.mark.parametrize(("settings", "argv", "expected_model", "expected_mode"), [
     ({}, [], "offline", "rehearsal"),
     ({"NEBIUS_API_KEY": "configured"}, [], "zai-org/GLM-5.3", "preview"),
-    ({"NEBIUS_API_KEY": "configured", "NOTION_TOKEN": "test", "NOTION_PARENT_PAGE_ID": "test"},
+    ({"NEBIUS_API_KEY": "configured", "NOTION_PARENT_PAGE_ID": "test"},
      [], "zai-org/GLM-5.3", "live"),
     ({"NEBIUS_API_KEY": "configured", "NOTION_TOKEN": "test"}, [], "zai-org/GLM-5.3", "preview"),
     ({"NEBIUS_API_KEY": "configured"}, ["--mode", "rehearsal"], "offline", "rehearsal"),

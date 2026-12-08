@@ -8,7 +8,7 @@ Open one Loopy chat. Start with an ordinary dinner-party question, ask it to fin
 
 1. **Receive the request.** The terminal and browser run the same chat. Explicit local task commands go straight to SQLite. For a hosted conversation, PydanticAI gives GLM-5.3 the current message, selected history and two delegation tools. GLM can answer directly. Loopy also recognizes explicit destinations such as “save this answer to Notion.”
 2. **Research the question.** In the web role, MiniMax chooses a query, gets excerpts and source IDs from Exa through the Model Context Protocol (MCP), then uses those observations to decide whether to search again or submit its draft. The cached playbook allows one to three searches within an eight-step tool loop. Loopy checks the draft’s citations against the returned IDs. On supported tool validation errors, GLM can give MiniMax one corrective hint that turn.
-3. **Save on request.** A web search leaves a cited draft in chat. When the user asks to save it, the Notion path passes the stored body and requested title to the Notion MCP tool. Loopy creates the page, fetches it by its returned ID, and checks the title, content and links before showing **Saved to Notion**. The verified result appears directly in the conversation. The user can request both stages in one message.
+3. **Save on request.** A web search leaves a cited draft in chat. In live mode, Loopy sends the requested title and stored draft to Notion’s official hosted MCP, then fetches the new page by its returned ID. The chat shows **Saved to Notion** after the title, contents and links pass readback. You can request the search and save in one message.
 
 The teacher’s reusable research playbook, the rolling conversation summaries, and the exact draft each serve a different purpose. The playbook guides future research, the summaries carry earlier context into new model requests, and the exact draft is what gets saved. [Workflow slide PNG](figures/loopy-agent-workflow.png) · [Editable SVG](figures/loopy-agent-workflow.svg)
 
@@ -26,19 +26,21 @@ Run `loopy` for the terminal app. For the same interface in a browser, run `loop
 
 | Default mode | What selects it | Sources and page destination |
 | --- | --- | --- |
-| `rehearsal` | No keys | The offline assistant supports local tasks. Its scripted worker uses five recorded Notion/MCP documentation excerpts and temporary pages. |
-| `preview` | `NEBIUS_API_KEY` | Hosted conversation and live Exa web search. Pages are temporary and belong to this chat. |
-| `live` | Nebius key plus both Notion settings | Hosted conversation and live web search. Pages persist under the configured Notion parent. |
+| `rehearsal` | No keys | The offline assistant supports local tasks. Its scripted worker uses five recorded Notion/MCP documentation excerpts and temporary simulated pages. |
+| `preview` | `NEBIUS_API_KEY` | Hosted conversation and live Exa MCP web search. Simulated pages last for this chat. |
+| `live` | `NEBIUS_API_KEY` and `NOTION_PARENT_PAGE_ID` | Hosted conversation and live Exa MCP web search. Page operations use Notion’s hosted MCP under your existing parent page. |
 
 The app selects the mode on startup. To choose one explicitly, use `loopy --mode preview`, for example. The browser accepts the same options, including `loopy --browser --mode preview`.
 
 ## Connect Nebius and Notion
 
-1. For a new configuration, run `cp .env.example .env` in the repository root. Create a Nebius Token Factory key and set `NEBIUS_API_KEY` in the file. This enables the hosted assistant and live recipe search. Hosted model calls go to Nebius and can incur charges. Exa's public MCP server accepts searches without an Exa key at its free rate limit. [Nebius API key instructions](https://docs.tokenfactory.nebius.com/api-reference/introduction#authentication) · [Exa search setup](https://exa.ai/docs/get-started/exa-mcp)
-2. For live pages, create an internal Notion connection for the workspace. Copy its token into `NOTION_TOKEN`. Enable **Read content** and **Insert content** for the recipe walkthrough. Enable **Update content** for appending text, archiving pages and restoring a leading heading if Notion absorbs it into the title. [Notion developer portal](https://app.notion.com/developers/connections) · [Connection capabilities](https://developers.notion.com/reference/capabilities)
-3. On the parent page where the recipe should go, choose **••• → Add connections** and select your connection. Copy the page ID from its link into `NOTION_PARENT_PAGE_ID`. Use the 32 hexadecimal characters at the end of the URL path, with or without hyphens. Start Loopy and check the page destination shown in the interface. [Notion page access](https://developers.notion.com/guides/authorization/overview#connection-permissions)
+1. For a new configuration, run `cp .env.example .env` in the repository root. Set `NEBIUS_API_KEY` to your Nebius Token Factory key. You can now ask the hosted assistant to search the web. Loopy sends searches to Exa’s hosted MCP at `https://mcp.exa.ai/mcp`, which accepts keyless searches. Web-only requests work before Notion sign-in in both preview and live mode. [Nebius API key instructions](https://docs.tokenfactory.nebius.com/api-reference/introduction#authentication) · [Exa MCP](https://exa.ai/docs/get-started/exa-mcp)
+2. For live pages, choose an existing Notion page where you can create child pages. Copy the 32-character page ID at the end of its URL path into `NOTION_PARENT_PAGE_ID` in `.env`. Hyphens are optional. Loopy creates, finds, reads and edits direct children of this parent.
+3. Run `loopy notion login`. It opens Notion’s OAuth consent screen in your default browser for the official server at `https://mcp.notion.com/mcp`. Authorize Loopy in the workspace containing your parent page, then return to the terminal. Loopy saves the sign-in on this computer for later terminal, browser and research CLI sessions. If Loopy asks you to sign in again, rerun the same command. [Connect to Notion MCP](https://developers.notion.com/guides/mcp/get-started-with-mcp)
 
-Loopy reads `.env` from the current directory. To reuse another file, run `loopy --env-file /path/to/.env` or `loopy --browser --env-file /path/to/.env`.
+If you used the earlier internal Notion connection, keep your parent page ID and run `loopy notion login`. You can omit the old `NOTION_TOKEN` setting. Loopy reads `.env` from the current directory. To reuse another file, run `loopy --env-file /path/to/.env` or `loopy --browser --env-file /path/to/.env`.
+
+In live mode, Loopy opens an authenticated MCP session on the first Notion operation in a turn. It calls `tools/list` to discover Notion’s schemas and validates the arguments before sending `tools/call`. A save calls `notion-create-pages` and then `notion-fetch` with the returned page ID. A title lookup uses `notion-search` and the configured parent’s child-page list. Appending uses `notion-update-page`, and an authorized move to Trash uses `notion-delete-pages`. Web research calls `web_search_exa` on Exa’s hosted server and passes the resulting excerpts and links to the researcher. [Notion page tools](https://developers.notion.com/guides/mcp/tools-pages-reference) · [Exa MCP](https://exa.ai/docs/get-started/exa-mcp)
 
 ## Four-minute walkthrough
 
@@ -54,7 +56,7 @@ Use the ordinary assistant chat and a parent without a child already named **Sat
 
 For a **one-turn** version, say **“Find me a great burger recipe for two, save that to my Notion page.”** Loopy searches the web for the recipe, creates a child page under the configured parent, and reads it back before showing the link. Add “as Saturday burgers” to choose a title. An immediate follow-up such as “For the recipe, use the web and then save your findings to my Notion pages” returns the verified page from that search. Starting another search starts a new draft.
 
-Other page requests work in the same chat. Try `Find Saturday burgers in Notion` or `Add “Serve with slaw” to that page`. Page search matches the titles of the configured parent’s direct children. A question about a specific page retrieves its contents. `Archive that page` moves the selected page to Trash. If the connection drops during a write, inspect the destination before retrying. [Notion Trash behavior](https://developers.notion.com/reference/trash-page)
+Other page requests work in the same chat. Try `Find Saturday burgers in Notion` or `Add “Serve with slaw” to that page`. Page search matches the titles of the configured parent’s direct children. A question about a specific page retrieves its contents. `Archive that page` moves the selected page to Trash. If the connection drops during a write, inspect the destination before retrying. [Notion MCP page tools](https://developers.notion.com/guides/mcp/tools-pages-reference)
 
 After finding the page, ask “Can you show the notes here?” to read the whole page in chat. If the search found several pages, choose one by number. Follow with “Could you create a new Notion page and put all of the information there?” Loopy copies the full page, including its source links, and opens the saved copy by ID to check it. If you leave out the title, the copy is called **Copy of Saturday burgers**.
 
@@ -95,11 +97,12 @@ Create a Notion page titled "Our picnic packing list" with this Markdown:
 - [ ] Pack the sandwiches with an ice pack before leaving
 ~~~~
 
-Open the returned page to see the editable table and checkboxes. Pasted Markdown is treated as the exact content to publish. For a technical audience you can also supply a fenced code block. The readback checks table cells, checkbox states, links, code language and indentation. [Notion Markdown reference](https://developers.notion.com/guides/data-apis/notion-flavored-markdown)
+In live mode, open the returned Notion link to inspect the table and checkboxes. In rehearsal or preview, ask Loopy to show the simulated page in chat. Loopy uses the pasted Markdown as the exact content to publish. For a technical audience you can also supply a fenced code block. The readback checks table cells, checkbox states, links, code language and indentation. [Notion Markdown reference](https://developers.notion.com/guides/data-apis/notion-flavored-markdown)
 
-To check a new workspace before the presentation, run the live integration test below with your configured `.env`. It creates one uniquely named page, inspects its native blocks and table cells, appends a paragraph, and moves the test page to Trash. Set `LOOPY_TEST_ENV_FILE` if the configuration lives elsewhere.
+To check your workspace, run `loopy notion login` and then the opt-in integration test below. The test creates a uniquely named child under your configured parent and fetches it again through a second official Notion MCP session. It checks the title, table cells, checkbox states, fenced code and links, appends a paragraph, and moves the test page to Trash. Set `LOOPY_TEST_ENV_FILE` if your `.env` lives elsewhere.
 
 ```bash
+python -m pip install -e '.[dev,research]'
 LOOPY_TEST_LIVE_NOTION=1 python -m pytest -q tests/test_research_tools.py -k live_notion_formatted_page_round_trip
 ```
 
@@ -109,7 +112,7 @@ With no keys, start `loopy` and try `Add a task to buy burger buns`, `Show my ta
 
 For a research rehearsal, ask `Research how MCP connects to Notion`, followed by `Save that to Notion as Release notes`. The recorded sources cover Notion documentation. Use preview or live for a web recipe. [Example source used in rehearsal](https://developers.notion.com/guides/data-apis/working-with-markdown-content)
 
-You can also talk to the worker directly. In the UI, `/research` starts a separate rehearsal conversation, `/research mode preview` or `/research mode live` switches that conversation’s mode, and `/research exit` returns to the assistant. In the standalone CLI, interactive mode lets you review a draft before saving. A one-shot invocation publishes and verifies the brief automatically in the selected destination.
+You can also talk to the worker directly. In the UI, `/research` starts a separate rehearsal conversation, `/research mode preview` or `/research mode live` switches that conversation’s mode, and `/research exit` returns to the assistant. In the standalone CLI, interactive mode lets you review a draft before saving. A one-shot invocation publishes and reads back the brief automatically in the selected destination. Use `loopy research --mode live` with a question to save it under the same Notion parent as the chat.
 
 ```bash
 loopy research --mode rehearsal --interactive --show-playbook "How does MCP connect to Notion?"

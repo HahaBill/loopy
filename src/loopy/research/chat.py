@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 
 from .context import Conversation
+from .errors import ResearchSetupRequired
+from .intent import PRIVATE_SOURCE, SEARCH, match_draft_save, search_and_save, source_choice
 
 if TYPE_CHECKING:
     from .models import Playbook
@@ -152,20 +154,35 @@ class ResearchChat:
             return await self.memory.compact(with_context(models, self.memory).summarize)
 
     @contextmanager
-    def expire_references_on_error(self, *, new_search: bool) -> Iterator[None]:
-        """A failed turn, including model or transport setup, interrupts a follow-up."""
+    def expire_references_on_error(self, *, new_search: bool, save_existing: bool = False,
+                                   save_search: str = "") -> Iterator[None]:
+        """Expire pending actions on failure, keeping the source of a save blocked by setup."""
+        state = self.notebook
+        if state is None:
+            yield
+            return
+        reading, focused, topic = state.reading, state.draft_in_focus, state.source_topic
+        if topic and source_choice(save_search) == "web":
+            save_search = topic.query
         try:
             yield
-        except BaseException:
-            if self.notebook is not None:
-                self.notebook.expire_turn_references()
-                if new_search:
-                    self.notebook.draft = None
+        except BaseException as error:
+            # A compound request may already have completed its web search before sign-in.
+            latest_topic = state.source_topic or topic
+            state.expire_turn_references()
+            before_write = isinstance(error, ResearchSetupRequired)
+            if before_write and save_existing:
+                state.reading, state.draft_in_focus, state.source_topic = reading, focused, topic
+            elif (before_write and latest_topic and latest_topic.result and state.draft
+                  and save_search.casefold() == latest_topic.query.casefold()):
+                state.source_topic = latest_topic
+                state.draft_in_focus = True
+            elif new_search:
+                state.draft = None
             raise
 
     async def ask(self, question: str, emit: Callable[[str], None], *, role: str | None = None,
                   direct_answer: str | None = None) -> BriefResult:
-        from .intent import PRIVATE_SOURCE, SEARCH
         from .models import model_pair, with_context
         from .notebook import Notebook, NotebookState, _command
         from .tools import connect_tools
@@ -178,8 +195,11 @@ class ResearchChat:
             self._store = TemporaryDirectory(prefix="loopy-research-")
         store_path = Path(self._store.name, "pages.sqlite") if self._store else None
         command = _command(question)
-        new_search = role == "web" or (role is None and bool(SEARCH.match(command)) and not PRIVATE_SOURCE.search(command))
-        with self.expire_references_on_error(new_search=new_search):
+        pair = search_and_save(command)
+        subject = pair[0] if pair else command
+        new_search = role == "web" or (role is None and bool(SEARCH.match(subject)) and not PRIVATE_SOURCE.search(subject))
+        with self.expire_references_on_error(new_search=new_search, save_search=pair[0] if pair else "",
+                                             save_existing=bool(match_draft_save(command, allow_implicit=True))):
             # Each worker opens and closes its own MCP transports in the same task.
             async with model_pair(self.mode) as models, connect_tools(self.mode, store_path=store_path) as tools:
                 models = with_context(models, self.memory)

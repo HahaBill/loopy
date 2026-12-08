@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="loopy",
         description="Start your personal assistant for chat, tasks, web research and Notion.",
-        epilog="Use loopy --browser to serve this assistant at http://127.0.0.1:8000.",
+        epilog="Use loopy notion login to connect to Notion. Use loopy --browser to serve this assistant at http://127.0.0.1:8000.",
     )
     parser.add_argument(
         "--model", help="assistant model (default full GLM-5.3 on Nebius with NEBIUS_API_KEY, offline otherwise). "
@@ -369,7 +369,7 @@ def main(argv: list[str] | None = None) -> None:
     if mode is None:
         if choice.runs_locally or not nebius_key:
             mode = "rehearsal"
-        elif os.environ.get("NOTION_TOKEN") and os.environ.get("NOTION_PARENT_PAGE_ID"):
+        elif os.environ.get("NOTION_PARENT_PAGE_ID"):
             mode = "live"
         else:
             mode = "preview"

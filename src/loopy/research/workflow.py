@@ -19,7 +19,7 @@ from .context import Conversation
 from .lesson_review import is_lesson, reader_preferences, review_request
 from .models import HostedModels, Playbook, RehearsalModels, with_context
 from .page_format import page_structure as _page_structure
-from .tools import ResearchToolError, ResearchTools
+from .tools import ResearchSetupRequired, ResearchToolError, ResearchTools
 
 Models = HostedModels | RehearsalModels
 CACHE_VERSION = 2
@@ -226,6 +226,8 @@ class ResearchSession:
         try:
             page = await self.tools.publish(title, markdown)
             url = page["url"]
+        except ResearchSetupRequired:
+            raise
         except Exception as error:
             raise PublicationError(f"Could not confirm page creation. {error}") from None
         self.emit("Notion MCP · read back title, body and source links")

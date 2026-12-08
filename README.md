@@ -15,13 +15,13 @@ loopy
 
 To use the same chat in a browser, run `loopy --browser` and open [Loopy on this computer](http://127.0.0.1:8000).
 
-| Credentials in `.env` | Default experience |
+| Settings in `.env` | Default experience |
 | --- | --- |
-| None | Offline assistant with a persistent local to-do list. Research rehearsal uses recorded Notion/MCP documentation and temporary pages. |
-| `NEBIUS_API_KEY` | Full GLM-5.3 for chat. MiniMax-M3.1-Flash searches the live web through Exa. Preview pages last for this chat. |
-| Nebius key, `NOTION_TOKEN` and `NOTION_PARENT_PAGE_ID` | The same assistant and live search, with verified writes under your chosen Notion parent. |
+| None | Offline assistant with a persistent local to-do list. Research rehearsal uses recorded sources and temporary simulated pages. |
+| `NEBIUS_API_KEY` | Full GLM-5.3 for chat. MiniMax-M3.1-Flash searches the live web through Exa’s hosted MCP. Preview pages are simulated and last for this chat. |
+| `NEBIUS_API_KEY` and `NOTION_PARENT_PAGE_ID` | Live mode. Loopy uses Notion’s official hosted MCP to work with direct children of the configured parent page. |
 
-For hosted use, copy `.env.example` to `.env` and fill in the relevant values, or pass `--env-file PATH` to use an existing file. With a key configured you can still select temporary pages with `loopy --mode preview`. [Live setup and four-minute demo](docs/notion-research-demo.md)
+For hosted use, copy `.env.example` to `.env` or pass `--env-file PATH` to use an existing file. For live pages, run `loopy notion login` and authorize Loopy in your default browser. The terminal, browser and research CLI reuse that sign-in. Web-only research works before sign-in in both hosted modes. To practice with temporary pages, run `loopy --mode preview`. [Live setup and four-minute demo](docs/notion-research-demo.md)
 
 To use a model on your own machine, point Loopy at an OpenAI-compatible server, for example `loopy --model qwen3:8b --base-url http://localhost:11434/v1`. You can also pass a PydanticAI model such as `--model openai:<model-name>` with that provider's credentials. [PydanticAI model names](https://ai.pydantic.dev/models/)
 

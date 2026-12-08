@@ -15,14 +15,11 @@ import httpx
 from mcp import ClientSession, StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from loopy.research.errors import ResearchSetupRequired, ResearchToolError
 from loopy.research.notion_mcp import check_search, checked_markdown, checked_text, page_uuid, title_query
 
 EXA_URL = "https://mcp.exa.ai/mcp"
 TIMEOUT = timedelta(seconds=45)
-
-
-class ResearchToolError(RuntimeError):
-    """An external tool could not finish its part of the run."""
 
 
 def _text(result, separator: str = "\n") -> str:
@@ -84,26 +81,32 @@ def _exa_sources(text: str, limit: int) -> list[dict]:
     return sources
 
 
-class ResearchTools:
-    def __init__(self, notion: ClientSession, exa: ClientSession | None, *, live_search: bool = False):
-        self.notion = notion
-        self.exa = exa
-        self.live_search = live_search
+class ExaWebSearch:
+    """Web research uses Exa independently of the user's Notion connection."""
 
     async def search(self, query: str, limit: int = 3) -> list[dict]:
         query = check_search(query, limit)
-        if self.exa is None and not self.live_search:
-            result = await _call(self.notion, "search", {"query": query, "limit": limit})
-            return _object(result)["sources"]
-        args = {"query": query, "numResults": limit}
-        if self.exa is None:
-            result = await _web_search(args)
-        else:
-            result = await _call(self.exa, "web_search_exa", args)
+        args = {"query": query, "numResults": limit, "objective": f"Find relevant sources with excerpts that answer: {query}"}
+        result = await _web_search(args)
         sources = _exa_sources(_text(result, separator="\n\n---\n\n"), limit)
         if not sources:
             raise ResearchToolError("Exa returned no usable source excerpts. Try a more specific search.")
         return sources
+
+
+class ResearchTools(ExaWebSearch):
+    """Temporary page tools for rehearsal and preview."""
+
+    def __init__(self, notion: ClientSession, *, live_search: bool = False):
+        self.notion = notion
+        self.live_search = live_search
+
+    async def search(self, query: str, limit: int = 3) -> list[dict]:
+        if self.live_search:
+            return await super().search(query, limit)
+        query = check_search(query, limit)
+        result = await _call(self.notion, "search", {"query": query, "limit": limit})
+        return _object(result)["sources"]
 
     async def publish(self, title: str, markdown: str) -> dict:
         title = checked_text(title, "Title", 240)
@@ -177,23 +180,35 @@ async def _web_search(args: dict):
 
 @asynccontextmanager
 async def connect_tools(mode: str, *, store_path: Path | None = None):
-    """Open a Notion transport for this run. Only web searches connect to Exa."""
+    """Live operations use the vendor's hosted MCP servers, each on first use."""
     if mode not in {"rehearsal", "preview", "live"}:
         raise ValueError("Choose rehearsal, preview or live.")
-    child_env = {}
     if mode == "live":
-        for key in ("NOTION_TOKEN", "NOTION_PARENT_PAGE_ID"):
-            if not os.environ.get(key, "").strip():
-                raise ResearchToolError(f"Set {key} before starting a live run.")
-            child_env[key] = os.environ[key].strip()
+        from .notion_auth import notion_session
+        from .official_notion import OfficialNotionPages
+
+        parent = os.environ.get("NOTION_PARENT_PAGE_ID", "").strip()
+        if not parent:
+            raise ResearchSetupRequired("Set NOTION_PARENT_PAGE_ID to the parent page for live Notion work.")
         try:
-            child_env["NOTION_PARENT_PAGE_ID"] = page_uuid(child_env["NOTION_PARENT_PAGE_ID"])
+            parent = page_uuid(parent)
         except ValueError:
-            raise ResearchToolError("NOTION_PARENT_PAGE_ID must be the demo parent page's UUID.") from None
+            raise ResearchSetupRequired("NOTION_PARENT_PAGE_ID must be the parent page's UUID.") from None
+        async with AsyncExitStack() as stack:
+            session = None
+
+            async def get_session() -> ClientSession:
+                nonlocal session
+                if session is None:
+                    session = await stack.enter_async_context(notion_session())
+                return session
+
+            yield OfficialNotionPages(get_session, parent)
+        return
     args = ["-I", str(Path(__file__).with_name("notion_mcp.py").resolve()), mode]
-    if store_path is not None and mode != "live":
+    if store_path is not None:
         args.append(str(store_path.resolve()))
-    params = StdioServerParameters(command=sys.executable, args=args, env=child_env)
+    params = StdioServerParameters(command=sys.executable, args=args, env={})
     failure = None
     try:
         async with AsyncExitStack() as stack:
@@ -204,7 +219,7 @@ async def connect_tools(mode: str, *, store_path: Path | None = None):
             # Transport task groups wrap exceptions from the caller on teardown.
             # Re-raise outside those groups so the original workflow error reaches the UI.
             try:
-                yield ResearchTools(local, None, live_search=mode != "rehearsal")
+                yield ResearchTools(local, live_search=mode == "preview")
             except Exception as error:
                 failure = error
     except Exception:

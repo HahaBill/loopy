@@ -15,7 +15,7 @@ from .intent import (
 )
 from .models import RehearsalModels
 from .page_authoring import PageRequest, author_page
-from .tools import ResearchToolError
+from .tools import ResearchSetupRequired, ResearchToolError
 from .workflow import BriefResult, PublicationError, ResearchSession
 
 
@@ -668,6 +668,8 @@ class Notebook:
                 raise ValueError("Unsupported Notion page operation.")
             self.session.emit(f"Notion MCP · move page to Trash and verify · {page['title']}")
             saved = await self.session.tools.archive_page(page["id"])
+        except ResearchSetupRequired:
+            raise
         except ResearchToolError as error:
             self.state.page = None
             self.state.matches = []

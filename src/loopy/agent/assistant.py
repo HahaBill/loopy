@@ -17,6 +17,7 @@ from loopy.agent.chat import ModelConversation
 from loopy.agent.models import ModelChoice
 from loopy.agent.tasks import PersonalTasks
 from loopy.research.chat import BriefResult, ResearchChat
+from loopy.research.errors import ResearchSetupRequired
 from loopy.research.intent import (
     PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, DraftSave, full_page_target, lookup_title, match_page_request,
     mentions_notion_save, page_creation_reply, search_and_save, source_choice, unclosed_quote,
@@ -326,7 +327,12 @@ class AssistantSession(ModelConversation):
                         and not (state and state.draft)):
                     direct_answer = previous_direct.text
                 handoff = {"direct_answer": direct_answer} if direct_answer is not None else {}
-                result = await self.research.ask(prompt, emit, role=role, **handoff)
+                try:
+                    result = await self.research.ask(prompt, emit, role=role, **handoff)
+                except ResearchSetupRequired:
+                    if save and direct_answer is not None:
+                        self._previous_direct = previous_direct
+                    raise
                 answer = f"{result.title}\n{result.markdown}"
                 if result.page_url:
                     answer += f"\nPage: {result.page_url}"
