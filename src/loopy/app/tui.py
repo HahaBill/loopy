@@ -234,9 +234,16 @@ class LoopyApp(App[None]):
                     body = f"{label}{page_link}\n\n{body}".rstrip()
             else:
                 body += f"\n\n**Page**  \n`{result.page_url}`"
+        reply = AssistantMessage(body)
+        start = reply
         if result.title and not body.startswith(f"# {result.title}\n"):
-            await messages.mount(Static(terminal_text(result.title, "bold")))
-        await messages.mount(AssistantMessage(body))
+            start = Static(terminal_text(result.title, "bold"))
+            await messages.mount(start)
+        await messages.mount(reply)
+        if any(event.startswith("Notion MCP · read page ·") for event in events):
+            # A long page should open at its beginning, even in a narrow browser tab.
+            messages.release_anchor()
+            start.scroll_visible(animate=False, top=True)
 
     async def research_turn(self, prompt: str, messages: VerticalScroll) -> None:
         explicit = prompt.split(maxsplit=1)[0] == "/research"

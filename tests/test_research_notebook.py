@@ -202,6 +202,63 @@ def test_notion_specialist_cannot_send_a_page_query_to_web_search():
     asyncio.run(run())
 
 
+def test_show_all_notes_after_multiple_matches_uses_the_chosen_page():
+    async def run():
+        pages = MemoryPages()
+        await pages.publish("Burger A", "First")
+        second = await pages.publish("Burger B", "Second\n\nMore information.")
+        book = notebook(pages)
+        await book.run("Find Burger in Notion")
+        assert "result number" in (await book.run("Print out the full contents in this chat")).markdown
+        result = await book.run("2")
+        assert result.page_id == second["id"] and result.markdown == "Second\n\nMore information."
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(("save_request", "all_content"), [
+    ("Create a new Notion page and put all the information there", True),
+    ("Save your last answer to Notion as Excerpt", False),
+])
+def test_copy_after_a_focused_question_distinguishes_page_and_excerpt(save_request, all_content):
+    async def run():
+        pages = MemoryPages()
+        body = "## Recipe\n\nUse two buns.\n\n## Source limits\n\nTimings are approximate."
+        source = await pages.publish("Burger", body)
+        book = notebook(pages, state=NotebookState(page={**source, "title": "Burger"}))
+        answer = await book.run("What does that page say about timings?")
+        assert answer.markdown == "Timings are approximate."
+        saved = await book.run(save_request)
+        assert saved.page_id and saved.page_id != source["id"]
+        assert saved.markdown == (body if all_content else answer.markdown)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("confirm", [True, False])
+def test_new_page_proposal_from_a_read_only_handoff_requires_confirmation(confirm):
+    async def run():
+        pages = MemoryPages()
+        pages.publish = AsyncMock(wraps=pages.publish)
+        prior = BriefResult("Reading notes", "Previously returned body.")
+        models = SimpleNamespace(act=AsyncMock(return_value=choice("propose_new_page")), summarize=AsyncMock())
+        book = notebook(pages, models, NotebookState(draft=prior))
+        offer = await book.run("A fresh Notion page for this would be handy.", role="notion")
+        assert prior.title in offer.markdown and "yes" in offer.markdown and not offer.page_id
+        assert "propose_new_page" in {s["function"]["name"] for s in models.act.await_args.args[1]}
+        pages.publish.assert_not_awaited()
+        if not confirm:
+            await book.run("Show that page")
+        reply = await book.run("Yes")
+        if confirm:
+            pages.publish.assert_awaited_once_with(prior.title, prior.markdown)
+            assert reply.page_id and (await book.run("Yes")).page_id == reply.page_id
+        else:
+            pages.publish.assert_not_awaited()
+
+    asyncio.run(run())
+
+
 def test_explicit_web_search_with_selected_page_passes_original_request_to_research():
     async def run():
         page = {"id": "existing", "title": "Demo verification", "url": "memory://notion/existing"}

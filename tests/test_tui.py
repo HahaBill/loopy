@@ -193,6 +193,36 @@ def test_live_save_confirmation_shows_the_same_link_without_reprinting_the_repor
     asyncio.run(scenario())
 
 
+def test_long_notion_read_starts_at_the_title_and_the_next_reply_scrolls_into_view(monkeypatch):
+    from loopy.research.chat import BriefResult
+
+    page = BriefResult("Best Burger Recipe for Two",
+                       "## Ingredients\n\n" + "\n\n".join(f"Recipe step {n}." for n in range(45)),
+                       "https://www.notion.so/81046dc0b61a4e4f93ad1db3459f23d0", "page-id")
+
+    async def reply(prompt, emit):
+        if prompt == "Can you show the notes here":
+            emit(f"Notion MCP · read page · {page.title}")
+            return page
+        return BriefResult("", "Your next reply.")
+
+    async def scenario():
+        app = offline_app()
+        app.mode = "live"
+        monkeypatch.setattr(app.session, "ask", reply)
+        async with app.run_test(size=(48, 24)) as pilot:
+            await send(app, pilot, "Can you show the notes here")
+            messages = app.query_one("#messages", VerticalScroll)
+            title = next(w for w in messages.children if type(w) is Static and str(w.content) == page.title)
+            assert messages.region.y <= title.region.y < messages.region.bottom
+            assert app.query_one(AssistantMessage).source.endswith(page.markdown)
+            await send(app, pilot, "Thank you")
+            assert app.query(AssistantMessage).last().is_on_screen
+            assert messages.scroll_y == messages.max_scroll_y
+
+    asyncio.run(scenario())
+
+
 def test_new_chat_clears_the_conversation():
     async def scenario() -> None:
         app = offline_app()

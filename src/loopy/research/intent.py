@@ -20,10 +20,10 @@ _DETERMINER = r"(?:the|this|that|these|those|your|my|our)"
 _DRAFT_NOUN = (rf"(?:{_DETERMINER}\s+)?(?:(?:latest|last|current|previous|preceding|above|revised)\s+)?"
                r"(?:research(?:\s+(?:brief|draft|report|findings|results?))?|recipe|draft|report|results?|findings|brief|"
                r"answer|response|explanation|revision|rewrite)(?:\s+above)?")
-_CONTENT_NOUN = r"(?:information|info|content|material|details|text)"
-_DEICTIC = (rf"(?:(?:the|this|that|these|those|your)\s+(?:(?:above|preceding|previous)\s+)?{_CONTENT_NOUN}"
+_CONTENT_NOUN = r"(?:information|info|contents?|material|details|text|notes)"
+_DEICTIC = (rf"(?:(?:all(?:\s+of)?\s+)?(?:the|this|that|these|those|your)\s+(?:(?:above|preceding|previous)\s+)?{_CONTENT_NOUN}"
             rf"(?:\s+above)?|{_CONTENT_NOUN}\s+above|(?:the\s+)?above|"
-            r"what\s+you\s+(?:just\s+)?(?:explained|wrote|shared|said)|it|that|this)")
+            r"what\s+you\s+(?:just\s+)?(?:explained|wrote|shared|said)|everything|all\s+of\s+(?:it|that|this)|it|that|this)")
 _REFERENCE = rf"(?:{_DRAFT_NOUN}(?:\s+and\s+{_DRAFT_NOUN})?|{_DEICTIC})"
 _ACKNOWLEDGMENT = (r"(?:(?:amazing|great|awesome|perfect|excellent|okay|ok|yes|thanks|thank you|hey|hi|hello)"
                    r"(?:\s+loopy)?[,!.\s]+)?")
@@ -39,9 +39,10 @@ _SAVE_START = re.compile(
 # the answer in the next. Leave quoted examples and instructions about saving alone.
 _READER_CONTEXT = re.compile(
     _ACKNOWLEDGMENT + r"i(?:\s+(?:want|need|plan|hope|intend|would\s+like)\s+to|['’]d\s+like\s+to|['’]ll)"
-    r"\s+(?:learn|study|read|review|revisit|use|listen\s+to|practice|go\s+over)\s+"
-    r"(?:it|this|that|these|those)\b(?:\s+(?:on|at|for|during|before|after|when|later|again|tonight|tomorrow)"
-    r"\b(?:\s+(?!(?:but|so|if|unless|example|prompt|quote|instruction)\b)[\w'’-]+){0,16})?[.!]\s+", re.I,
+    r"\s+(?:learn|study|read|review|revisit|use|listen\s+to|practice|go\s+over)\b"
+    r"(?:\s+(?:it|this|that|these|those)\b)?(?:\s+(?:on|at|for|during|before|after|when|later|again|tonight|tomorrow)"
+    r"\b(?:\s+(?!(?:but|so|if|unless|example|prompt|quote|instruction)\b)[\w'’-]+){0,16})?"
+    r"(?:[.!]\s+|,\s*(?=(?:can|could|would|will)\s+you\b))", re.I,
 )
 _NOTION = (r"(?:to|in|into|on)\s+(?:(?:my|our|the|a)\s+)?(?:new\s+)?"
            r"(?:notion(?:\s+pages?)?|page\s+in\s+notion)\b")
@@ -84,6 +85,7 @@ def source_choice(text: str) -> str:
 class DraftSave:
     reference: str
     title: str
+    create_new: bool = False
 
     @property
     def refers_to_last_reply(self) -> bool:
@@ -105,8 +107,8 @@ def match_page_request(command: str, *, allow_implicit: bool = False) -> DraftSa
     start = _REQUEST_PREFIX.match(command, context.end() if context else 0).end()
     creation = match_create_page(command[start:])
     if creation:
-        if creation.title and creation.markdown is None and (body := _PAGE_REFERENCE.fullmatch(creation.instructions)):
-            return DraftSave(body["reference"], creation.title)
+        if creation.markdown is None and (body := _PAGE_REFERENCE.fullmatch(creation.instructions)):
+            return DraftSave(body["reference"], creation.title, create_new=True)
         return creation
     matched = _SAVE_START.match(command, start)
     if not matched:
@@ -198,6 +200,23 @@ def lookup_title(command: str) -> str | None:
         if match := re.fullmatch(pattern, command, re.I | re.S):
             return match[1]
     return None
+
+
+_DISPLAY_PAGE = re.compile(
+    r"(?:show|display|print(?:\s+out)?|paste|read|open|fetch|retrieve)\s+(?:(?:me|us)\s+)?"
+    r"(?:(?:all(?:\s+of)?\s+)?(?:(?:the|this|that|these|those|its)\s+)?"
+    r"(?:(?:whole|entire|complete|full|saved|selected|current)\s+)?(?:notion\s+)?"
+    r"(?:notes?|contents?|text|document|page(?:\s+(?:contents?|text))?)|it|them|everything)"
+    r"(?:\s+(?:of|from)\s+(?P<target>.+))?", re.I,
+)
+
+
+def full_page_target(command: str) -> str | None:
+    """An empty target means display the selected page, preserving its full Markdown."""
+    command = re.sub(r"(?:\s+(?:here|verbatim|in full|in (?:this |the )?chat|please))*[?!.]*$",
+                     "", command.strip(), flags=re.I)
+    match = _DISPLAY_PAGE.fullmatch(command)
+    return (match["target"] or "") if match else None
 
 
 _YES = r"(?:yes|yeah|yep|sure|ok(?:ay)?)"

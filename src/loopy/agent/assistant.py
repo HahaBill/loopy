@@ -18,7 +18,7 @@ from loopy.agent.models import ModelChoice
 from loopy.agent.tasks import PersonalTasks
 from loopy.research.chat import BriefResult, ResearchChat
 from loopy.research.intent import (
-    PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, DraftSave, lookup_title, match_page_request,
+    PRIVATE_SOURCE, SAVE_CLARIFICATION, SEARCH, DraftSave, full_page_target, lookup_title, match_page_request,
     mentions_notion_save, page_creation_reply, search_and_save, source_choice, unclosed_quote,
 )
 from loopy.research.models import DEFAULT_TEACHER, NEBIUS_URL
@@ -113,6 +113,8 @@ def _lookup_role(command: str, state: NotebookState | None, *, previous_direct: 
         return "web"
     if previous_direct or not state or not (state.page or state.matches):
         return ""
+    if full_page_target(command) is not None:
+        return "notion"
     if _PAGE_QUESTION.search(command) and _PAGE_WORDS.search(command):
         return "notion"
     if _PAGE_ACTION.match(command) and _CURRENT_PAGE.search(command):
@@ -202,7 +204,7 @@ class AssistantSession(ModelConversation):
             previous_direct, self._previous_direct = self._previous_direct, None
             state = self.research.notebook
             command = _POLITE.sub("", prompt.lstrip())
-            has_content = bool((state and state.draft) or (previous_direct and previous_direct.savable))
+            has_content = bool((state and (state.draft or state.reading)) or (previous_direct and previous_direct.savable))
             page_request = match_page_request(command, allow_implicit=has_content)
             save = page_request if isinstance(page_request, DraftSave) else None
             if not isinstance(page_request, PageRequest):
@@ -278,6 +280,7 @@ class AssistantSession(ModelConversation):
                     answer = (response.text or "").strip()
                     if state:
                         state.source_topic = None
+                        state.reading = None
                     self.memory.remember_run(prompt, answer, [request, response])
                     # Local task/status replies and source-selection questions are never page content.
                     savable = not (_GREETING.fullmatch(command) or page_reply
@@ -317,6 +320,11 @@ class AssistantSession(ModelConversation):
                     self.research.memory.remember(previous_direct.prompt, previous_direct.text)
                 label = "web research" if role == "web" else "Notion"
                 emit(f"Delegated to the {label} worker · {self.research.student_name}")
+                # An unclassified Notion request can propose saving the answer. A proposal
+                # carries no permission to publish until the user confirms it.
+                if (role == "notion" and not page_request and not pair and previous_direct and previous_direct.savable
+                        and not (state and state.draft)):
+                    direct_answer = previous_direct.text
                 handoff = {"direct_answer": direct_answer} if direct_answer is not None else {}
                 result = await self.research.ask(prompt, emit, role=role, **handoff)
                 answer = f"{result.title}\n{result.markdown}"
@@ -325,6 +333,8 @@ class AssistantSession(ModelConversation):
                 if result.page_id:
                     answer += f"\nPage ID: {result.page_id}"
             else:
+                if state and not clarifying_answer:
+                    state.reading = None
                 self._previous_direct = previous_direct if clarifying_answer else _DirectReply(prompt, answer)
                 result = BriefResult("", answer)
             self.memory.remember_run(prompt, answer, [request, ModelResponse(parts=[TextPart(answer)])])

@@ -56,6 +56,8 @@ For a **one-turn** version, say **“Find me a great burger recipe for two, save
 
 Other page requests work in the same chat. Try `Find Saturday burgers in Notion` or `Add “Serve with slaw” to that page`. Page search matches the titles of the configured parent’s direct children. A question about a specific page retrieves its contents. `Archive that page` moves the selected page to Trash. If the connection drops during a write, inspect the destination before retrying. [Notion Trash behavior](https://developers.notion.com/reference/trash-page)
 
+After finding the page, ask “Can you show the notes here?” to read the whole page in chat. If the search found several pages, choose one by number. Follow with “Could you create a new Notion page and put all of the information there?” Loopy copies the full page, including its source links, and opens the saved copy by ID to check it. If you leave out the title, the copy is called **Copy of Saturday burgers**.
+
 For a class presentation, try the same flow with a study question. Start with “I'm new to machine learning. Use everyday language and give me an example I can work through on paper.” Then ask “Research how a perceptron works for my AI class.” Read the worked example together, then say “Save your findings in my Notion page, call it AI COMS4701: Perceptron as a title of the page.” Open the returned link. An immediate “Yes, create it” returns the same verified page. You can also revise an ordinary chat answer and say “Save your last answer to Notion as Study notes” to keep the revision.
 
 You can suggest the title in a separate sentence after the lesson.

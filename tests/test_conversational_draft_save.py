@@ -27,6 +27,8 @@ COMMUTE_REQUEST = ("Great, I want to learn it on my way to work. Could you save 
                    'Maybe call it "AI topic: Perceptron"')
 CREATE_WITH_PRIOR_CONTENT = ("Awesome, I want to learn this later on my Notion. Can you create a new Notion "
                              'page titled with "AI topic: Perceptron" and put the information there?')
+SHOW_NOTES = "Can you show the notes here"
+COPY_NOTES = "Awesome, I want to learn later, could you create a new Notion page and put all of the information there?"
 DRAFT = BriefResult("Learning rule", "## Findings\n\nUpdate the weights after a mistake. [Source](https://example.org/paper)")
 REVISION = "## Explanation\n\nA perceptron adjusts its weights after a wrong prediction."
 
@@ -130,6 +132,70 @@ def test_save_uses_the_last_assistant_answer_without_a_research_draft(chat, requ
         pages.find_pages.assert_not_awaited()
         draft.assert_not_awaited()
         student.act.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("decision", ["web", "notion", "prose"])
+def test_show_notes_then_copy_the_whole_selected_page(chat, decision):
+    start, pages, draft, student = chat
+
+    async def run():
+        session = start(decision)
+        await session.ask(QUERY, lambda _: None)  # Earlier research should never replace the page.
+        title = "Best Burger Recipe for Two"
+        body = "## Ingredients\n\n- 2 buns\n\n## Directions\n\nToast them.\n\n## Notes\n\n[Source](https://example.org)"
+        page = await pages.publish(title, body)
+        pages.publish.reset_mock()
+        found = await session.ask(f"Find {title} in Notion", lambda _: None)
+        assert page["url"] in found.markdown
+        shown = await session.ask(SHOW_NOTES, lambda _: None)
+        assert (shown.page_id, shown.markdown) == (page["id"], body)
+        saved = await session.ask(COPY_NOTES, lambda _: None)
+        assert saved.page_id and saved.page_id != page["id"]
+        assert (saved.title, saved.markdown) == (f"Copy of {title}", body)
+        pages.publish.assert_awaited_once_with(saved.title, body)
+        assert [c.args[0] for c in pages.read_page.await_args_list] == [page["id"], saved.page_id]
+        draft.assert_awaited_once_with(QUERY)
+        assert all("select_passages" not in [s["function"]["name"] for s in c.args[1]]
+                   for c in student.act.await_args_list)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("source", ["research", "answer", "none"])
+def test_titleless_new_page_takes_its_body_from_the_preceding_turn(chat, source):
+    start, pages, _, _ = chat
+
+    async def run():
+        session = start("notion")
+        if source == "research":
+            await session.ask(QUERY, lambda _: None)
+        elif source == "answer":
+            await session.ask("How does a perceptron learn?", lambda _: None)
+        saved = await session.ask(COPY_NOTES, lambda _: None)
+        if source == "none":
+            assert not saved.page_id and saved.title == "Which information should I use?"
+            pages.publish.assert_not_awaited()
+        else:
+            assert saved.title and saved.page_id and saved.markdown == (DRAFT.markdown if source == "research" else REVISION)
+            pages.publish.assert_awaited_once_with(saved.title, saved.markdown)
+
+    asyncio.run(run())
+
+
+def test_request_for_another_new_page_copies_the_published_research(chat):
+    start, pages, draft, _ = chat
+
+    async def run():
+        session = start()
+        await session.ask(QUERY, lambda _: None)
+        original = await session.ask("Save the research brief to Notion as Reading list", lambda _: None)
+        copy = await session.ask(COPY_NOTES, lambda _: None)
+        assert original.page_id and copy.page_id and copy.page_id != original.page_id
+        assert copy.title == "Copy of Reading list" and copy.markdown == original.markdown == DRAFT.markdown
+        assert (await session.ask("Yes, create it", lambda _: None)).page_id == copy.page_id
+        assert pages.publish.await_count == 2 and draft.await_count == 1
 
     asyncio.run(run())
 

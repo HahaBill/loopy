@@ -17,8 +17,18 @@ from loopy.research.page_authoring import PageRequest
 ])
 def test_existing_content_reference_resolves_to_a_save(command, reference, title):
     request = match_page_request(command)
-    assert request == DraftSave(reference, title)
+    assert isinstance(request, DraftSave) and (request.reference, request.title) == (reference, title)
     assert request.bare_reference and request.refers_to_last_reply
+
+
+@pytest.mark.parametrize("command", [
+    "Awesome, I want to learn later, could you create a new Notion page and put all of the information there?",
+    "Make a new page in Notion using all of the information above.",
+    "Create a new Notion page with everything.",
+])
+def test_explicit_new_page_can_take_its_title_and_content_from_context(command):
+    save = match_page_request(command)
+    assert isinstance(save, DraftSave) and save.create_new and save.bare_reference and not save.title
 
 
 @pytest.mark.parametrize(("body", "names_answer"), [
