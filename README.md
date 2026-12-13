@@ -274,7 +274,7 @@ The study:
 - Costs are list prices on the day of each run. At cached-input prices, renting GPT-6.2 Sol or Qwen3.8-27B directly was cheaper than either form of their help.
 - Raw trajectories, notes and most functions are private because of AppWorld's license. The stage 1 analysis script checks rows against them and cannot be rerun from a public clone.
 - Stage 3c's protocol was drafted on the day of its run and committed with the results. Its header still reads as a draft.
-- Open issues in the harness code are listed in [`experiments/stage1/OPEN_REVIEW_FINDINGS.md`](experiments/stage1/OPEN_REVIEW_FINDINGS.md).
+- Open issues in the harness code are listed in [`experiments/stage1/OPEN_REVIEW_FINDINGS.md`](experiments/stage1/OPEN_REVIEW_FINDINGS.md) and [`experiments/stage3/OPEN_REVIEW_FINDINGS.md`](experiments/stage3/OPEN_REVIEW_FINDINGS.md).
 
 The assistant:
 

@@ -539,9 +539,10 @@ def main() -> int:
     from_trajectories = ("first_error_inside", "first_error_outside", "called_on_step_one",
                          "called_on_step_one_passed", "never_called")
     glm_errors = function_run_errors(runs_a, FOUR, a_scen, raw if have_raw else None)
+    # The folders can exist without the function runs in them (the archive of solo runs that teammates restore has
+    # only the solo trajectories). Recount only when every function run's trajectory is there.
+    have_raw = have_raw and glm_errors["trajectories_missing"] == 0
     if have_raw:
-        if glm_errors["trajectories_missing"]:
-            raise Mismatch(f"{glm_errors['trajectories_missing']} of GLM's function-run trajectories are missing")
         counts_path.write_text(json.dumps({
             "what": "Counts that need the private trajectories (AppWorld's license keeps them out of the repository). "
                     "compute.py rewrites the GLM entry whenever the trajectories are on the machine, and reads it "
@@ -549,6 +550,7 @@ def main() -> int:
             "glm": {name: glm_errors[name] for name in from_trajectories},
             "sol": SOL_FIRST_ERROR_SPLIT}, indent=1) + "\n", encoding="utf-8", newline="\n")
     else:
+        glm_errors = function_run_errors(runs_a, FOUR, a_scen, None)
         glm_errors.update(json.loads(counts_path.read_text(encoding="utf-8"))["glm"])
     glm_errors.pop("trajectories_missing", None)  # so data.json is the same with and without the private files
     if glm_errors["first_error_inside"] + glm_errors["first_error_outside"] != glm_errors["with_error"]:

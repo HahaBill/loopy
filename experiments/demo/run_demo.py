@@ -103,6 +103,13 @@ def main() -> int:
             raise SystemExit(f"unknown model {key!r}; the config has {sorted(specs)}")
     if args.judge in [teacher_key, *student_keys]:
         raise SystemExit("the judge must be neither the teacher nor a student of the run")
+    for key in [teacher_key, *student_keys] + ([args.judge] if args.judge != "none" else []):
+        entry = config["models"][key]
+        if not all(isinstance(entry.get(field), (int, float)) and entry[field] > 0
+                   for field in ("usd_per_mtok_in", "usd_per_mtok_out")):
+            # Without its prices a model's requests would cost $0 on our books and never reach the --max-usd stop.
+            raise SystemExit(f"model {key!r} has no usd_per_mtok_in and usd_per_mtok_out in {args.config}; "
+                             "a run cannot be capped without its prices")
     if any(kind not in FAMILIES for kind in kinds):
         raise SystemExit(f"--kinds takes names from {FAMILIES}")
 

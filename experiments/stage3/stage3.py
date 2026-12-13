@@ -497,8 +497,8 @@ def preflight(ping: bool) -> list[str]:
     if not default_appworld_python().exists():
         problems.append(f"no AppWorld environment at {default_appworld_python()}: see 'Experiments on AppWorld' "
                         "in README.md")
-    if not (REPO_ROOT / "data").exists():
-        problems.append("no AppWorld data folder: run `.venv-appworld/bin/appworld download data --root .`")
+    if not all((REPO_ROOT / "data" / part).is_dir() for part in ("tasks", "base_dbs")):  # data/ has our README too
+        problems.append("no AppWorld data in data/: run `.venv-appworld/bin/appworld download data --root .`")
     for student in STUDENTS:
         problems += [f"solo runs: {reason}" for reason in arm_reasons(solo_rows(scenarios), "small_alone", student,
                                                                        scenarios)]

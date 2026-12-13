@@ -161,7 +161,7 @@ def fig_teachers(d: dict) -> None:
     a.set_xlim(-2, 102)
     ps.percent_axis(a.xaxis)
     ps.vgrid(a)
-    a.set_xlabel(rf"Share of the same {F['units']} failed tasks fixed")
+    a.set_xlabel(r"Share of failed tasks fixed")
     a.set_title(r"(a) What each teacher's help fixed", loc="left", fontsize=7.5)
     handles = [Line2D([], [], color=ps.FORM[f][0], marker=ps.FORM[f][1], ls="none", ms=3.8, label=ps.FORM[f][2])
                for f in ("function", "note", "control")]
