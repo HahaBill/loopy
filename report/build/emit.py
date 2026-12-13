@@ -696,10 +696,10 @@ def model_ids_table(d: dict) -> str:
 
 
 def write_all(d: dict, report: Path) -> None:
-    (report / "numbers.tex").write_text(numbers(d), encoding="utf-8")
+    (report / "numbers.tex").write_text(numbers(d), encoding="utf-8", newline="\n")
     tables = report / "tables"
     tables.mkdir(exist_ok=True)
     for name, fn in (("models", models_table), ("prereg", prereg_table), ("errors", errors_table),
                      ("teachers_per_student", per_student_table), ("glm_students", glm_students_table),
                      ("stages", stages_table), ("model_ids", model_ids_table)):
-        (tables / f"{name}.tex").write_text(fn(d), encoding="utf-8")
+        (tables / f"{name}.tex").write_text(fn(d), encoding="utf-8", newline="\n")

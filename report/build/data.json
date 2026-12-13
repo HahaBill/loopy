@@ -1674,7 +1674,7 @@
    "never_called": 7,
    "passed": 155,
    "runs": 184,
-   "trajectory_counts_from_record": true,
+   "trajectories_missing": 0,
    "with_error": 53,
    "within_three_steps": 127
   },
@@ -3075,7 +3075,6 @@
   },
   "units": 122
  },
- "generated": "2026-12-13T12:13:21-05:00",
  "ledger": {
   "by_provider": {
    "nebius.com": 123.87715500000012,

@@ -26,7 +26,6 @@ import json
 import statistics
 import sys
 from collections import Counter
-from datetime import datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -548,7 +547,7 @@ def main() -> int:
                     "compute.py rewrites the GLM entry whenever the trajectories are on the machine, and reads it "
                     "when they are not.",
             "glm": {name: glm_errors[name] for name in from_trajectories},
-            "sol": SOL_FIRST_ERROR_SPLIT}, indent=1) + "\n", encoding="utf-8")
+            "sol": SOL_FIRST_ERROR_SPLIT}, indent=1) + "\n", encoding="utf-8", newline="\n")
     else:
         glm_errors.update(json.loads(counts_path.read_text(encoding="utf-8"))["glm"])
         glm_errors["trajectory_counts_from_record"] = True
@@ -750,7 +749,6 @@ def main() -> int:
         by_provider[row["provider"]] += row["usd"]
 
     data = {
-        "generated": datetime.now().astimezone().isoformat(timespec="seconds"),
         "display": DISPLAY,
         "strength": strength,
         "stage1": {"lower": pooled_rates(s1_low, s1_scen), "upper": pooled_rates(s1_up, s1_scen),
@@ -807,7 +805,8 @@ def main() -> int:
         "weak_harm": {k: rec_a["per_student"][k]["harm"] for k in WEAK},
     }
     text = json.dumps(data, indent=1, sort_keys=True)
-    (REPORT / "build" / "data.json").write_text(text, encoding="utf-8")
+    # No timestamp and Unix line ends: running this again on unchanged rows leaves every file byte for byte the same.
+    (REPORT / "build" / "data.json").write_text(text + "\n", encoding="utf-8", newline="\n")
 
     import emit  # report/build/emit.py: numbers.tex and the tables, from data.json only
     emit.write_all(json.loads(text), REPORT)
