@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+<title id="title">Context Engineering</title>
+<desc id="desc">Loopy assigns GLM-5.3 a total of 72,200 tokens. The single bar is proportional: 66,500 input, a 3,500-token safety buffer, and a normal 2,200-token reply reserve. Within input, older turns become a rolling summary and recent turns that fit stay verbatim, together with the current request, instructions and tools. MiniMax-M3.1-Flash uses 15,200 input tokens, an 800-token buffer and 2,200 reserved for a reply.</desc>
+<defs><clipPath id="bar"><rect x="100" y="364" width="1400" height="137" rx="15"/></clipPath></defs>
+<rect x="0" y="0" width="1600" height="900" rx="0" fill="#FDFDFB"/>
+<g font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<g id="slide-title">
+  <text x="98" y="167" text-anchor="start" font-size="85" font-weight="620" letter-spacing="-3.7" fill="#202224">Context engineering</text>
+</g>
+<g id="model">
+  <text x="101" y="322" text-anchor="start" font-size="48" font-weight="585" letter-spacing="-1.9" fill="#202224">GLM-5.3</text>
+  <text x="1500" y="319" text-anchor="end" font-size="32" font-weight="440" letter-spacing="-0.45" fill="#52575A">72,200-token Loopy budget</text>
+</g>
+<g id="token-budget" clip-path="url(#bar)">
+<rect x="100" y="364" width="1289.4736842105262" height="137" rx="0" fill="#202224"/>
+<rect x="1389.4736842105262" y="364" width="67.86703601108033" height="137" rx="0" fill="#94AFB8"/>
+<rect x="1457.3407202216065" y="364" width="42.659279778393355" height="137" rx="0" fill="#D4D7D8"/>
+</g>
+<g id="input">
+  <text x="134" y="425" text-anchor="start" font-size="44" font-weight="560" letter-spacing="-1" fill="#FDFDFB">66,500 shared input tokens</text>
+  <text x="136" y="473" text-anchor="start" font-size="29" font-weight="425" letter-spacing="-0.3" fill="#F0F1F2">Older turns summarized · Recent turns verbatim · Current request and tools</text>
+</g>
+<g id="buffer">
+  <path d="M1423.41 508V528H1177V546" fill="none" stroke="#82888A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1177" y="591" text-anchor="middle" font-size="36" font-weight="550" letter-spacing="-0.8" fill="#202224">3,500 buffer</text>
+  <text x="1177" y="629" text-anchor="middle" font-size="24" font-weight="440" letter-spacing="-0.2" fill="#52575A">5% of input budget</text>
+</g>
+<g id="reply">
+  <path d="M1478.67 508V546" fill="none" stroke="#82888A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="1500" y="591" text-anchor="end" font-size="36" font-weight="550" letter-spacing="-0.8" fill="#202224">2,200 reply</text>
+</g>
+<g id="worker-budget">
+  <text x="101" y="765" text-anchor="start" font-size="31" font-weight="580" letter-spacing="-0.8" fill="#202224">MiniMax-M3.1-Flash</text>
+  <text x="420" y="765" text-anchor="start" font-size="31" font-weight="425" letter-spacing="-0.3" fill="#52575A">15,200 input   ·   800 buffer   ·   2,200 reply</text>
+</g>
+</g>
+</svg>
