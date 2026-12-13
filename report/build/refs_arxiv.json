@@ -1,0 +1,182 @@
+[
+ {
+  "id": "2305.05176",
+  "title": "FrugalGPT: How to Use Large Language Models While Reducing Cost and Improving Performance",
+  "author": "Chen",
+  "key": "chen2023frugalgpt"
+ },
+ {
+  "id": "2606.15390",
+  "title": "Not All Skills Help: Measuring and Repairing Agent Knowledge",
+  "author": "Wang",
+  "key": "wang2026not"
+ },
+ {
+  "id": "2505.09388",
+  "title": "Qwen3 Technical Report",
+  "author": "Yang",
+  "key": "yang2025qwen"
+ },
+ {
+  "id": "2409.07429",
+  "title": "Agent Workflow Memory",
+  "author": "Wang",
+  "key": "wang2024agent"
+ },
+ {
+  "id": "2608.11338",
+  "title": "Better, Faster, Stronger: Programmatic Skill Learning Best Reduces Agent Cost",
+  "author": "Huang",
+  "key": "huang2026better"
+ },
+ {
+  "id": "2608.04828",
+  "title": "Skill-Use: Can LLMs Actually Use Skills in Agentic Harnesses?",
+  "author": "Han",
+  "key": "han2026skill"
+ },
+ {
+  "id": "2609.29154",
+  "title": "A Wrong Turn Does Not Ruin the Journey: Deviation-Guided Skill Self-Evolution for LLM Agents",
+  "author": "Feng",
+  "key": "feng2026wrong"
+ },
+ {
+  "id": "2610.19148",
+  "title": "Program Learning with Verifiable Rewards: Distilling Expert Traces into Programs",
+  "author": "Bhat",
+  "key": "bhat2026program"
+ },
+ {
+  "id": "2210.03629",
+  "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+  "author": "Yao",
+  "key": "yao2022react"
+ },
+ {
+  "id": "2305.16291",
+  "title": "Voyager: An Open-Ended Embodied Agent with Large Language Models",
+  "author": "Wang",
+  "key": "wang2023voyager"
+ },
+ {
+  "id": "0802.2832",
+  "title": "Rent, Lease or Buy: Randomized Algorithms for Multislope Ski Rental",
+  "author": "Lotker",
+  "key": "lotker2008rent"
+ },
+ {
+  "id": "2506.14728",
+  "title": "AgentDistill: Training-Free Agent Distillation with Generalizable MCP Boxes",
+  "author": "Qiu",
+  "key": "qiu2025agentdistill"
+ },
+ {
+  "id": "2611.13144",
+  "title": "Teaching the Harness: Student-Aware Skill Transfer for LLM Agents",
+  "author": "Liu",
+  "key": "liu2026teaching"
+ },
+ {
+  "id": "2610.33024",
+  "title": "Evolving to Match Capabilities: Improving Harness Self-Evolution via Skill Adaptation",
+  "author": "Yang",
+  "key": "yang2026evolving"
+ },
+ {
+  "id": "2609.32274",
+  "title": "When Does a Skill Add Value? Task-Conditional Gain Prediction for Selective Skill Use",
+  "author": "Xu",
+  "key": "xu2026does"
+ },
+ {
+  "id": "2305.17126",
+  "title": "Large Language Models as Tool Makers",
+  "author": "Cai",
+  "key": "cai2023large"
+ },
+ {
+  "id": "2510.04618",
+  "title": "Agentic Context Engineering: Evolving Contexts for Self-Improving Language Models",
+  "author": "Zhang",
+  "key": "zhang2025agentic"
+ },
+ {
+  "id": "2608.27911",
+  "title": "TACIT-Switch: Cost-Aware Model Escalation for LLM Agents from Censored Supervision",
+  "author": "Lei",
+  "key": "lei2026tacit"
+ },
+ {
+  "id": "2609.40303",
+  "title": "How Much of a Harness Does a Strong Agent Need for Autonomous ML Engineering?",
+  "author": "Brilliantov",
+  "key": "brilliantov2026much"
+ },
+ {
+  "id": "2406.12045",
+  "title": "$\u03c4$-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains",
+  "author": "Yao",
+  "key": "yao2024bench"
+ },
+ {
+  "id": "2407.18901",
+  "title": "AppWorld: A Controllable World of Apps and People for Benchmarking Interactive Coding Agents",
+  "author": "Trivedi",
+  "key": "trivedi2024appworld"
+ },
+ {
+  "id": "2503.19786",
+  "title": "Gemma 3 Technical Report",
+  "author": "Team",
+  "key": "team2025gemma"
+ },
+ {
+  "id": "2610.28914",
+  "title": "D-Skill: Distilling Teacher Knowledge through Agent Skills",
+  "author": "Yuan",
+  "key": "yuan2026d"
+ },
+ {
+  "id": "2611.14019",
+  "title": "Program-Aided Patchable Skill Evolution",
+  "author": "Wang",
+  "key": "wang2026program"
+ },
+ {
+  "id": "2609.26863",
+  "title": "Towards Strategy-Level RSI for Skill-Augmented Agents: Learning When to Reuse Skills from Execution Feedback",
+  "author": "Guo",
+  "key": "guo2026towards"
+ },
+ {
+  "id": "2610.02932",
+  "title": "When to Compile a Computer-Use Agent? Measuring Payback and Making Compilation Decisions for Token Efficiency",
+  "author": "Ming",
+  "key": "ming2026to"
+ },
+ {
+  "id": "2611.18624",
+  "title": "Skill Transfer: Adapting Agent Skills from Strong to Weak Agents",
+  "author": "Lan",
+  "key": "lan2026skill"
+ },
+ {
+  "id": "2605.30723",
+  "title": "Skill is Not One-Size-Fits-All: Model-Aware Skill Alignment for LLM Agents",
+  "author": "Yu",
+  "key": "yu2026skill"
+ },
+ {
+  "id": "2609.05587",
+  "title": "Agents' Overreliance on Unreliable Tools",
+  "author": "Yang",
+  "key": "yang2026agents"
+ },
+ {
+  "id": "2508.10925",
+  "title": "gpt-oss-120b & gpt-oss-20b Model Card",
+  "author": "OpenAI",
+  "key": "openai2025gpt"
+ }
+]

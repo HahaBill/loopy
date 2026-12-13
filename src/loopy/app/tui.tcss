@@ -9,12 +9,15 @@
 
 #prompt {
     margin: 0 1 1 1;
+    height: auto;
+    min-height: 3;
+    max-height: 8;
 }
 
 #usage {
-    width: 36;
+    width: 38;
     height: 100%;
-    padding: 1 2;
+    padding: 1;
     background: $panel;
 }
 
@@ -25,6 +28,7 @@ UserMessage {
 }
 
 AssistantMessage {
+    max-width: 104;
     margin: 1 10 0 0;
     padding: 0 1;
     background: $surface;
@@ -35,4 +39,37 @@ ErrorMessage {
     padding: 0 1;
     color: $text-error;
     background: $error 15%;
+}
+
+ResearchTrace {
+    margin: 1 0 0 0;
+    padding: 0 1;
+    color: $text-muted;
+}
+
+ContextMessage {
+    border-left: thick $accent;
+    color: $text;
+}
+
+#welcome {
+    margin: 1 0;
+    padding: 1;
+    border-left: thick $primary;
+}
+
+LoopyApp.narrow #body {
+    layout: vertical;
+}
+
+LoopyApp.narrow #chat {
+    width: 100%;
+    height: 1fr;
+}
+
+LoopyApp.narrow #usage {
+    dock: top;
+    width: 100%;
+    height: auto;
+    padding: 0 1;
 }

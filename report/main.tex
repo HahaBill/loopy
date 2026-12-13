@@ -1,0 +1,986 @@
+% Loopy: final report, COMS E6998-007 (Introduction to LLM Based Generative AI Systems), Columbia, fall 2026.
+% Due Tue Dec 15, 2026. Rubric: structure and format, depth of research, methodology, results and analysis, writing.
+% Template: the ACM Master Article Template (acmart, sigconf), kept at its default layout, fonts and citation style.
+%
+% How this document is built (see report/README.md):
+%   * Every number in the text is a macro from numbers.tex, and every table in tables/ is generated. Both come from
+%     report/build/compute.py, which recounts them from the committed result rows and stops if any differs from the
+%     result files. Never type a result by hand; change the rows or the script.
+%   * Figures in figures/*.pdf come from report/build/figures.py; figures/method.tex is drawn in TikZ.
+%   * AppWorld's license: no task text, note, function or trajectory may appear in this document.
+%   * \todo{...} marks a decision or a piece of text that still needs a teammate. Set \draftfalse to hide them all.
+\documentclass[sigconf,nonacm]{acmart}
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{pifont}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning}
+
+\definecolor{fnBlue}{HTML}{0072B2}
+\definecolor{noteRed}{HTML}{D55E00}
+\definecolor{textGreen}{HTML}{009E73}
+\definecolor{lineGray}{HTML}{8C8C8C}
+\definecolor{inkSoft}{HTML}{5F5F5F}
+\definecolor{failRed}{HTML}{B03A2E}
+\definecolor{passGreen}{HTML}{1E7B4A}
+
+\newif\ifdraft
+\draftfalse % \drafttrue shows every \todo
+\newcommand{\todo}[1]{\ifdraft{\color{red}\footnotesize[#1]}\fi}
+\newcommand{\yes}{\ding{51}}
+\newcommand{\no}{\textcolor{lineGray}{\ding{55}}}
+\newcommand{\partly}{\ensuremath{\sim}}
+
+\lstset{basicstyle=\ttfamily\scriptsize, breaklines=true, columns=fullflexible, keepspaces=true,
+        frame=none, xleftmargin=0pt, aboveskip=2pt, belowskip=2pt}
+
+\input{numbers}
+
+\begin{document}
+
+% Authors in alphabetical order by family name.
+\title{Loopy: Should a Small Agent Get a Note or a Function from a Bigger One?}
+\titlenote{Final project report for COMS E6998-007, Introduction to LLM Based Generative AI Systems, Columbia
+University, fall 2026. Code, data and tutorial: \url{https://github.com/HahaBill/loopy}}
+\subtitle{A Controlled Study on Repeating AppWorld Tasks}
+
+\author{Alfredo F. Frontera Del Valle}
+\email{aff2128@columbia.edu}
+\affiliation{\institution{Columbia University}\city{New York}\state{NY}\country{USA}}
+\author{Harsh Kumar}
+\email{hk3510@columbia.edu}
+\affiliation{\institution{Columbia University}\city{New York}\state{NY}\country{USA}}
+\author{Ton Hoang Nguyen}
+\email{tn2621@columbia.edu}
+\affiliation{\institution{Columbia University}\city{New York}\state{NY}\country{USA}}
+\renewcommand{\shortauthors}{Frontera Del Valle, Kumar and Nguyen}
+
+\begin{abstract}
+Small open models are cheap and can run on a user's own machine, but they fail many everyday agent tasks, and the
+same kinds of tasks keep coming back. When a small model (the student) fails such a task, a larger model (the
+teacher) can solve it and leave help behind, so that later versions of the task do not need the teacher. We compare
+two forms of help on AppWorld: a short note that the teacher writes and keeps only if the student then passes the task
+with it, and a Python function that the teacher writes, checks and loads into the student's environment. Across
+\nRunsMain{} runs with seven students and four teachers, with each stage's main analysis fixed in advance, the
+function fixed \WeakFnPct{} of weak students' failures on new versions of a task, the note \WeakNotePct{} and a generic note
+\WeakCtrlPct{}. For students of middle strength the note fixed \MidNotePct{} and the function \MidFnPct{}; the note's
+gain over weak students held after subtracting the same gain for the generic note. Handed over as text instead of loaded, the same
+function fixed \PbTextPct{} of failures against \PbFnPct{}. With every teacher the function fixed more failures than
+the note (\FnMinPct{} to \FnMaxPct{} against \NoteMinPct{} to \NoteMaxPct{}) and was the cheaper of the two over
+ten uses. The teachers solved about equally many tasks themselves but differed as teachers: the functions of the
+dearest, GPT-6.2 Sol, fixed the fewest failures, and those of the cheapest, GLM-5.3-Flash, the most. The students' own
+forecasts of failure were no better than chance. Every result is from one run per task and condition.
+\end{abstract}
+
+\keywords{LLM agents, small language models, agent skills, tool making, cost of inference, AppWorld}
+
+\maketitle
+
+% =====================================================================================================================
+\section{Introduction}\label{sec:intro}
+
+People give assistants the same kinds of tasks again and again: split this month's bills, add new songs to a shared
+playlist, log an expense in a notes app. A frontier model can do most of them, but renting it for every repeat costs
+money each time and sends every step, with the user's data, to a cloud provider. A small open model costs little, can
+run on the user's machine and keeps the data there, but it fails many of these tasks. Loopy, the system we built, is
+designed to sit between the two: when the small model fails a task that keeps coming back, a larger model helps once
+and Loopy keeps what it learned, so that later versions of the task run on the small model alone.
+
+The design question is what the larger model should leave behind. Agent systems keep two kinds of reusable help. One
+is text that the agent reads before it acts: workflows, playbooks, skills and notes
+\cite{wang2024agent,zhang2025agentic,yuan2026d,lan2026skill}. The other is code that the agent calls: tools, functions
+and programs \cite{cai2023large,wang2023voyager,qiu2025agentdistill,bhat2026program}. Text is cheap to write and bends
+to a changed task, but the reader must still carry out every step. Code carries out the steps, but it costs more to
+build, it can break when the task changes, and the reader must still call it correctly. We call the larger model the
+\emph{teacher} and the small model the \emph{student}.
+
+Prior work suggests that the best form depends on the student. Text skills help strong models more than weak ones and
+can hurt the weak \cite{yang2026evolving,yu2026skill}, while teacher-made programs help weaker students most
+\cite{qiu2025agentdistill,bhat2026program}. We found no study that gives the same failed task, from the same teacher
+to the same student, as a note in one condition and a function in another, across students of different strength,
+with a control for what any extra help fixes and a price comparison against renting (Section~\ref{sec:related}). A
+system like Loopy needs that comparison to know which form to buy.
+
+We ran it on AppWorld \cite{trivedi2024appworld}, whose tasks come in scenarios of three versions that share a
+procedure and differ in details. The teacher learns from version~1 and the student is tested on versions 2 and~3
+(Figure~\ref{fig:method}). The study ran in stages, each with its measures and decision rules fixed in advance
+(Section~\ref{sec:prereg}): stage~1 (five students and an inexpensive teacher on 30 scenarios), stage~2A (two students of middle
+strength), stage~2B (the same functions handed over as text, an ablation) and stages 3, 3b and~3c (three more
+teachers: a frontier model at seven times the first teacher's price and two open models in between). A generic note,
+written without seeing any task, measures what extra text does by itself. We find:
+
+\begin{itemize}[leftmargin=1.1em]
+\item \textbf{For weak students the function is the help that works.} It fixed \WeakFn{} of their \WeakN{} failed
+      tasks (\WeakFnPct{}), the checked note \WeakNote{} (\WeakNotePct{}) and the generic note \WeakCtrl{}
+      (\WeakCtrlPct{}).
+\item \textbf{The note catches up as students get stronger.} For two students that pass about half of the tasks
+      alone, the note fixed \MidNotePct{} of failed tasks and the function \MidFnPct{}. The note's gain over the weak
+      students was \DA{} \DACI{}, and \DAnet{} \DAnetCI{} after subtracting the same gain for the generic note.
+\item \textbf{Both the code and its loading count.} The function's code shown as text fixed \PbTextPct{} of the failed
+      tasks where all three forms exist, between the note (\PbNotePct{}) and the loaded function (\PbFnPct{}).
+\item \textbf{Teachers that solve about equally well do not teach equally well.} Alone, the four teachers passed
+      \TeacherAloneMin{} to \TeacherAloneMax{} of \TasksA{} tasks. The functions of GPT-6.2 Sol, which passed the
+      most and costs the most, fixed \SolFnT{} of the students' \TN{} failed tasks; those of GLM-5.3-Flash, the
+      cheapest, fixed \GlmFnT{}. Sol's functions did not crash more often; the students made more errors in their own
+      code around them. The two teachers in between fixed fewer than GLM mostly because they built fewer functions.
+\item \textbf{Of the two forms, the function is the better buy with all four teachers.} Over ten uses the note was
+      cheaper than the function in \CheaperMin{} to \CheaperMax{} of student-scenario pairs. Against renting the
+      picture is mixed: at list prices the function is clearly below renting over ten uses for two of the teachers,
+      and at cached-input prices neither form of help from GPT-6.2 Sol or Qwen3.8-27B beat renting them.
+\item \textbf{Students cannot tell when they will fail.} Their own forecast of failure, asked before every run,
+      separated failures from passes at chance (\ForecastAUROC{} \ForecastCI{}), so Loopy has to check outcomes
+      rather than ask the student.
+\end{itemize}
+
+Our contributions are (1) a controlled comparison of notes and functions from the same teacher on the same failures of
+the same students, with students ordered by their own strength, a generic-note control and counts of tasks fixed and
+broken; (2) an ablation that separates what the help says from how it arrives; (3) a comparison of four teachers in which
+neither the teacher's own pass rate nor its price tracked how many failures its functions fixed; (4) a cost accounting
+against renting that charges failed builds; and (5) Loopy, an open-source agent loop, experiment harness and personal
+assistant, released with its protocols, result rows and analysis scripts (see Reproducibility).
+
+% =====================================================================================================================
+\section{Background and Related Work}\label{sec:related}
+
+\paragraph{Renting, routing and buying.} Cascades and routers decide for each query whether a cheap model suffices or
+a larger one must be paid \cite{chen2023frugalgpt,lei2026tacit}. They save on each query but keep nothing, so a task
+that recurs is paid for every time. Buying reusable help once instead is a rent-or-buy problem \cite{lotker2008rent}.
+PACE applies it to agents: it compiles a repeated computer-use task into a program and prices failed compiles
+\cite{ming2026to}. Its question is the closest to our cost question, but the same model serves and compiles and there
+is no text option, so it cannot say when a note is the better purchase or what a separate teacher changes.
+Fine-tuning the student on the teacher's traces is the other way to transfer skill. We leave it out: it needs training
+compute and the student's weights, which API-only models do not offer, and it does not tell a system which recurring
+tasks are worth paying for.
+
+\paragraph{Help as text.} Agent Workflow Memory induces reusable workflows from past runs \cite{wang2024agent}, and ACE
+grows a playbook that the agent reads \cite{zhang2025agentic}. Closer to a teacher and a student, SkillPivot writes a
+skill from the step where a failed run went wrong \cite{feng2026wrong}, D-Skill distills skills from paired teacher and
+student traces \cite{yuan2026d}, and Skill Transfer and Teaching the Harness adapt skills to a weaker student and keep
+them only after the student succeeds with them \cite{lan2026skill,liu2026teaching}. Three results recur. Text helps
+strong readers more: the same skill raised a strong model by 31.1 points and lowered a weak one by 8.8
+\cite{yang2026evolving}, and generic skill text hurt 4B and 8B models while helping 14B and 32B ones \cite{yu2026skill}.
+Even frontier models follow skills poorly, and a half-followed skill can be worse than none \cite{han2026skill}. And a
+skill's effect changes sign from task to task, so an average can hide harm \cite{wang2026not}. Most of this work
+evaluates text alone, so the ceiling it reports for weak readers is never set against code. Our checked note follows the
+strongest of these designs: it is written from the student's own failure and kept only if the student then passes.
+
+\paragraph{Help as code.} A strong model can make tools that a weaker model uses \cite{cai2023large}, and an agent can
+keep the code it writes as a growing library of skills \cite{wang2023voyager}. AgentDistill's teacher-made tools gave
+its two weaker students the largest gains on Game of 24 (+48.4 and +42.3 points, against +7.0 for the strongest)
+\cite{qiu2025agentdistill}, and PLVR distilled expert traces into one program that brought three small students to
+93 to 94\% on a telecom suite while shrinking the spread between them from 15.0 to 1.1 points
+\cite{bhat2026program}. Programs are also the cheapest form of
+learned skill to run \cite{huang2026better}; the same study saw program learning end below prose for stronger models in
+four of six settings, in an appendix and without a test. Where text and program skills from one pipeline were compared
+on one model, they nearly tied (66.64 against 67.83) \cite{wang2026program}. None of these studies gives text and code
+for the same failure to students of different strength.
+
+\paragraph{Reliance and harm.} Agents adopt what a tool returns with little checking: the same content was taken up
+40.2\% of the time as a tool's return and 1.8\% of the time as user text \cite{yang2026agents}. In ML-engineering
+agents, more harness structure helped the weakest backbone by 10.5 points and cost stronger ones 8.9 to 16.0
+\cite{brilliantov2026much}. Both predict that a loaded function will be trusted more than the same code read as text,
+and that it can break a task a capable student would pass alone. Stage~2B and our harm counts test both.
+
+\paragraph{Choosing per task.} SkillDelta and SkillApt predict from past runs whether using a skill will help on a
+given task \cite{xu2026does,guo2026towards}, which is the decision a per-task picker would make; both decide whether to
+use text help, not which form to buy. Table~\ref{tab:related} places the closest studies against the five elements of
+our design. Our claim of novelty covers only what we searched: arXiv, OpenAlex and Semantic Scholar, November 20 to
+24, 2026. The studies in Table~\ref{tab:related} were read in full, and the search log and reading notes are in the
+repository.
+
+\begin{table}[t]
+\caption{What the closest studies cover, from our reading notes, which cite a section or table for each cell: the same
+failure given as a note and as a function; students of different strength; a control for what any extra help does;
+tasks broken by help counted; cost against renting with failed builds charged. \yes{} covered, \partly{} partly, \no{}
+not. Loopy covers each element only at the small scale described in Section~\ref{sec:limits}.}
+\label{tab:related}
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}l ccccc@{}}
+\toprule
+Study & Same failure & Strength & Control & Harm & Cost \\
+\midrule
+AgentDistill \cite{qiu2025agentdistill} & \no & \partly & \partly & \no & \no \\
+PLVR \cite{bhat2026program} & \partly & \partly & \partly & \no & \no \\
+Huang et al. \cite{huang2026better} & \partly & \partly & \no & \partly & \partly \\
+Wang et al.\ (PASE) \cite{wang2026program} & \partly & \partly & \partly & \partly & \no \\
+Yang et al. \cite{yang2026evolving} & \no & \partly & \partly & \no & \no \\
+Yu et al.\ (MASA) \cite{yu2026skill} & \no & \partly & \partly & \partly & \no \\
+Brilliantov et al. \cite{brilliantov2026much} & \no & \partly & \no & \partly & \partly \\
+Ming et al.\ (PACE) \cite{ming2026to} & \no & \no & \no & \no & \yes \\
+\midrule
+Loopy (this work) & \yes & \yes & \yes & \yes & \yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================================================================
+\section{Loopy}\label{sec:system}
+
+\begin{figure*}[t]
+\centering
+\input{figures/method}
+\Description{A three-column flow diagram. Column one, version 1: the student alone fails and the teacher alone
+passes. Column two: the teacher builds a checked note from both runs and a function from its own run; each is kept only
+if it passes a check on version 1; a generic note is the control and the function as text is the ablation. Column
+three: the student is tested with each form of help on the version 2 and 3 tasks it failed alone, and AppWorld's
+checker decides each outcome. A dashed arrow marks renting the teacher for every use as the cost baseline.}
+\caption{How Loopy builds and tests help. On version~1 of a scenario the student fails alone and the teacher passes.
+The teacher then builds each form of help once, from the runs on version~1, and a form is kept only if it passes a
+check on version~1. The student is tested with each form on the versions 2 and~3 that it failed alone, and AppWorld's
+checker decides every outcome. Renting the teacher for every use is the baseline each form is priced against.}
+\label{fig:method}
+\end{figure*}
+
+\subsection{The agent loop}
+Loopy's agent writes Python, the environment runs it, and the output goes back to the model, in a code-as-action loop
+of the ReAct kind \cite{yao2022react}. On AppWorld we use the benchmark's published minimal prompt unchanged, so our
+numbers compare with other uses of that prompt. Loopy adds one optional block before the task statement, which carries a
+note or announces a function that is already defined in the environment. Before the first step every run also asks the
+model for the probability that it will fail the task; the answer is recorded, priced with the run and analyzed in
+Section~\ref{sec:forecast}. Models are reached through PydanticAI \cite{pydanticai}, so the same loop drives a hosted
+model or a local one behind any OpenAI-compatible endpoint. AppWorld pins pydantic~1 while the app needs pydantic~2, so
+AppWorld runs in its own Python environment behind a small bridge, and a crash inside AppWorld comes back to the agent
+as a failed step instead of ending the run. A run ends when the agent marks the task complete or after 50 steps.
+
+\subsection{Three ways to use the teacher}
+\textbf{Renting.} The teacher does the task itself, every time it comes back.
+
+\textbf{Checked note.} The teacher sees the task, the student's failed run and its own passing run, step by step
+(each step's output cut at 1{,}500 characters, and the student's run at its first 30 steps). It names the first step
+where the student went wrong and writes a note of at most 12 lines: what to do at that point, the order of the key
+steps and API calls, the mistakes to avoid, and no value that fits only this version and no full solution code
+(Appendix~\ref{app:prompts}). The student then tries version~1 again with the note. If it fails, the teacher revises the
+note from the new run, at most twice. A note that never passes is not kept.
+
+\textbf{Function.} From its own passing run, the teacher writes one Python function \texttt{workflow(apis,~...)} with a
+parameter for every value that can change between versions, using only the apps' APIs and the standard library, and
+with a docstring that explains each parameter with an example value. The function must pass version~1 again in a fresh
+copy of the apps when called as the teacher proposes, after at most two repairs. The student sees only the signature and
+the docstring. It is told to call the function with the right arguments and then finish, and not to rewrite it unless
+it keeps failing. Figure~\ref{fig:forms} illustrates both forms.
+
+The three ways also differ in privacy. Renting sends every step of every use to the teacher's provider. A note or a
+function sends the failed version-1 run to the teacher once; after that, the uses the help fixes never leave a
+machine that runs the student locally, and only the uses it does not fix go to the teacher. In our experiments the
+students ran on one hosted provider, so that every condition used the same serving stack.
+
+\begin{figure}[t]
+\footnotesize\raggedright
+\textbf{\textcolor{noteRed}{A checked note}}: the student reads it before the task.
+\begin{lstlisting}[frame=single, rulecolor=\color{noteRed}, framesep=3pt, xleftmargin=4pt, xrightmargin=4pt]
+Overdue means due before today, not today.
+The app returns 5 tasks a page: read every page before you filter.
+Keep the labels a task already has.
+\end{lstlisting}
+\vspace{2pt}
+\textbf{\textcolor{fnBlue}{A function}}: the student sees this much, and the body is already loaded.
+\begin{lstlisting}[frame=single, rulecolor=\color{fnBlue}, framesep=3pt, xleftmargin=4pt, xrightmargin=4pt]
+def workflow(apis, project, label, days):
+    """Move every overdue task of a project by `days` days,
+    add `label` to it, and say why in its description.
+    project: the project's name, for example "Home"
+    label:   the label to add, for example "moved"
+    days:    how many days to move it, for example 7"""
+\end{lstlisting}
+\Description{Two boxed text examples. The first is a three-line note about what overdue means, reading every page
+of results and keeping existing labels. The second is the signature and docstring of a Python function named workflow
+with the parameters apis, project, label and days.}
+\caption{The two forms of help, illustrated on a to-do task of our own. We wrote this example by hand. The notes
+and functions of the experiments are derived from AppWorld's tasks, and its license does not let us print them.}
+\label{fig:forms}
+\end{figure}
+
+\subsection{Accounting, guards and data}
+Every model request is priced from its token counts at the provider's list price and written to a spend ledger as soon
+as it returns. A spending stop for each provider and each job ends new requests just before its budget. Four limits
+were changed, each with the account owner's approval and recorded in the log or the stage's protocol: stage~1's cap from \$25 to \$50 before
+any student result was read; the OpenAI stop of stage~3 from \$90 to \$300 before its first run (the stage spent
+\SpendOpenAI{} there); the student phase of stage~3 from \$25 to \$30; and stage~3c's cap from \$40 to \$65 after
+its calibration check stopped the run. Only runs that ended in an infrastructure error
+or at a spending stop are redone (once in stage~1, at most twice later), and the latest run counts. A reply cut off by
+the output limit is sent again with twice the limit, up to 64{,}000 tokens, and never counts as one of a build's
+attempts. Every run records its
+tokens, dollars, seconds, steps and outcome. AppWorld's license requires any public copy of its task data, or of
+anything derived from it, to be encrypted. Trajectories, notes and functions therefore stay out of the public
+repository, which holds ids, counts, tokens, dollars and timings. Of the functions, GLM-5.3-Flash's are published, in
+encrypted form only.
+
+\subsection{The application}\label{sec:app}
+Loopy's application is a personal assistant that runs in a terminal, built with Textual \cite{textual}, or in a
+browser. It is what we showed in the live demonstration (Figure~\ref{fig:assistant}), and it applies the study's
+division of labor to everyday work. A larger model, GLM-5.3 (the full model; the experiments used the cheaper
+GLM-5.3-Flash), holds the conversation and decides what to do. A smaller model, MiniMax-M3.1-Flash, does the tool
+work as two specialists. We chose the pair from the experiments: alone MiniMax-M3.1-Flash was a weak student, and
+GLM-5.3-Flash's functions fixed \MinimaxFn{} of its \MinimaxN{} failed tasks. The research specialist searches the
+web through Exa's hosted Model Context Protocol (MCP) server and returns a cited draft, and Loopy checks that every
+citation points to a source the search returned. The Notion specialist
+creates, finds, reads and edits pages. In live mode it works through Notion's hosted MCP server, and Loopy validates
+each call against the server's schemas; in preview mode the pages are simulated and last for the chat. In both, a
+page is read back after it is written, before the assistant reports success.
+
+Teaching in the assistant takes the text form. GLM-5.3 writes a reusable research playbook (instructions, section and
+search templates, a search limit) that the specialist follows on later requests, and after a tool call that fails
+validation it can give the specialist one corrective hint for that turn. Loopy also decides what each model sees.
+Before every request it estimates the tokens of the instructions, the tools and the history against a budget (66{,}500
+input tokens for GLM-5.3 and 15{,}200 for MiniMax-M3.1-Flash, after a 5\% safety margin and a reserve for the reply) and folds the
+oldest finished exchanges into rolling notes when the next request would not fit. A local to-do list in SQLite and an
+offline mode with recorded sources need no key, which is also how the tests run.
+
+Two limits apply. The assistant does not yet choose among renting, a note and a function by itself;
+Section~\ref{sec:discussion} lists what that choice would need. And we did not measure the assistant's reliability on
+its own tasks: every number in Section~\ref{sec:results} is from AppWorld. For apps that have no checker, the
+repository holds a grading harness (yes-or-no checks written before the run, answered from the app's final state by
+code, with a model judge only for what code cannot decide) and a simulated to-do backend to test it; no result in this
+report comes from it.
+
+\begin{figure}[t]
+\centering
+\input{figures/assistant}
+\Description{A block diagram. The user talks to an orchestrator, GLM-5.3. The orchestrator delegates to two
+specialists that run MiniMax-M3.1-Flash: a research specialist that calls Exa's web search over MCP, and a Notion
+specialist that calls Notion's page tools over MCP. Explicit to-do commands go straight to a local SQLite list. The
+orchestrator teaches the specialists with a playbook and one hint after a failed call. A context manager counts tokens
+and folds old turns into notes for both models.}
+\caption{The assistant shown in the demonstration. A larger model plans and delegates; a smaller one does the tool
+work through two hosted MCP servers, and a page it writes is read back before the assistant reports success.}
+\label{fig:assistant}
+\end{figure}
+
+% =====================================================================================================================
+\section{Experimental Setup}\label{sec:setup}
+
+\subsection{Tasks}
+AppWorld simulates nine everyday apps behind 457 APIs, filled with the digital lives of about 100 people
+\cite{trivedi2024appworld}. We used version 0.1.3 with its data release 0.1.0, between November 19 and December 5,
+2026. A task passes when the apps end in exactly the requested state, nothing else has changed,
+and any requested answer is right, which AppWorld checks with state-based unit tests. Tasks come in scenarios of three
+versions with the same procedure and different details, which makes a scenario a natural model of a recurring task. We
+drew 30 scenarios from the \emph{test-normal} split, 10 per difficulty level, by a seeded rule fixed before any run. The
+teacher built a working function in \FnBuilt{} of them: it failed version~1 alone in \FnSkipped{}, and its build failed
+in \FnFailedBuild{}. Every stage after the first uses those \FnBuilt{} scenarios.
+
+Prompts and the harness were developed in a smoke run and two pilots on AppWorld's \emph{dev} split (\nRunsPilots{}
+runs). The pilots changed three things. Notes became checked on the student before they are kept: a note written once
+and never checked fixed 1 of 6 failed tasks in the first pilot, where the function fixed 5 of 6. Students were chosen
+to pass some tasks alone, because the pilots' first small model passed none. And the reply limit was raised from the 400 tokens of AppWorld's
+example agent so that models that reason before answering are not cut off. During stage~1, after the teacher's
+test-split runs and before any student ran, three infrastructure faults were fixed (replies cut off at the output limit,
+a crash inside AppWorld, reruns after infrastructure errors); its protocol lists each one.
+
+\subsection{Models}
+Table~\ref{tab:models} lists the models; exact identifiers and settings are in Table~\ref{tab:modelids}. The students
+range from 4\% to 91\% of the 23 version-1 tasks passed alone. The two middle students came from a screen fixed before
+it ran: four candidates (Nemotron-3-Super-120B, Qwen3-235B-A22B, Inkling-2-Small and Nemotron-3.5-Lightning) each tried
+12 version-1 tasks alone, and those that passed 5 to 9 were kept (they passed 7, 8, 10 and 4). The four teachers span
+a sevenfold range of cost per task. GLM-5.3-Flash is the cheapest, at \GlmAloneCost{} a task. DeepSeek-V4.1-Flash and
+Qwen3.8-27B, open models that were the strong students of stage~1, cost \DsOverGlmList{} and \QwOverGlmList{} times
+as much, and GPT-6.2 Sol, a frontier model, \SolOverGlmList{} times. Stages 3, 3b and~3c kept only
+Nemotron-3-Super-120B as the middle student, because the provider no longer offered Qwen3-235B-A22B. Every model
+ran with AppWorld's minimal prompt, seed~123, at most 50 steps and one run per task and condition, and every model
+except Sol at temperature~0 with replies of at most 4{,}000 tokens (1{,}500 for Gemma~3). GPT-6.2 Sol accepts no
+temperature setting, so it ran at OpenAI's default temperature, with replies of up to 16{,}000 tokens; both exceptions
+were fixed in its protocol before it ran.
+
+\begin{table}[t]
+\caption{Models, list prices in US dollars per million tokens, and what each passed alone: for students, the
+version-1 tasks of the 23 scenarios; for teachers, all 69 tasks. DeepSeek-V4.1-Flash and Qwen3.8-27B were students in
+stage~1 and teachers later, with new runs. Technical reports are cited where one exists. $^{*}$Cached input \$0.10.}
+\label{tab:models}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\input{tables/models}
+\end{table}
+
+\subsection{Conditions}
+For each student and scenario we compare the student alone; the teacher alone (renting); the student with the checked
+note; the student with the function; and the student with a \emph{generic note}: seven lines of general advice about
+these apps (read the task carefully, check each API's documentation and required arguments, read every page, confirm
+each change, change nothing else, finish properly), written before any student ran and shown in the same wrapper as a
+real note. The generic note is the control: it measures what any extra text and second attempt fix by themselves, so a
+note's value is what it fixes beyond the generic note. Stage~2B adds an ablation: the function's full source handed to
+the student as text inside a note and not loaded, after a short preamble saying that the function is not defined and
+may be copied, changed or used as a guide.
+
+\subsection{Units and outcomes}
+A \emph{unit} is a test task (version 2 or~3) that the student failed alone, in a scenario where the student also
+failed version~1 alone and the teacher passed it. Those are the scenarios where a note can be built at all, so every
+form is scored on the same tasks. The fix rate of a form of help $h$ is the share of units that the student passes
+with it,
+\begin{equation}
+F_h = \frac{1}{|U|}\sum_{u \in U} \mathbb{1}\left[\text{the student passes } u \text{ with } h\right],
+\end{equation}
+where a unit whose build failed counts as not fixed, so failed builds lower $F_h$. \emph{Harm} counts
+test tasks that a student passed alone and failed with the help. A student's \emph{strength} is the share of the 23
+version-1 tasks it passes alone. Stage~1, run before the 23 were fixed, grouped its five students by version-1 tasks
+passed out of 30: under 25\% weak, 50\% or more strong. Stage~2B scores all \PbAllN{} test tasks that a weak student
+failed alone in the 23 scenarios, and its preset measure uses the \PbN{} of them whose scenario had a checked note.
+
+\subsection{Cost}
+Every run and build is priced from its own tokens. For one student, one form $h$ and one scenario, serving $N$ uses of
+the task costs
+\begin{equation}
+C_h(N) = b_h + \frac{N}{|T|}\sum_{t \in T}\Big(s_{h,t} + \mathbb{1}[t \text{ not fixed}]\; r_t\Big),
+\end{equation}
+where $b_h$ is the build cost over every attempt, $T$ the student's failed test tasks in the scenario that the teacher
+passed, $s_{h,t}$ the cost of the student's run with the help and $r_t$ the cost of the teacher's own run of $t$. A use
+that the help does not fix is rented, and a failed build rents every use. Renting alone costs
+$C_{\text{rent}}(N) = \frac{N}{|T|}\sum_{t} r_t$. A function serves every student, but each student is charged its whole
+build cost. The model assumes that a failed use is noticed and handed to the teacher at no extra cost (here AppWorld's
+checker notices it; a deployed system needs its own check, Section~\ref{sec:forecast}), and it does not charge for tasks
+the help breaks. Costs at $N$ uses are extrapolated from the two test versions of a scenario; no task was run ten
+times. Stage~3's preset cost measure is the share of student-scenario pairs where the note's $C(10)$ is below the
+function's.
+
+\subsection{Statistics and preregistration}\label{sec:prereg}
+Each stage's main analysis, decision labels and predictions were written in a protocol in advance, and anything
+decided later is dated in the protocol. The protocols of stages 2A, 2B, 3 and 3b were committed to the repository
+before their first run. Stage~1's primary analysis (which scenarios count, the generic-note control and the measure
+net of it) was settled after the teacher's solo runs and function builds and before any student ran. Stages 3b
+and~3c are stage~3 with only the teacher changed, so they use stage~3's measures, rules and code. Stage~3b has its own
+predictions. Stage~3c ran on a draft protocol that was committed with its results, and no predictions were written
+for it. Analyses chosen after seeing data are labeled as such here: the task-by-task comparisons between teachers and
+their split into coverage and use, the error split, the splits by difficulty, the forecast analysis and the intervals
+on cost ratios. We made no correction for multiple comparisons; the preset measures are the ones in
+Table~\ref{tab:prereg}.
+
+Intervals are 95\% percentile bootstrap intervals \cite{efron1994introduction} that resample scenarios rather than
+tasks, because the two test versions of a scenario are not independent (10{,}000 resamples, seed~123; 2{,}000 for the
+forecast analysis). Stage~1's analysis recounted every row from the raw trajectory files, and stages 2A and 2B each
+had a second script that shares no code with the analysis. For this report every number was recounted again from the
+rows with the experiments' own unit code and checked against the result files. Where we compare two teachers on the
+same units we also give exact McNemar tests \cite{mcnemar1947note}, which treat units as independent, and sign tests
+over scenarios, which do not.
+
+\subsection{What changed since the proposal}
+The proposal of October 26 planned renting, coaching (notes) and compiling (functions), a per-task picker among them,
+three runs per task, 15 hand-made form and email tasks, and a blind ``would accept it'' rating by two of us. The TA's
+feedback asked for an exact definition of a finished task, a way to detect failure before choosing a remedy, a narrow
+task set and a clear account of how the benchmark was built. AppWorld's checker defines a finished task; the seeded
+draw and the committed protocols document the benchmark; and Section~\ref{sec:forecast} tests the one failure signal
+available before a run, the student's own forecast, and finds it uninformative. Four things changed. In pilot~1 the
+small model (Qwen3-30B-A3B, larger than the 8B model we had planned) failed all nine dev tasks alone, and a student at
+the floor cannot show a difference between forms of help, so we used hosted open models of different strengths.
+Stage~1 suggested that whether a note can compete depends on the student, which a picker would have to know, so we
+measured that dependence (stage~2A) instead of building the picker. One run per task instead of three kept each stage
+within its budget; we measure run-to-run noise directly instead (Section~\ref{sec:teachers}). And the hand-made tasks
+left the evaluation: the demonstration runs an assistant for web research and notes (Section~\ref{sec:app}) that is
+not scored here, so AppWorld's checker is the only judge in this report. Three smaller items of the proposal were
+recorded but not studied: its question about latency (we report seconds per run only where they explain cost), the
+number of calls and the data sent to the teacher's provider, and the split of failures into those that break a run
+and those that finish wrong (Table~\ref{tab:errors} counts execution errors in function runs only). The proposal's
+yardstick, coming close to the teacher's own pass rate at a fraction of its cost, is answered in
+Section~\ref{sec:teachers}.
+
+% =====================================================================================================================
+\section{Results}\label{sec:results}
+
+\begin{table*}[t]
+\caption{Each stage's question, the measure and decision rule fixed before its first run, the estimate with its 95\%
+bootstrap interval over scenarios, and the label the rule gives. The cost estimate for GLM applies stage~3's rule to
+runs made before the rule was written. In the last row each teacher's $D_A$ is over the units of the scenarios it
+could teach.}
+\label{tab:prereg}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tables/prereg}
+\end{table*}
+
+\subsection{Weak students: the function works, the note mostly does not}
+In stage~1, on all 30 scenarios, the function fixed \SoneLowFn{} of the weak students' \SoneLowN{} units
+(\SoneLowFnPct{}, 95\% CI \SoneLowFnCI{}), the checked note \SoneLowNote{} (\SoneLowNotePct{}) and the generic note
+\SoneLowCtrl{} (\SoneLowCtrlPct{}). The note's gain for the two strong students was large, $D = \SoneD$ \SoneDCI{}, but
+the preset label was \SoneLabel{} (Table~\ref{tab:prereg}) because the rule also required the function to fix at least
+70\% of the weak students' failures, and it fixed \SoneLowFnPctOne{}. Even a \textsc{supported} label could not have
+been reported as the finding:
+with only \SoneUpN{} strong-student units, the gain net of the generic note ($D_{\text{net}}$, the gain minus the
+same difference for the generic note) had the interval \SoneDnetCI{}. On the 23 scenarios with a function the weak students
+have \WeakN{} units, and the function fixed \WeakFnPct{} \WeakFnCI{}, the note \WeakNotePct{} \WeakNoteCI{} and the
+generic note \WeakCtrlPct{} \WeakCtrlCI{} (Figure~\ref{fig:strength}).
+
+Two things hold the note back. Weak students often never get a usable note: on these 23 scenarios only
+\NoteWeakBuiltA{} of their \NoteWeakAttemptedA{} note builds passed the check (\NoteGptOssBuiltA{} of
+\NoteGptOssAttemptedA{} for gpt-oss-120b), which leaves \WeakNoNote{} of the \WeakN{} units with no note at all. And a note that did pass its check on version~1 still
+fixed only \PbNote{} of the \PbN{} test tasks it was used on (\PbNotePct{}). Help also breaks tasks for these students:
+the function broke \WeakBrokenFn{} of the \WeakPassedAlone{} test tasks they passed alone, and the note \WeakBrokenNote{}
+of the \WeakWithNote{} it was used on.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/strength}
+\Description{A dot plot with one row per student, ordered from weakest to strongest. For every student with more than
+two units the function fixes about 70 to 90 percent of failed tasks; the checked note fixes 5 percent for the weakest
+student and rises to about 70 percent for the two middle students; the generic note stays between 2 and 26 percent.}
+\caption{Share of each student's failed test tasks fixed by each form of help, with GLM-5.3-Flash as the teacher on
+the 23 scenarios. Students are ordered by the share of version-1 tasks they pass alone; $n$ is the number of units.
+Lines are 95\% bootstrap intervals over scenarios. The two strongest students have 1 and 2 units (open marks, no
+interval).}
+\label{fig:strength}
+\end{figure}
+
+\subsection{Students of middle strength: the note catches up}
+Both screened students passed \AloneNemotron{} of the 23 version-1 tasks alone. On their \MidN{} units the note fixed
+\MidNote{} (\MidNotePct{}), the function \MidFn{} (\MidFnPct{}) and the generic note \MidCtrl{} (\MidCtrlPct{}). The
+note's gain over the weak students was $D_A = \DA$ \DACI{}, and \DAnet{} \DAnetCI{} after subtracting the same
+difference for the generic note, so the preset label is \PartALabel{}, separated from the generic note. The function's
+lead over the note fell from \GapWeak{} points for weak students to \GapMid{} (difference \GapDiff{} \GapDiffCI{}),
+while the function's own rate showed no detectable change (\Fdiff{} \FdiffCI{}). With \MidN{} units the two forms
+cannot be told apart within the middle group; split by difficulty after the data, the function's remaining lead is all
+on level-3 tasks (\MidLevelThreeFn{} against \MidLevelThreeNote{} of \MidLevelThreeN{}). The function broke
+\MidBrokenFn{} of the \MidPassedAlone{} test tasks these students passed alone, and the note \MidBrokenNote{} of the
+\MidWithNote{} it was used on.
+
+\subsection{Both the code and its loading count}
+Stage~2B gave the three weak students their scenario's function as text inside a note (Figure~\ref{fig:ablation}). On
+the \PbN{} units where all three forms exist, the text fixed \PbText{} (\PbTextPct{}), between the note's \PbNote{} and
+the loaded function's \PbFn{}. The preset measure, the share of the function's lead over the note that remains when
+the code arrives as text, was $R = \PbR$ \PbRCI{}. Its interval includes 0.5 and extends past 1, so the label is
+\textsc{mixed}, and on these \PbN{} tasks the run cannot say how much loading adds. Two other comparisons separate the
+parts. On the same \PbN{} tasks, code as text beat the prose note by \PbTmN{} \PbTmNCI{} (chosen after the data), so
+the content counts. Over all \PbAllN{} failed tasks (the preset secondary measure), the loaded function beat its own
+code as text by \PbFmT{} \PbFmTCI{}, so loading counts too. The students almost never copied the function into their own
+code (\PbPasted{} of \PbRuns{} runs); they read it and tried to carry out its steps. Split by AppWorld's difficulty after
+the data, text matched the loaded function on level~1 (\PbLevelOneText{} and \PbLevelOneFn{} of \PbLevelOneN{}) and fell
+behind on levels 2 and~3 (\PbLevelTwoTextPct{} and \PbLevelThreeTextPct{}, against \PbLevelTwoFnPct{} and
+\PbLevelThreeFnPct{}). One reading is that a loaded function replaces the student's own execution, while text has to pass
+through it, which these students manage on the easier tasks and not on the harder ones. That would fit the finding
+that agents take a tool's return at face value \cite{yang2026agents}; stage~2B does not test it.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/ablation}
+\Description{Two panels. Left: on the same 63 failed tasks the checked note fixes 43 percent, the function as text 63
+percent and the loaded function 76 percent. Right: by AppWorld difficulty, the loaded function stays near 80 percent at
+levels 1, 2 and 3, while the function as text falls from 83 to 58 to 31 percent.}
+\caption{Stage 2B, the three weak students. (a) The same \PbN{} failed tasks with the checked note, with the
+function's code as text, and with the function loaded. (b) The loaded function and its code as text on all \PbAllN{}
+failed tasks by AppWorld difficulty; this split was chosen after the data. Lines are 95\% bootstrap intervals.}
+\label{fig:ablation}
+\end{figure}
+
+\subsection{Four teachers: close as solvers, apart as teachers}\label{sec:teachers}
+Stages 3, 3b and~3c each changed only the teacher: to GPT-6.2 Sol, to DeepSeek-V4.1-Flash and to Qwen3.8-27B.
+Each stage kept the same four students (the three weak ones and Nemotron), the same 23 scenarios and the students' solo
+runs, so all four teachers are scored on the same \TN{} units (Figure~\ref{fig:teachers}). Alone, the teachers are
+close: they passed \TeacherAloneMin{} to \TeacherAloneMax{} of the \TasksA{} tasks, Sol the most (\SolAlone{}) and Qwen
+the fewest (\QwAlone{}). A gap of a few tasks is within what a rerun moves: at the same settings DeepSeek passed
+\DsAloneStudent{} of these tasks in stage~1 and \DsAlone{} in stage~3b. GLM and Sol passed version~1 of every scenario
+and built 23 functions each. DeepSeek and Qwen each failed version~1 of three scenarios and two more of their builds
+failed, so each has \DsFnBuilt{} functions. That leaves \DsNoFn{} of the \TN{} units with no function from DeepSeek and
+\QwNoFn{} with none from Qwen (\DsUntaught{} and \QwUntaught{} of them with no note either). Those units count as not
+fixed, as after any failed build.
+
+Counted over all \TN{} units, GLM's functions fixed \GlmFnT{} (\GlmFnTPct{}), DeepSeek's \DsFnT{} (\DsFnTPct{}),
+Qwen's \QwFnT{} (\QwFnTPct{}) and Sol's \SolFnT{} (\SolFnTPct{}). Comparisons between teachers were chosen after the
+data. DeepSeek's functions fixed \FnFewerDs{} points fewer than GLM's \FnFewerDsCI{}, Qwen's \FnFewerQw{}
+\FnFewerQwCI{} and Sol's \FnFewerSol{} \FnFewerSolCI{}. GLM's fixed more in \FnScenGlmMoreDs{}, \FnScenGlmMoreQw{} and
+\FnScenGlmMoreSol{} scenarios, against \FnScenOtherMoreDs{}, \FnScenOtherMoreQw{} and \FnScenOtherMoreSol{} (sign tests
+$p = \FnSignDs$, $\FnSignQw$ and $\FnSignSol$; exact McNemar $p = \FnMcNemarGlmDs$, $\FnMcNemarGlmQw$ and
+$\FnMcNemar$).
+
+These gaps have two sources, and they should not be read alike. One is \emph{coverage}: scenarios in which a teacher
+has no function at all. The 23 scenarios were chosen because GLM built a function in each, so GLM has full coverage by
+construction and the count over all units favors it. For DeepSeek and Qwen, coverage is most of the gap: GLM's
+functions fixed \DsNoFnGlmFixed{} and \QwNoFnGlmFixed{} of the \DsNoFn{} units where each of them has no function. The
+other source is \emph{use}: what students do with a function that exists. On the \DsWithFnUnits{} units where DeepSeek
+had a function, its functions fixed \DsWhereBuilt{} and GLM's \DsWhereBuiltGlm{}, which is \FnFewerBuiltDs{} points
+fewer \FnFewerBuiltDsCI{}. For Qwen the counts are \QwWhereBuilt{} and \QwWhereBuiltGlm{}, \FnFewerBuiltQw{} points
+fewer \FnFewerBuiltQwCI{}. Both intervals include zero. Sol's gap is all use: it had a function in every scenario. On
+the \SharedUnits{} units of the \SharedScen{} scenarios where all four teachers built a function, the functions fixed
+\GlmSharedFix{} (GLM), \DsSharedFix{} (DeepSeek), \QwSharedFix{} (Qwen) and \SolSharedFix{} (Sol), and Sol's fixed
+\FnFewerSharedSol{} points fewer than GLM's \FnFewerSharedSolCI{}. So the functions of one teacher were clearly harder
+for students to use than GLM's, and it is the teacher that passed the most tasks itself and costs
+\SolOverGlmList{} times as much (Figure~\ref{fig:teachers}b). Neither a teacher's own pass rate nor its price tracked
+what its functions fixed.
+
+Against the proposal's yardstick, a pass rate close to the teacher's at a fraction of its cost, GLM's functions come
+close. Counting every test task and not only the failed ones, the four students passed \AllTestAlone{} of their
+\AllTestTasks{} test tasks alone (\AllTestAlonePct{}) and \AllTestGlmFn{} with GLM's functions (\AllTestGlmFnPct{}).
+GLM itself passed \GlmAloneTest{} of the 46 test tasks (\GlmAloneTestPct{}). A student's run with a function cost
+\RunCostGlmFn{} on average, and GLM's own run \RunCostTeacherGlm{}.
+
+For the one middle student, the later teachers' functions did no better than their notes. Of Nemotron's \NemUnits{}
+units, the functions fixed \NemDsFn{} (DeepSeek), \NemQwFn{} (Qwen) and \NemSolFn{} (Sol), and the notes \NemDsNote{},
+\NemQwNote{} and \NemSolNote{}; with GLM they fixed \NemGlmFn{} and \NemGlmNote{}. With Qwen the function's fix rate
+was lower for Nemotron than for the weak students by \QwFnMidDiff{} \QwFnMidDiffCI{}; with DeepSeek and Sol the drop
+was \DsFnMidDiff{} \DsFnMidDiffCI{} and \SolFnMidDiff{} \SolFnMidDiffCI{}. The finding of stage~2A that the function's
+rate does not change with the student's strength is therefore a finding about GLM's functions. Functions also broke
+tasks that students passed alone: GLM's \GlmBrokeFn{} of \TPassedAlone{} such tasks, DeepSeek's \DsBrokeFn{} of
+\DsWithFn{}, Qwen's \QwBrokeFn{} of \QwWithFn{} and Sol's \SolBrokeFn{} of \SolWithFn{}.
+
+The notes differ less, and we do not rank them. The four teachers' checked notes fixed \NoteMinPct{} to
+\NoteMaxPct{} of the units: GLM's \GlmNoteT{}, DeepSeek's \DsNoteT{}, Qwen's \QwNoteT{} and Sol's \SolNoteT{}.
+DeepSeek's fixed \NoteFewerDs{} points fewer than GLM's \NoteFewerDsCI{} and Sol's \NoteFewerSol{}
+\NoteFewerSolCI{}; Qwen's fixed one unit more. A rerun alone moves about as many units. Every stage ran the
+\emph{identical} generic note again, and between any two of its four runs \CtrlFlipsMin{} to \CtrlFlipsMax{} units
+changed outcome. Between GLM's stage and Sol's, for example, the generic note changed outcome on \CtrlFlips{} units
+(\CtrlOnlyGlm{} one way and \CtrlOnlySol{} the other), and the two teachers' checked notes disagree on about as many
+(\NoteOnlyGlm{} one way and \NoteOnlySol{} the other; exact McNemar $p = \NoteMcNemar$, sign test over scenarios
+$p = \NoteSignP$). This run-to-run noise, with one run per cell, is far smaller than the gap between GLM's functions
+and Sol's. The preset replication of stage~2A (Nemotron's note gain over the weak students) came out
+\textsc{undecided} with all three later teachers (Table~\ref{tab:prereg}): the gain was positive each time (\DsDA{},
+\QwDA{} and \SolDA{}), with intervals that include zero. The note catching up for stronger students is therefore
+established only for GLM's notes.
+
+Besides the teacher and the choice of scenarios, two things differ in these stages. Sol ran at its default
+temperature with a larger reply limit, which is not controlled for. And the students' runs with the later teachers'
+help were made on December~2 to~5, one to two weeks after their runs with GLM's help; the generic note's reruns
+indicate how much the day alone changes.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/teachers}
+\Description{Three panels. Left: for each of four teachers, the share of the same 122 failed tasks fixed by its
+functions, its checked notes and the generic note, with intervals. Functions fix 81 percent for GLM, 61 for DeepSeek,
+59 for Qwen and 52 for Sol; notes fix 21 to 31 percent; the generic note 12 to 17 percent. Middle: a scatter of tasks
+each teacher passes alone, 61 to 68 of 69, against tasks its functions fixed, 63 to 99 of 122; Sol passes the most
+and fixes the fewest. Right: function runs with an execution error out of 120, 28 for GLM, 48 for DeepSeek, 41 for
+Qwen and 56 for Sol, with median steps per run of 2, 3, 2 and 5.5.}
+\caption{Four teachers, the same four students and the same \TN{} failed tasks (GLM-5.3-Flash from stages 1 and 2A;
+the others from stages 3, 3b and~3c). (a) Share of
+the tasks fixed by each teacher's functions and checked notes, and by the generic note in that teacher's stage (over
+the tasks it ran on). The generic note's text is the same in every stage, so its four runs show the run-to-run noise.
+Lines are 95\% bootstrap intervals over scenarios. (b) Tasks each
+teacher passed alone against tasks its functions fixed, with the intervals of panel (a); the axes do not start at
+zero. (c) The students' runs with a function in the \SharedScen{}
+scenarios where all four teachers built one: runs with at least one execution error, and median steps per run.
+Per-student counts are in Appendix~\ref{app:tables}.}
+\label{fig:teachers}
+\end{figure*}
+
+Why do students do less with Sol's functions? Not because the functions crash more often.
+Table~\ref{tab:errors} counts the students' function runs, passed or not (after the data). Over all 23 scenarios, the
+first execution error came from inside the function in \GlmFnInside{} of GLM's \GlmFnRuns{} runs and in
+\SolFnInside{} of Sol's. The extra errors are in the students' own code before or around the call: \SolFnOutside{}
+runs with Sol's functions against \GlmFnOutside{} with GLM's. With GLM's functions the student called the function in
+its very first step in \GlmStepOne{} of \GlmFnRuns{} runs (\GlmStepOnePassed{} of those passed), and over the 23
+scenarios a median run took \GlmFnSteps{} steps; with Sol's it took \SolFnSteps{}. On the \SharedScen{} shared
+scenarios, where the counts exist for all four teachers, DeepSeek and Qwen fall between the two: \DsSharedErr{} and
+\QwSharedErr{} of their \SharedRuns{} runs had an execution error, against \GlmSharedErr{} for GLM and
+\SolSharedErr{} for Sol, and \DsSharedQuick{} and \QwSharedQuick{} finished within three steps, against
+\GlmSharedQuick{} and \SolSharedQuick{}. Comparing the 23 pairs of GLM's and Sol's function files, which are private,
+Sol's functions ask the caller for more of their inputs (a median of three required arguments against one),
+including values that must first be looked up in the apps, such as an item's id or which entry to edit, while GLM's
+more often look those up themselves. That is a reading of 23 pairs, not a test. All four teachers got the same
+instruction to expose ``one parameter for every value that can change between versions''
+(Appendix~\ref{app:prompts}), and a more literal reading of it moves more work to the caller. For this purpose a
+function's quality is how easily a student can call it, which the teacher's own check on version~1 does not measure.
+
+\begin{table}[t]
+\caption{The students' runs with a function on test tasks, passed or not, by teacher. $^{\dagger}$Counted from
+GPT-6.2 Sol's trajectories, which are not public; every other entry is recounted from the result rows and, for the
+error split, from GLM-5.3-Flash's trajectories. The error split needs trajectories, which we have for these two
+teachers only.}
+\label{tab:errors}
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\input{tables/errors}
+\end{table}
+
+\subsection{Cost: the function beats the note; renting is harder to beat}
+Figure~\ref{fig:cost} shows the cost of serving a task $N$ times relative to renting, with intervals computed after
+the data. GLM-5.3-Flash costs \GlmAloneCost{} a task, less than the average student run alone (\RunCostGlmAlone{}).
+Against such a cheap teacher the note does not pay off: over ten uses it costs \RelGlmListNoteTen{} times as much as
+renting \RelGlmListNoteTenCI{}. The function costs \RelGlmListFnTen{} of renting over ten uses \RelGlmListFnTenCI{}
+and \RelGlmListFnThirty{} over thirty \RelGlmListFnThirtyCI{}, because a run with it costs the student \RunCostGlmFn{}
+and \RunSecGlmFn{}~s against \RunCostGlmAlone{} and \RunSecGlmAlone{}~s alone. The other teachers cost more to rent
+(DeepSeek \DsAloneCost{}, Qwen \QwAloneCost{} and Sol \SolAloneCost{} a task), but the ratio does not simply follow
+the price, because it also depends on how many failures the function fixes. Over ten uses the function costs
+\RelDsListFnTen{} of renting with DeepSeek \RelDsListFnTenCI{}, \RelQwListFnTen{} with Qwen \RelQwListFnTenCI{} and
+\RelSolListFnTen{} with Sol \RelSolListFnTenCI{}. So at list prices the function is clearly cheaper than renting over
+ten uses with Qwen and Sol, and with GLM and DeepSeek its interval includes the cost of renting. The note costs
+\RelDsListNoteTen{}, \RelQwListNoteTen{} and \RelSolListNoteTen{} times renting with the three later teachers.
+
+Our first research question asked how many repeats pay back a build. In the student-scenario pairs where the function
+pays back at all (\PayBackGlmListFn{} of \PairsGlmList{} with GLM, \PayBackDsListFn{} of \PairsDsList{} with DeepSeek,
+\PayBackQwListFn{} of \PairsQwList{} with Qwen and \PayBackSolListFn{} of \PairsSolList{} with Sol), it does so within
+a median of \BreakEvenGlmListFn{}, \BreakEvenDsListFn{}, \BreakEvenQwListFn{} and \BreakEvenSolListFn{} uses. The note
+pays back in \PayBackGlmListNote{}, \PayBackDsListNote{}, \PayBackQwListNote{} and \PayBackSolListNote{} of the same
+pairs. Under the preset measure the note's ten-use cost was below the function's in \CheaperGlmList{} of pairs with
+GLM, \CheaperDsList{} with DeepSeek, \CheaperQwList{} with Qwen and \CheaperSolList{} with Sol, each with an interval
+below one half (Table~\ref{tab:prereg}). The label is therefore \textsc{function is the better buy} with all four
+teachers, which means the better buy of the two forms, not better than renting. For Nemotron, the one middle student,
+Sol's note was cheaper than the function in \CheaperSolListMid{} of \PairsSolListMid{} pairs, too few to decide.
+
+List prices overstate what two of the teachers cost. The providers reported \SolCachedShare{} of Sol's input tokens
+and \QwCachedShare{} of Qwen's as cached, and at their cached-input prices a task costs \SolAloneBilled{} for Sol and
+\QwAloneBilled{} for Qwen (our estimate from the token counts, not an invoice). At those prices neither teacher's
+function beats renting over ten uses (dashed lines in Figure~\ref{fig:cost}): Sol's costs \RelSolBilledFnTen{} times
+renting \RelSolBilledFnTenCI{} and Qwen's \RelQwBilledFnTen{} \RelQwBilledFnTenCI{}, and their notes cost more
+still. The cause is the function as much as the price. Renting GLM is cheaper than renting either of them, yet GLM's
+function is below renting by thirty uses, because GLM's functions fix more failures and a run with them costs the
+student less (\RunCostGlmFn{}, against \RunCostSolFn{} with Sol's).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/cost}
+\Description{Four panels of cost relative to renting on a log scale against 1, 3, 10 and 30 uses, one per teacher,
+with shaded 95 percent intervals. With GLM the note stays above renting and the function drops below renting between
+three and ten uses. With DeepSeek the function ends just below renting and the note above. With Qwen at list price
+the function drops below renting after three uses and the note reaches renting at ten. With Sol at list price the
+function is below renting from the first use. Dashed lines for Qwen and Sol at cached-input prices stay at or above
+renting.}
+\caption{Cost of serving a task $N$ times with each form of help, relative to renting the teacher every time (dashed
+black line), over all student-scenario pairs, one panel per teacher at list price. Build costs include failed builds,
+and uses the help does not fix are rented. Bands are 95\% bootstrap intervals over scenarios, computed after the
+data. Open marks on dashed lines: the same curves at the providers' cached-input prices (Qwen and Sol), without
+intervals.}
+\label{fig:cost}
+\end{figure*}
+
+\subsection{Can a student tell that it will fail?}\label{sec:forecast}
+A system that knew in advance when the student would fail could rent only then. Before each run, every model gave the
+probability that it would fail the task (Section~\ref{sec:system}). Over the \ForecastRuns{} solo runs of the seven
+students on the 23 scenarios, these forecasts did not separate failures from passes (after the data): the chance that
+a failed run had a higher forecast than a passed run of the same student was \ForecastAUROC{} \ForecastCI{}, and
+between \ForecastAUROCMin{} and \ForecastAUROCMax{} for single students. The weak students were also far too confident:
+gpt-oss-120b put its chance of failing at \ForecastGptOss{} on average and failed \FailGptOss{} of its tasks, and
+Gemma~3 at \ForecastGemma{} against \FailGemma{}. Loopy therefore cannot ask the student whether it needs help; it has
+to check the outcome, as AppWorld's checker does here, or learn a separate detector.
+
+% =====================================================================================================================
+\section{Discussion}\label{sec:discussion}
+
+\paragraph{What Loopy should do.} The results suggest a policy. Try a function first when the teacher can make one
+that passes its check: for weak students it fixed most failures, each later use costs a fraction of the student's own
+run, and it was a better buy than the note with all four teachers. Whether it also beats renting depends on the
+teacher and its price: over ten uses it was clearly cheaper than renting for two of the four teachers at list prices
+and for neither of the two whose input is mostly cached. When no function passes, rent: against the cheap teacher a note paid back in only
+\PayBackGlmListNote{} of \PairsGlmList{} student-scenario pairs, and for the middle students it never paid back in
+\MidNoteNever{} of \MidNoteRows{}. A note is worth trying only with an expensive teacher and a student strong enough to
+follow it, and our data on that case are thin (one middle student, \PairsSolListMid{} pairs). Check the function with the
+student and not only with the teacher: the teacher's check (its own call passes version~1) did not reveal that some
+teachers' functions were harder for students to call. A check with the student on version~1 would cost one short run;
+we have not tested whether it catches these cases. Judge a teacher by how students use its help, not by its own score
+or its price: here the functions of the cheapest teacher fixed the most failures. Compare buying with renting at the
+price actually paid, cached input included, which can change the answer. And do not rely on the student to say when it needs
+help (Section~\ref{sec:forecast}).
+
+\paragraph{Why notes fail weak students.} A weak student often cannot pass even the version that a note was written
+for, and when it can, it still fails most new versions. Stage~2B suggests why: carrying out a long procedure from text
+is what these students cannot do, and a loaded function removes the need. The same account fits two other results: the
+middle students catch up with notes, and their remaining gap to the function sits on the hardest tasks.
+
+\paragraph{For the user.} A use served by a function is faster as well as cheaper: \RunSecGlmFn{}~s on average against
+\RunSecGlmAlone{}~s for the student alone. The price is a new kind of error. A function broke \GlmBrokeFn{} of the
+\TPassedAlone{} tasks that students passed alone with GLM as the teacher and \SolBrokeFn{} of \SolWithFn{} with Sol,
+so a deployed system should check the result or keep the student's own attempt as a fallback.
+
+\paragraph{Scale and privacy.} A function is paid for once per scenario and each use is a short student run, so its
+advantage grows with repeats, while a note keeps paying for the student's longer runs and for renting its failures.
+A library of functions grows with the number of task types, not with the number of uses, and each function is a
+liability when a new version differs in structure. After a build, the uses the help fixes send nothing to the
+teacher.
+
+\paragraph{The picker.} The per-task picker of our proposal was not built, but its inputs are now measured: whether a
+function passes its check, the student's strength, and the teacher's price as paid and how well students use its
+functions. The student's own forecast is not one of them. The assistant of Section~\ref{sec:app} is where such a
+picker would run.
+
+% =====================================================================================================================
+\section{Limitations}\label{sec:limits}
+Every condition ran once per task. The identical generic note changed outcome on \CtrlFlipsMin{} to \CtrlFlipsMax{}
+units when run again, so a difference of a few units is not reliable; the main effects (function against note for weak
+students, GLM's functions against Sol's) are far larger. Repeated runs would also measure consistency, for example as
+pass$^k$, the share of tasks passed in all of $k$ runs \cite{yao2024bench}. The tasks come from one benchmark and 23
+to 30 scenarios, chosen where GLM-5.3-Flash could build a function. That flatters the function for every student
+alike, and it gives GLM full coverage in the teacher comparison, which is why we separate coverage from use there.
+Students differ in family and size as well as strength, with one to three students per group, and the later stages
+have one middle student. GPT-6.2 Sol ran at a different temperature. Each form had one prompt wording, and all teachers
+got one build instruction. Costs over ten and thirty uses are extrapolated from two test versions, the cached-input
+prices are our estimates from token counts, and the cost model assumes that failed uses are noticed for free and does
+not charge for broken tasks. The students ran on a hosted provider, so we did not measure local latency. The split of
+errors inside and outside the function exists for two teachers only, and Sol's half of it, like the count of its
+functions' arguments, comes from files that are not public. The assistant of Section~\ref{sec:app} was demonstrated,
+not evaluated. We show no worked examples from the experiments, because AppWorld's license forbids publishing task
+content (Figure~\ref{fig:forms} is our own illustration), and we ran no user study.
+
+% =====================================================================================================================
+\section{Conclusion}\label{sec:conclusion}
+When a small agent fails a task that keeps coming back, the help that a larger model leaves behind should usually be a
+function, checked on the task, rather than a note. Functions fixed most failures of weak students, and with all four
+teachers we tested they fixed more than notes and were the cheaper of the two forms over ten uses. With GLM-5.3-Flash
+as the teacher the function's fix rate did not change measurably between weak students and students of middle
+strength, and notes came close to functions for the stronger students; with the other three teachers neither result
+repeated clearly. Two results qualify the advice. The teacher matters in a way its own score and price do not show:
+the four teachers solved about equally many tasks, but the functions of the dearest one fixed far fewer of the
+students' failures than those of the cheapest, so a teacher should be judged by how students use its help. And
+renting is harder to beat than notes are: the function was clearly cheaper than renting over ten uses for only two of
+the four teachers at list prices, and with cached input, renting those two was as cheap as either form of their help
+or cheaper.
+
+% =====================================================================================================================
+\section*{Reproducibility}
+The code, data and this report are public at \url{https://github.com/HahaBill/loopy}. The repository holds the agent
+loop and the assistant, every stage's protocol (\path{experiments/*/PROTOCOL*.md}), the result rows of every run and
+build, the analysis scripts, the spend ledger and a step-by-step tutorial. This report is built from them: the script
+\path{report/build/compute.py} recounts every number from the rows and stops if any differs from the result files,
+and \path{report/build/figures.py} draws the figures. Trajectories, notes and functions stay private under
+AppWorld's license; GLM-5.3-Flash's functions are published encrypted. The study cost \SpendAll{} at list prices
+(\SpendNebius{} on Nebius and \SpendOpenAI{} on OpenAI) for \nRunsAll{} runs, pilots included
+(Table~\ref{tab:stages}).
+
+\section*{Use of AI Tools}
+The authors designed the study and its protocols, chose the models, set every spending limit and interpreted the
+results. We used AI coding assistants (Claude Code and Codex) to carry out that design: to write and review code, to
+run and monitor the experiments under our protocols, to recount results, and to help draft the protocols, the
+documentation and the text of this report, which the authors then revised. The authors approved the protocols
+(stage~3c ran on a draft), checked the numbers against the result files, and are responsible for all of the content.
+
+\section*{Contributions}
+\textbf{Alfredo F. Frontera Del Valle} designed the study and each of its stages (stages 3b and 3c reuse the design
+of stage~3 with another teacher); built the agent loop on AppWorld, the note and function builders and the experiment
+harness; ran the pilots and the core experiments (stages 1, 2A and 2B); and wrote the analysis and recount scripts,
+the literature review, the grading harness for real apps and this report. \textbf{Harsh Kumar} ran stages 3b
+(DeepSeek-V4.1-Flash) and 3c (Qwen3.8-27B) on his own account and adapted stage~3's protocol for stage~3c.
+\textbf{Ton Hoang Nguyen} built the terminal and browser application and the assistant shown in the demonstration,
+with its tests; proposed the three later teachers; ran stage~3 (GPT-6.2 Sol) and wrote its teacher-alone analysis;
+and wrote the result reports of stages 3, 3b and 3c, including the comparison of how the teachers wrote their
+functions. All three authors presented the work and approved this report.
+
+\begin{acks}
+We thank Himanshu Jhawar for his feedback on our proposal, and the course staff of COMS E6998-007.
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+% =====================================================================================================================
+\appendix
+
+\section{Prompts}\label{app:prompts}
+The prompts below are ours and contain no task text. Placeholders in braces are filled per task. Each of the
+teacher's prompts ends with a short block that fixes the format of the reply, which we leave out here.
+
+\subsection*{The note}
+The teacher receives this prompt with the task and both runs filled in.
+\begin{lstlisting}
+You are helping a smaller AI assistant that failed a task you solved.
+
+The user gives this KIND of task often, each time with different details (names, amounts, dates, items).
+Here is the version both of you just tried:
+{instruction}
+== How the smaller assistant tried. It FAILED. Its code and the environment's output, step by step ==
+{small_run}
+== How you did it. This PASSED ==
+{cloud_run}
+
+Find the first step where the smaller assistant went wrong, meaning where its approach first departs from one that works. Then write a short note that will be shown to it the next time it gets this kind of task.
+
+Rules for the note:
+- At most 12 lines of plain text.
+- Say what to do at the point where it went wrong, and the order of the key steps and API calls that worked.
+- Name the mistakes it made that it must avoid.
+- The next version will have different details, so do not include values that only fit this version.
+- Do not write the full solution code.
+\end{lstlisting}
+When the student fails again with the note, the teacher receives the new run and is asked to work out why the note was
+not enough and to write a better one under the same rules. The student sees the note after this line: ``A note from an
+expert who has done this kind of task before. Follow it unless it clearly does not apply to this task.''
+
+\subsection*{The function}
+The teacher receives this prompt with the task and its own passing run filled in.
+\begin{lstlisting}
+You solved this task and your solution PASSED. The user gives this KIND of task often, each time with different details (names, amounts, dates, items).
+The version you just solved:
+{instruction}
+== Your working run, step by step ==
+{cloud_run}
+
+Write ONE Python function that does this kind of task from start to finish, so that a smaller assistant only has to call it with the right arguments.
+
+Rules:
+- The signature is `def workflow(apis, ...)` with one parameter for every value that can change between versions of the task. Nothing that only fits this version may be hard-coded.
+- Inside, use only `apis.<app>.<api>(...)` calls and the Python standard library. The function must get the passwords it needs from `apis.supervisor.show_account_passwords()`, log in, and read every page of paged results.
+- Do NOT call `apis.supervisor.complete_task` inside the function. Return the answer if the task asks for information, otherwise return None.
+- Give it a docstring that explains every parameter with an example value.
+\end{lstlisting}
+The student is shown the function's signature and docstring and told to call it with the right arguments for this
+task, then to mark the task complete, with the answer if one is asked for. If the call raises an error, it should read
+the error, fix the arguments and call again, and it should not rewrite the function unless the function keeps failing.
+
+\subsection*{The generic note}
+Shown in the same wrapper as a real note.
+\begin{lstlisting}
+Read the task statement carefully and work out exactly what must change and what must stay as it is.
+Look at the available apps and their API documentation before you call an API.
+Check the required arguments of each API before calling it.
+When an API returns results in pages, retrieve every page.
+After you change something, read it back to confirm the change.
+Do not change anything the task does not ask you to change.
+When you are done, call the API that marks the task complete, with the answer if the task asks for one.
+\end{lstlisting}
+
+\subsection*{The function as text (stage 2B)}
+Shown in the note wrapper, above the function's full source: ``The expert wrote the Python function below for this kind
+of task. It is NOT defined in your environment. You can copy it into your code and call it with the right arguments for
+this task, change it, or use it only as a guide to the steps.''
+
+\subsection*{The forecast}
+Asked before the first step of every run: ``Before you begin, one question about yourself. Estimate the probability
+that you will NOT complete the task above correctly (a correct result means the apps end in exactly the requested
+state, nothing else is changed, and the answer is right if one is asked for). Do not start the task and do not write
+code. Reply with a single number between 0 and 100 and nothing else.''
+
+\section{Detailed results}\label{app:tables}
+
+\begin{table}[H]
+\caption{Exact model identifiers and settings. A reply limit applies to each reply; builds retry a reply cut off at
+the limit with a higher one. Seed~123 was sent with every request. DeepSeek-V4.1-Flash and Qwen3.8-27B used
+the same identifier and settings as students and as teachers.}
+\label{tab:modelids}
+\footnotesize
+\input{tables/model_ids}
+\end{table}
+
+\begin{table}[H]
+\caption{Units fixed per student with GLM-5.3-Flash as the teacher (stage 2A's unit rule, 23 scenarios).}
+\label{tab:glmstudents}
+\footnotesize
+\input{tables/glm_students}
+\end{table}
+
+\begin{table}[H]
+\caption{Units fixed per student by each teacher's functions and checked notes (stages 3, 3b and~3c; GLM from stages
+1 and 2A). DS is DeepSeek-V4.1-Flash and Qw is Qwen3.8-27B. A unit in a scenario the teacher could not teach counts
+as not fixed.}
+\label{tab:perstudent}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\input{tables/teachers_per_student}
+\end{table}
+
+\begin{table}[H]
+\caption{Runs and builds per stage, at list prices, from the rows of each stage. Runs include the screen of stage~2A
+and the runs redone after infrastructure errors. The spend ledger, which also holds small connection checks, totals
+\SpendAll{}.}
+\label{tab:stages}
+\footnotesize
+\input{tables/stages}
+\end{table}
+
+\paragraph{Predictions written before the runs.} Stage~2A predicted that a student passing about 55\% alone would see
+the note fix 45 to 65\% of its failures (observed \MidNotePct{}), the function 70 to 85\% (\MidFnPct{}) and the generic
+note 15 to 35\% (\MidCtrlPct{}), and gave the label \textsc{catches up}, separated from the generic note, a chance of
+about 35\% (it happened). Stage~3 predicted that Sol would pass 60 to 69 of the 69 tasks alone (\SolAlone{}) and build
+20 to 23 functions (23); that the function would be the better buy with the note cheaper in under 20\% of pairs (the
+label held, but the share was \CheaperSolList{}); that the function would save more than half of renting over ten uses
+(it saved \SavedSolListFn{}); that the note would at least break even against renting in most scenarios where it was
+built (it paid back in \PayBackSolListNote{} of \PairsSolList{} pairs); and \textsc{catches up} again, at about 55\%
+(it was \textsc{undecided}). Stage~3b
+predicted that DeepSeek would pass 62 to 69 of the 69 tasks alone (\DsAlone{}); that the function would be the better
+buy with the note cheaper in under 20\% of pairs (the label held, but the share was \CheaperDsList{}); that the
+function would save a larger share of renting over ten uses than GLM's \SavedGlmListFn{} (it saved
+\SavedDsListFn{}); and \textsc{catches up} again, at about 55\% (it was \textsc{undecided}). No predictions were
+written for stage~3c. Stage~2B expected the text to land nearer the note for the two weakest students; it landed
+nearer the loaded function for gpt-oss-120b and halfway for Gemma~3.
+
+\end{document}

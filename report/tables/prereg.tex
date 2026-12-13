@@ -1,0 +1,12 @@
+% Written by report/build/compute.py from the analysis files of record.
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.9cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.0cm}@{}}
+\toprule
+Stage & Question & Measure, fixed before the run & Decision rule & Estimate [95\% CI] & Label \\
+\midrule
+1 & Does a note's value rise with the student's strength? & $D$: note fix rate of the strong students minus that of the weak students & \textsc{supported} if $D$'s interval is above 0 and the function fixes at least 70\% of weak failures & 0.73 [0.63, 0.82] & \textsc{inconclusive}: the function fixed 69.0\% \\[1pt]
+2A & Does the note catch up for students of middle strength? & $D_A$: note fix rate of the middle students minus that of the weak students; also net of the generic note & \textsc{catches up} if the interval is above 0; quotable if the net interval is too & 0.44 [0.18, 0.69]; net 0.36 [0.13, 0.62] & \textsc{catches up}, quotable \\[1pt]
+2B & Is it the code that helps, or having it loaded? & $R$: share of the function's lead over the note that remains when its code is given as text & interval above 0.5, below 0.5, or neither & 0.62 [0.19, 1.18] & \textsc{mixed} \\[1pt]
+3, 3b, 3c & Which form is the better buy, with each teacher? & Share of student-scenario pairs where the note's cost over 10 uses is below the function's, at list price & interval below 0.5: \textsc{function is the better buy} (of the two forms); above 0.5: the note & GLM 0.10 [0.03, 0.17]\newline DeepSeek 0.24 [0.12, 0.38]\newline Qwen 0.38 [0.33, 0.44]\newline Sol 0.34 [0.23, 0.45] & \textsc{function is the better buy}, all four \\[1pt]
+3, 3b, 3c & Does stage 2A replicate with another teacher? & $D_A$ with Nemotron as the only middle student & as in stage 2A & DeepSeek 0.30 [\ensuremath{-}0.06, 0.61]\newline Qwen 0.17 [\ensuremath{-}0.18, 0.47]\newline Sol 0.22 [\ensuremath{-}0.08, 0.50] & \textsc{undecided}, all three \\[1pt]
+\bottomrule
+\end{tabular}

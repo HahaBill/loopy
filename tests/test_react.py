@@ -167,3 +167,29 @@ def test_a_reply_paid_before_the_environment_broke_stays_in_the_totals():
     whole = run_task(FakeEnvironment(), ScriptedChat(SPEC, ["apis.supervisor.complete_task()"]), "Do it.", SUPERVISOR,
                      forecast=False)
     assert whole.unfinished == [] and whole.totals()["requests"] == 1
+
+
+def test_the_forecast_and_a_reply_that_never_became_a_step_keep_their_finish_reason():
+    """The calibration check of stage 3 counts every teacher reply the output limit cut, the forecast included."""
+    from loopy.agent.llm import Reply
+
+    class CutOff:
+        spec, runs_locally = SPEC, True
+
+        def complete(self, messages):
+            return Reply(text="", input_tokens=10, output_tokens=5, seconds=0.0, finish_reason="length")
+
+    class Broken:
+        def execute(self, code):
+            raise RuntimeError("the environment is gone")
+
+    trace = run_task(FakeEnvironment(), CutOff(), "Do it.", SUPERVISOR, max_steps=1)
+    assert trace.forecast.finish_reason == "length" and trace.steps[0].finish_reason == "length"
+
+    class Whole(CutOff):
+        def complete(self, messages):
+            return Reply(text="print(1)", input_tokens=10, output_tokens=5, seconds=0.0, finish_reason="stop")
+
+    broken = run_task(Broken(), Whole(), "Do it.", SUPERVISOR, max_steps=1, forecast=False)
+    assert broken.stop_reason == "model_error" and not broken.steps
+    assert [reply.finish_reason for reply in broken.unfinished] == ["stop"]  # paid for, never a step, still counted

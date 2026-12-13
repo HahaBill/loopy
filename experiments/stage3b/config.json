@@ -1,0 +1,79 @@
+{
+  "name": "stage3b",
+  "teacher": "deepseek-v4.1-flash",
+  "label": "STAGE 3B DEEPSEEK TEACHER",
+  "split": "test_normal",
+  "scenario_file": "experiments/stage2/scenarios_part_a.json",
+  "max_steps": 50,
+  "output_char_limit": 8000,
+  "appworld_timeout_seconds": 100,
+  "max_usd_per_invocation": 8.0,
+  "ledger_caps_usd": {
+    "nebius.com": 99.01
+  },
+  "ledger_reserve_usd": {
+    "nebius.com": 1.0
+  },
+  "ledger_baseline_usd": {
+    "nebius.com": 59.01
+  },
+  "reserve_for_students_usd": 15.0,
+  "teacher_prices_checked_on": "2026-12-02",
+  "notes": [
+    "Stage 3b (experiments/stage3b/PROTOCOL.md), designed by Alfredo Frontera on Dec 2, 2026: stage 3 with DeepSeek-V4.1-Flash as the teacher. Run with LOOPY_STAGE3_CONFIG=experiments/stage3b/config.json bash experiments/stage3/run_stage3.sh.",
+    "The teacher entry is DeepSeek-V4.1-Flash's stage 1 entry with role cloud: temperature 0, seed 123, 4000 output tokens, the same as every teacher before Sol. The four student entries are copied unchanged from the part A config.",
+    "Prices read from Nebius's model list on 2026-12-02, all unchanged since November; all five models answered a test request that day.",
+    "Hard stop: the ledger stood at 59.01 dollars on nebius.com, so stage 3b can spend 40 dollars there; new requests stop 1 dollar before it. The teacher and the students share that one stop, so the calibration check keeps 15 dollars aside for the students."
+  ],
+  "models": {
+    "deepseek-v4.1-flash": {
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "role": "cloud",
+      "max_tokens": 4000,
+      "context_budget_tokens": 400000,
+      "name": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "usd_per_mtok_in": 0.3,
+      "usd_per_mtok_out": 1.2
+    },
+    "gpt-oss-120b": {
+      "role": "small",
+      "name": "openai/gpt-oss-120b",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.15,
+      "usd_per_mtok_out": 0.6,
+      "max_tokens": 4000,
+      "context_budget_tokens": 110000
+    },
+    "gemma-3-27b": {
+      "role": "small",
+      "name": "google/gemma-3-27b-it",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "usd_per_mtok_in": 0.1,
+      "usd_per_mtok_out": 0.3,
+      "context_budget_tokens": 90000
+    },
+    "minimax-m3.1-flash": {
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "role": "small",
+      "max_tokens": 4000,
+      "context_budget_tokens": 400000,
+      "name": "MiniMaxAI/MiniMax-M3.1-Flash",
+      "usd_per_mtok_in": 0.15,
+      "usd_per_mtok_out": 0.6
+    },
+    "nemotron-3-super-120b": {
+      "role": "small",
+      "base_url": "https://api.tokenfactory.nebius.com/v1",
+      "api_key_env": "NEBIUS_API_KEY",
+      "max_tokens": 4000,
+      "name": "nvidia/nemotron-3-super-120b-a12b",
+      "usd_per_mtok_in": 0.3,
+      "usd_per_mtok_out": 0.9,
+      "context_budget_tokens": 200000
+    }
+  }
+}

@@ -12,6 +12,9 @@ Coach notes and compiled functions both go through this, so the two forms get th
 from __future__ import annotations
 
 import dataclasses
+import json
+import os
+from pathlib import Path
 from typing import Any, Callable
 
 from loopy.agent.llm import ChatModel, Message, ModelSpec, PydanticAIChat, Reply
@@ -94,17 +97,58 @@ def cap_stop_status(requests_sent: int) -> str | None:
     return "cost_cap" if requests_sent > 0 else None
 
 
+def save_checkpoint(path: Path, state: dict[str, Any]) -> None:
+    """Puts a build's state on disk in one step, in place of the checkpoint before it.
+
+    The builders call this as soon as a teacher reply is paid for, before the reply is checked, and again after each
+    verdict. A worker that is killed while a reply is being checked then resumes with that reply and what it cost,
+    instead of buying it again and leaving its cost out of the build's row. The text goes to a temporary file that is
+    renamed over the checkpoint, so a checkpoint on disk is always whole.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def latest_state_file(folder: Path, checkpoint: str, pending_glob: str) -> Path | None:
+    """The file that holds an undecided build's latest state: its checkpoint if there is one, else its last pending
+    file. A checkpoint is written after the pending file a build resumed from, and it is renamed into the next
+    pending file when the build is interrupted, so whenever both exist the checkpoint is the newer one."""
+    if (folder / checkpoint).exists():
+        return folder / checkpoint
+    pending = sorted(folder.glob(pending_glob))
+    return pending[-1] if pending else None
+
+
+class PaidRequestFailed(RuntimeError):
+    """A request failed after earlier requests for the same reply were paid for. `usage` holds what was paid."""
+
+    def __init__(self, usage: dict[str, Any], error: Exception) -> None:
+        super().__init__(f"{type(error).__name__}: {error}")
+        self.usage = usage
+
+
 def complete_uncut(
     spec: ModelSpec,
     messages: list[Message],
     budget: Budget,
     make_chat: Callable[[ModelSpec], ChatModel] = PydanticAIChat,
     ceiling: int = CEILING_TOKENS,
+    start_limit: int | None = None,
 ) -> tuple[Reply, dict[str, Any]]:
-    """Returns the last reply and the usage summed over every request it took."""
-    limit = min(spec.max_tokens, ceiling)
+    """Returns the last reply and the usage summed over every request it took.
+
+    `usage["next_limit"]` is the output limit the next request for this reply would use. When a spending stop or a
+    provider failure interrupts a reply that was being cut off, the caller keeps that number and passes it back as
+    `start_limit` on the restart. Without it the restart would begin at the first limit again and pay for the same
+    cut-off reply each time.
+    """
+    limit = min(max(spec.max_tokens, start_limit or 0), ceiling)
     usage: dict[str, Any] = {"requests": 0, "cut_off_requests": 0, "input_tokens": 0, "output_tokens": 0,
-                             "cost_usd": 0.0, "seconds": 0.0, "still_cut_off": False, "stopped_by_cap": False}
+                             "cached_input_tokens": 0,
+                             "cost_usd": 0.0, "seconds": 0.0, "still_cut_off": False, "stopped_by_cap": False,
+                             "next_limit": limit}
     at_ceiling = 0
     reply: Reply | None = None
     while True:
@@ -117,11 +161,17 @@ def complete_uncut(
             return reply, usage
         current = dataclasses.replace(spec, max_tokens=limit,
                                       request_timeout=max(spec.request_timeout, limit / 1000 * SECONDS_PER_1K_TOKENS))
-        reply = make_chat(current).complete(messages)
+        try:
+            reply = make_chat(current).complete(messages)
+        except Exception as error:
+            if usage["requests"] == 0:
+                raise
+            raise PaidRequestFailed(usage, error) from error
         cost = spec.cost_usd(reply.input_tokens, reply.output_tokens)
         budget.add(cost)
         usage["requests"] += 1
         usage["input_tokens"] += reply.input_tokens
+        usage["cached_input_tokens"] += reply.cached_input_tokens
         usage["output_tokens"] += reply.output_tokens
         usage["cost_usd"] += cost
         usage["seconds"] += reply.seconds
@@ -134,3 +184,4 @@ def complete_uncut(
                 usage["still_cut_off"] = True
                 return reply, usage
         limit = min(limit * 2, ceiling)
+        usage["next_limit"] = limit

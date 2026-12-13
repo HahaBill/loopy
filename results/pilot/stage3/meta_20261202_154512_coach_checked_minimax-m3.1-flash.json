@@ -1,0 +1,80 @@
+{
+  "command": "experiments/pilot/run_arm.py --config experiments/stage3/config.json --run-name stage3 --label STAGE 3 OPENAI TEACHER --condition coach_checked --model minimax-m3.1-flash --tasks 0d01c76_2,0d01c76_3,0de03ea_2,0de03ea_3,13547f5_2,13547f5_3,31dc501_2,31dc501_3,3aa1a22_2,3aa1a22_3,522e5e5_2,522e5e5_3,59fae45_2,59fae45_3,5a83b05_2,5a83b05_3,8749218_2,8749218_3,90adc3f_2,90adc3f_3,b6d1104_2,b6d1104_3 --repeat 1 --max-usd 5 --skills-dir results/pilot/stage3/raw_large/skills/minimax-m3.1-flash",
+  "condition": "coach_checked",
+  "environment": {
+    "platform": "macOS-26.6-arm64-arm-64bit",
+    "pydantic_ai": "2.71.0",
+    "python": "3.11.18"
+  },
+  "git": {
+    "branch": "codex/stage3-teacher-results",
+    "commit": "9185127743bfdf6c84d8ee23b70a917fe434c08a",
+    "dirty_files": [
+      "M results/pilot/stage3/runs.jsonl",
+      " M results/spend_ledger.jsonl",
+      "?? results/pilot/stage3/meta_20261202_152219_coach_checked_nemotron-3-super-120b.json",
+      "?? results/pilot/stage3/meta_20261202_152219_coach_checked_nemotron-3-super-120b_finish.json",
+      "?? results/pilot/stage3/meta_20261202_154211_compile_nemotron-3-super-120b.json",
+      "?? results/pilot/stage3/teach.jsonl"
+    ]
+  },
+  "label": "STAGE 3 OPENAI TEACHER",
+  "max_usd": 5.0,
+  "model": {
+    "api_key_env": "NEBIUS_API_KEY",
+    "base_url": "https://api.tokenfactory.nebius.com/v1",
+    "context_budget_tokens": 400000,
+    "extra_body": null,
+    "key": "minimax-m3.1-flash",
+    "max_tokens": 4000,
+    "name": "MiniMaxAI/MiniMax-M3.1-Flash",
+    "request_timeout": 180.0,
+    "role": "small",
+    "seed": 123,
+    "temperature": 0.0,
+    "usd_per_mtok_cached_in": null,
+    "usd_per_mtok_in": 0.15,
+    "usd_per_mtok_out": 0.6
+  },
+  "model_key": "minimax-m3.1-flash",
+  "provider": "nebius.com",
+  "repeat": 1,
+  "run_name": "stage3",
+  "settings": {
+    "appworld_timeout_seconds": 100,
+    "max_steps": 50,
+    "output_char_limit": 8000
+  },
+  "sha256": {
+    "config": "905bd2646c590868532d87046dcf5aa6a799afd153435a23ce1756893bd377cc",
+    "prompt": "5e72480bd4c033ea4c3d65e092ffb3ff16401fda255c8649eb8ac848ed219147",
+    "react.py": "07e3c421813c4d4127d68c5c95e776533762401468820247e3be00191cde2878",
+    "run_arm.py": "455bd45ecec0cab658acf19ecbee9b99d2acd511c67537148b9235898ec5635f",
+    "scenarios": "1cee923b140cb5c7504ae2ef5d8298a1067144c118e1144938450acc9c8709ed"
+  },
+  "started": "2026-12-02T15:45:12-05:00",
+  "task_ids": [
+    "0d01c76_2",
+    "0d01c76_3",
+    "0de03ea_2",
+    "0de03ea_3",
+    "13547f5_2",
+    "13547f5_3",
+    "31dc501_2",
+    "31dc501_3",
+    "3aa1a22_2",
+    "3aa1a22_3",
+    "522e5e5_2",
+    "522e5e5_3",
+    "59fae45_2",
+    "59fae45_3",
+    "5a83b05_2",
+    "5a83b05_3",
+    "8749218_2",
+    "8749218_3",
+    "90adc3f_2",
+    "90adc3f_3",
+    "b6d1104_2",
+    "b6d1104_3"
+  ]
+}

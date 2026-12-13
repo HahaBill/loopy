@@ -1,0 +1,15 @@
+{
+ "what": "Counts that need the private trajectories (AppWorld's license keeps them out of the repository). compute.py rewrites the GLM entry whenever the trajectories are on the machine, and reads it when they are not.",
+ "glm": {
+  "first_error_inside": 14,
+  "first_error_outside": 39,
+  "called_on_step_one": 150,
+  "called_on_step_one_passed": 128,
+  "never_called": 7
+ },
+ "sol": {
+  "inside": 13,
+  "outside": 91,
+  "source": "Bill's trajectory count, Dec 2, 2026"
+ }
+}

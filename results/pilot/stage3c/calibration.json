@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "teacher_runs": 3,
+  "mean_cost_per_run_usd": 0.2259,
+  "provider": "nebius.com",
+  "projected_more_spend_usd": 40.39,
+  "left_under_the_stop_usd": 48.32,
+  "steps_cut_by_the_output_limit": 0.0
+}

@@ -1,0 +1,20 @@
+% Written by report/build/compute.py. The dagger marks the two counts taken from GPT-6.2 Sol's trajectories,
+% which are not public (report/build/trajectory_counts.json keeps the counts on record).
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+ & GLM & DeepSeek & Qwen & Sol \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{The 15 scenarios where all four built a function (120 runs each)}} \\
+Passed & 106 & 92 & 96 & 80 \\
+With an execution error & 28 & 48 & 41 & 56 \\
+Finished within three steps & 87 & 63 & 73 & 54 \\
+Median steps & 2 & 3 & 2 & 5.5 \\
+Stopped at the 50-step limit & 1 & 4 & 4 & 5 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{All 23 scenarios, GLM and Sol (184 runs each)}} \\
+With an execution error & 53 & & & 104 \\
+\quad first error inside the function & 14 & & & 13$^{\dagger}$ \\
+\quad first error in the student's own code & 39 & & & 91$^{\dagger}$ \\
+Median steps & 2 & & & 10 \\
+\bottomrule
+\end{tabular}

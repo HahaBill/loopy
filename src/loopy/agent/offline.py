@@ -11,6 +11,7 @@ HELP = """\
 **Loopy, offline demo model**
 
 - Type a message and press **Enter**.
+- Type `/research` for web-to-Notion briefs and `/context` to inspect conversation memory.
 - **Ctrl+N** starts a new chat and **Ctrl+Q** quits.
 - For a real model, restart with `loopy --model openai:<model-name>` (needs `OPENAI_API_KEY`),
   or with `loopy --model qwen3:8b --base-url http://localhost:11434/v1` for a local Ollama model.
