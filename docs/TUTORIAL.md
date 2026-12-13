@@ -90,10 +90,12 @@ python -m pytest -q
 Expected last line (the time varies):
 
 ```text
-653 passed, 6 skipped in 113.70s (0:01:53)
+662 passed, 6 skipped in 113.45s (0:01:53)
 ```
 
-The tests call no paid model and need no key. The 6 skipped tests are expected: 4 need AppWorld (part 10.2)
+The tests call no paid model and need no key. The terminal UI tests (`tests/test_tui.py`) wait on screen updates;
+on a busy machine one of them can fail, and passes when that file is run again on its own.
+The 6 skipped tests are expected: 4 need AppWorld (part 10.2)
 and 2 are opt-in tests against the live Exa and Notion services. To see the reasons, run
 `python -m pytest -q -rs`.
 

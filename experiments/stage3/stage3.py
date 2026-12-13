@@ -1,7 +1,8 @@
 """Stage 3 (experiments/stage3/PROTOCOL.md): part A's pipeline with an OpenAI teacher and the same students.
 
     stage3.py preflight [--ping]                  checks the setup before anything is paid; --ping also sends one tiny
-                                                  request to the teacher and each student (well under a cent)
+                                                  request to the teacher and each student (well under a cent as a
+                                                  rule; sent only if its dearest possible reply fits under the stop)
     stage3.py students                            the four students
     stage3.py source --model M                    the run folder that holds that student's solo runs
     stage3.py ready --model T | --functions       why the teacher's runs or the function builds are not finished
@@ -46,7 +47,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from loopy.eval.bridge import REPO_ROOT, default_appworld_python
-from loopy.eval.runlog import ledger_total, read_jsonl
+from loopy.eval.runlog import ledger_total, read_jsonl, write_text_once
 from loopy.skills.teach import skip_still_holds
 
 HERE = Path(__file__).resolve().parent
@@ -61,7 +62,9 @@ _SETUP = json.loads(CONFIG.read_text(encoding="utf-8"))
 if CONFIG != DEFAULT_CONFIG:
     if not (_SETUP.get("name") and _SETUP.get("teacher")):
         raise SystemExit(f"{CONFIG}: a config other than stage 3's own must name its results folder (name) and its "
-                         "teacher (teacher)")
+                         "teacher (teacher). A copy is a new experiment with its own results folder, so that it can "
+                         "never write into stage 3's. To raise a spending stop for stage 3 itself, change "
+                         "ledger_caps_usd in experiments/stage3/config.json and note it in LOG.md.")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", _SETUP["name"]):
         raise SystemExit(f"{CONFIG}: name must be one plain folder name under results/pilot (letters, digits, . _ -)")
 RESULTS = REPO_ROOT / "results" / "pilot"
@@ -590,14 +593,23 @@ def unpriced(spec) -> bool:
         isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0 for price in prices)
 
 
+PING_PROMPT_TOKENS = 200  # far above the ping's one-line prompt with any chat template around it
+
+
 def ping_budget(spec, config: dict):
-    """The budget of one preflight ping: 5 cents at most, and nothing once the provider's stop less its reserve is
-    reached. The same stop the runs and the builds use, so a ping is never sent after it."""
+    """The budget of one preflight ping. The ping is sent only if its dearest possible reply still fits under the
+    provider's stop less its reserve: the stop the runs and the builds use.
+
+    A ping asks for one word, and it is sent with the model's own output limit, because the preflight has to show
+    that the provider takes the settings of the runs. A model that thinks first could fill that limit, so the check
+    before the request counts the whole of it (for the stage 3 teacher: 16,000 output tokens, about 16 cents).
+    """
     from loopy.agent.react import Budget
 
-    return Budget(max_usd=0.05, ledger=LEDGER, provider=spec.provider, run_name=f"{RUN_DIR.name}_ping",
+    most = spec.cost_usd(PING_PROMPT_TOKENS, spec.max_tokens)
+    return Budget(max_usd=most or None, ledger=LEDGER, provider=spec.provider, run_name=f"{RUN_DIR.name}_ping",
                   note=f"ping {spec.key}", ledger_cap=config["ledger_caps_usd"].get(spec.provider),
-                  reserve_usd=(config.get("ledger_reserve_usd") or {}).get(spec.provider, 0.0))
+                  reserve_usd=(config.get("ledger_reserve_usd") or {}).get(spec.provider, 0.0) + most)
 
 
 def sent_settings(spec) -> dict:
@@ -674,21 +686,11 @@ def write_once(path: Path, report: dict) -> None:
     """The file appears whole or not at all, and an existing file is never replaced.
 
     The text goes to a temporary file first, which is then linked to its name in one step: an error, a full disk or a
-    hard stop can leave a stray temporary file, never a partial result under the real name.
+    hard stop can leave a stray temporary file, never a partial result under the real name. On a file system without
+    hard links the file is created under its own name, only if that name is free (`write_text_once`): the decision
+    of a paid calibration, or a finished analysis, must not be lost because the disk cannot link.
     """
-    text = json.dumps(report, indent=2) + "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        raise FileExistsError(path)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-        handle.flush()
-        os.fsync(handle.fileno())
-    try:
-        os.link(temporary, path)  # fails if the name exists; never replaces it
-    finally:
-        temporary.unlink()
+    write_text_once(path, json.dumps(report, indent=2) + "\n", newline="\n")
 
 
 def result_is_whole(path: Path) -> bool:
@@ -746,18 +748,28 @@ def result_differs(path: Path, own: list[dict], solo: list[dict], teach: list[di
     return [f"the runs and builds on file now give another result (it differs in: {', '.join(changed)})"]
 
 
-def kept_calibration() -> tuple[bool, str]:
-    """Whether calibration.json holds a passed check, and its text. Any other file there is not a decision.
+def kept_calibration(own: list[dict], scenarios: list[str]) -> tuple[bool, str]:
+    """Whether calibration.json holds a passed check of this teacher's calibration runs, and its text.
 
     The file is written once, when the projection passes, and the launcher then skips the calibration runs. An empty
-    file, a file that cannot be read, or one that does not say it passed must not open the way to the paid runs.
+    file, one that cannot be read, one that does not say it passed, or one copied from another teacher's stage must
+    not open the way to the paid runs. So the three calibration runs of this teacher have to be on file with a
+    result, and their mean cost has to be the one the file records.
     """
     text = CALIBRATION_FILE.read_text(encoding="utf-8").strip()
     try:
         kept = json.loads(text)
     except ValueError:
         return False, text
-    return isinstance(kept, dict) and kept.get("passed") is True and kept.get("teacher_runs") == CALIBRATION_RUNS, text
+    if not (isinstance(kept, dict) and kept.get("passed") is True and kept.get("teacher_runs") == CALIBRATION_RUNS):
+        return False, text
+    latest = latest_of(own)
+    runs = [latest.get(("cloud_alone", TEACHER, task)) for task in calibration_tasks(scenarios)]
+    if any(row is None or row["stop_reason"] in NOT_A_RESULT for row in runs):
+        return False, text
+    mean, recorded = statistics.mean(row["cost_usd"] for row in runs), kept.get("mean_cost_per_run_usd")
+    same = isinstance(recorded, (int, float)) and not isinstance(recorded, bool) and abs(mean - recorded) < 0.0001
+    return same, text
 
 
 def calibration_tasks(scenarios: list[str]) -> list[str]:
@@ -881,12 +893,13 @@ def main() -> int:
         return 0
     if args.what == "project":
         if CALIBRATION_FILE.exists():
-            passed, text = kept_calibration()
+            passed, text = kept_calibration(own, scenarios)
             if passed:
                 print(text)
                 return 0
-            print(f"STOP: {CALIBRATION_FILE.relative_to(REPO_ROOT)} is on file and does not hold a passed check of "
-                  f"{CALIBRATION_RUNS} teacher runs; look at it, move it away, and run this again")
+            print(f"STOP: results/pilot/{RUN_DIR.name}/{CALIBRATION_FILE.name} is on file and is not a passed check of the "
+                  f"{CALIBRATION_RUNS} calibration runs of {TEACHER} that are on file; look at it, move it away, "
+                  "and run this again")
             return 2
         problems, facts = projection(own, json.loads(CONFIG.read_text(encoding="utf-8")), scenarios)
         print(json.dumps(facts))

@@ -31,6 +31,7 @@ from loopy.agent.react import Budget, CostCapReached  # noqa: E402
 from loopy.demo.pipeline import build_function, run_once, use_function  # noqa: E402
 from loopy.demo.tasks import BY_ID, FAMILIES  # noqa: E402
 from loopy.eval.demo_grade import STATE_LIMIT_CHARS, render  # noqa: E402
+from loopy.eval.runlog import ledger_total  # noqa: E402
 from loopy.skills.teach import CEILING_TOKENS  # noqa: E402
 
 # Rough list-price dollars per call, from the experiments' means (stage 1 to 3b), for --dry-run only.
@@ -51,6 +52,14 @@ class SharedCap(Budget):
             raise CostCapReached(f"spent ${total:.4f}; the next request could cost up to "
                                  f"${self.next_request_usd:.4f}, which would pass the ${self.max_usd:.2f} cap "
                                  "(all providers together)")
+        if self.ledger is not None and self.ledger_cap is not None:
+            # A provider stop in the config (ledger_caps_usd) counts every run on the ledger, not only this one,
+            # and it holds before the request: the dearest possible request must still fit under it.
+            on_ledger = ledger_total(self.ledger, self.provider)
+            if on_ledger + self.next_request_usd > self.ledger_cap - self.reserve_usd:
+                raise CostCapReached(f"{self.provider} ledger at ${on_ledger:.4f}; the next request could cost up to "
+                                     f"${self.next_request_usd:.4f}, which would pass the ${self.ledger_cap:.2f} "
+                                     f"stop in the config (new requests stop ${self.reserve_usd:.2f} before it)")
         super().check()
 
 
@@ -154,7 +163,9 @@ def main() -> int:
         raise SystemExit(f"results/demo/{run_name} already exists; pick another --run-name") from None
     (out / "raw_large").mkdir()
     ledger = REPO / "results" / "spend_ledger.jsonl"
-    budgets = {name: SharedCap(max_usd=args.max_usd, ledger=ledger, provider=name, run_name=run_name)
+    budgets = {name: SharedCap(max_usd=args.max_usd, ledger=ledger, provider=name, run_name=run_name,
+                               ledger_cap=(config.get("ledger_caps_usd") or {}).get(name),
+                               reserve_usd=(config.get("ledger_reserve_usd") or {}).get(name, 0.0))
                for name in ("nebius.com", "openai.com")}
     budgets["nebius.com"].partners = [budgets["openai.com"]]
     budgets["openai.com"].partners = [budgets["nebius.com"]]

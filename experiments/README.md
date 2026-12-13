@@ -106,8 +106,10 @@ Read these limits first.
    room:** stage 3c's has about $19 left under its Nebius stop and stage 3's about $69 under its OpenAI stop.
    With keys and the private inputs in place those two launchers would start, beginning with paid pings of
    under a cent each. `python experiments/stage3/stage3.py preflight` (without `--ping`) prints what is left
-   under each stop and sends nothing. To spend more anywhere, raise the cap in a copy of the config, or start
-   from an empty ledger in a fresh clone.
+   under each stop and sends nothing. To spend more anywhere, raise `ledger_caps_usd` in the stage's own
+   config and note it in `LOG.md`, or start from an empty ledger in a fresh clone. A copy of a config under
+   another name is a new experiment to the stage 3 launcher: it must set its own `name` and `teacher`, so that
+   it can never write into another stage's results.
 3. **Finished runs are skipped.** The runners resume from the rows on file. A clean replication needs a new
    run name or an empty results folder.
 4. **Private inputs.** Stages 2A, 2B, 3, 3b and 3c build on the trajectories and functions of earlier stages

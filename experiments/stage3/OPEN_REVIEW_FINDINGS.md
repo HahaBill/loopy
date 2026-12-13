@@ -1,20 +1,14 @@
 # Stages 3, 3b and 3c: review findings (Dec 13, 2026)
 
-An automated code review runs before each push. On the push that put all stages on one branch it raised, in three
-rounds, the findings below about the stage 3 runner, which stages 3b and 3c also use, and about the demo harness.
-Items 1 to 7 were first written up here as open and then fixed the same day. The third round reviewed those fixes
-and raised items 9 to 18, fixed the same day too. One item is still open by choice (item 8).
+An automated code review runs before each push. On the push that put all stages on one branch it raised, in four
+rounds, the findings below about the stage 3 runner, which stages 3b and 3c also use, about the demo harness and
+about one example. Items 1 to 7 were first written up here as open and then fixed the same day. The later rounds
+reviewed those fixes and raised items 9 to 25, fixed the same day too. Nothing in this file is open any more.
 
 The fixes came after the experiments. No run and no build was made again, and no result file changed: each stage's
 `analysis_stage3.json` still rebuilds byte for byte from its rows (the commands are in `README.md`, "Recompute every
 analysis"). The code each run used is still in the history: every row names its commit (`git_commit`), and every
 run's meta file holds the hashes of the scripts it ran.
-
-## Still open
-
-| # | Where | Finding | Effect on the results on file |
-|---|---|---|---|
-| 8 | `docs/examples/live_coach.py` | This example of the assistant's teacher hint sends two short hosted requests that are not written to the spend ledger, so the experiments' spending stops do not apply to it. | It is an example of the assistant, outside the experiments, added on Dec 13. No reported cost includes it. The assistant itself works the same way: its requests are bounded by token limits per request, not by the ledger. The example's docstring now says what it sends and what it costs. |
 
 ## Fixed on Dec 13, 2026: the runner
 
@@ -62,6 +56,21 @@ The review of the fixes above raised these. Some are about the new code, some ar
 What these do not cover: with item 13, a stop in the middle of a write on a file system without hard links can leave a
 cut trajectory under the real name; it is not read as a run and is left for a person. With item 11, a run stopped
 after at least one paid request still gets its `cost_cap` row, as before, and counts as one of the task's repeats.
+
+## Fixed on Dec 13, 2026: the fourth round
+
+| # | Where | Finding | What changed | Test |
+|---|---|---|---|---|
+| 8 | `docs/examples/live_coach.py` | This example of the assistant's teacher hint sent two hosted requests that were not written to the spend ledger and were under no spending stop. (Open through three rounds.) | Each request is checked first: its dearest possible reply must fit under the example's own limit of 5 cents and under the study's latest Nebius stop (stage 3c's config). After it returns, its list-price cost is written to the ledger under the run `live_coach_example`. The example's logic is unchanged. | `tests/test_live_coach_example.py` (nothing is sent) |
+| 19 | `run_arm.py` (items 3 and 12) | A second start could restore a run's row in the moment between the first start's trajectory and its own append, giving two rows for one paid run. | Every row this script writes goes through the one checked append (`append_jsonl_if_new`). | `test_the_first_start_and_a_second_start_write_one_row_between_them` |
+| 20 | `experiments/demo/run_demo.py` | A provider stop in the demo's config (`ledger_caps_usd`) was not given to the budgets, so only `--max-usd` applied. | The budgets take the stop and its reserve from the config, and a request is sent only if its dearest case fits under them. | `test_the_demo_holds_a_provider_stop_from_the_config_before_the_request` |
+| 21 | `stage3.py project` (item 10) | A passed `calibration.json` copied from another stage, for another teacher, still let the launcher go on. | The file counts only if this teacher's three calibration runs are on file with a result and their mean cost is the one the file records. | `test_each_calibration_on_record_is_a_passed_check_of_its_own_stage` |
+| 22 | `report/build/compute.py` | A private trajectory without its `steps` was counted as a run that never called the function. | Such a file counts as missing, and the recorded counts are kept. | Checked by hand: the recount with the private files still matches. |
+| 23 | `stage3.py preflight --ping` (item 2) | The ping's budget said 5 cents, but the request is sent with the model's full output limit; for the stage 3 teacher that is up to about 16 cents. | The check before the ping counts the whole output limit: the ping is sent only if its dearest reply fits under the stop less its reserve. | `test_a_ping_is_sent_only_if_its_dearest_reply_fits_under_the_stop` |
+| 24 | `stage3.py`, a config under another name | The README said to raise a stop "in a copy of the config". The launcher refuses a copy of stage 3's config that does not set `name` and `teacher`. | The README and `experiments/README.md` now say to change the stage's own config, and why a copy is a new experiment. The error message says the same. | |
+| 25 | `stage3.py write_once` | A calibration decision or an analysis could not be saved on a disk without hard links, after its runs were paid for. | One writer for both this and the trajectories (`write_text_once` in `src/loopy/eval/runlog.py`): where the disk cannot link, the file is created under its own name, only if that name is free. | `test_a_result_is_saved_even_where_the_disk_cannot_link` |
+
+Item 25 also moved the fallback of item 13 into that shared writer.
 
 ## Fixed on Dec 13, 2026: outside the runner
 

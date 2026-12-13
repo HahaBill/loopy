@@ -77,7 +77,8 @@ def test_without_hard_links_a_trajectory_is_still_never_replaced(tmp_path, monke
     def no_links(source, target):
         raise OSError("this file system has no hard links")
 
-    monkeypatch.setattr(run_arm.os, "link", no_links)
+    import loopy.eval.runlog as runlog
+    monkeypatch.setattr(runlog.os, "link", no_links)
     path = run_arm.trajectory_path(tmp_path / "raw_large", "compile", "m", "a_2", 1)
     run_arm.write_trajectory(path, {"record": ROW, "steps": []})
     assert json.loads(path.read_text(encoding="utf-8"))["record"] == ROW
@@ -130,3 +131,15 @@ def test_a_used_up_cap_does_not_keep_a_paid_run_without_its_row(tmp_path, monkey
     with pytest.raises(SystemExit, match="already spent"):
         run_arm.main()
     assert rows(run_dir / "runs.jsonl") == [row]
+
+
+def test_the_first_start_and_a_second_start_write_one_row_between_them(tmp_path):
+    """A second start can restore a run's row in the moment between the first start's trajectory and its row."""
+    from loopy.eval.runlog import append_jsonl_if_new
+    runs, raw = tmp_path / "runs.jsonl", tmp_path / "raw_large"
+    run_arm.write_trajectory(run_arm.trajectory_path(raw, "compile", "m", "a_2", 1), {"record": ROW, "steps": []})
+    assert run_arm.restore_rows(runs, raw, "r", "compile", "m", 1, ["a_2"]) == ["a_2"]  # the second start
+    assert append_jsonl_if_new(runs, ROW) is False  # the first start reaches its own append
+    assert rows(runs) == [ROW]
+    source = (ROOT / "experiments" / "pilot" / "run_arm.py").read_text(encoding="utf-8")
+    assert "append_jsonl(" not in source  # every row this script writes goes through the one checked append

@@ -106,6 +106,35 @@ def append_jsonl_if_new(path: Path | str, record: dict[str, Any]) -> bool:
     return True
 
 
+def write_text_once(path: Path | str, text: str, newline: str | None = None) -> None:
+    """Writes a new file whole or not at all, and never replaces one that exists (FileExistsError).
+
+    The text goes to a temporary file that is then linked to its name in one step, so an error, a full disk or a
+    stop can leave a stray temporary file and never a cut file under the real name. On a file system without hard
+    links the file is created under its own name instead, and only if that name is free: still never replaced, but
+    a stop in the middle of that write can leave it cut.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        raise FileExistsError(path)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with open(temporary, "w", encoding="utf-8", newline=newline) as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, path)  # fails if the name exists; never replaces it
+        except FileExistsError:
+            raise
+        except OSError:  # no hard links here (exFAT, some network shares)
+            with open(path, "x", encoding="utf-8", newline=newline) as handle:
+                handle.write(text)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def write_new_json(path: Path | str, payload: Any) -> None:
     """Create a JSON file, refusing to replace one that exists."""
     path = Path(path)

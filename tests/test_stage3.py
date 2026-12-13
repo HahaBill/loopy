@@ -306,19 +306,74 @@ def test_a_result_is_refused_when_the_rows_on_file_no_longer_give_it():
     assert "not complete" in g3.result_differs(result, own[:-1], solo, teach, scenarios)[0]
 
 
-def test_only_a_calibration_file_that_says_it_passed_lets_the_stage_go_on(tmp_path, monkeypatch, capsys):
+def test_only_a_passed_calibration_of_this_teachers_runs_lets_the_stage_go_on(tmp_path, monkeypatch, capsys):
     import json as _json
+    from loopy.eval.runlog import read_jsonl
+    scenarios = g3.scenario_ids()
+    own = read_jsonl(g3.RUN_DIR / "runs.jsonl")  # stage 3's own rows, with its three calibration runs
+    on_record = (ROOT / "results" / "pilot" / "stage3" / "calibration.json").read_text(encoding="utf-8")
+    passed = _json.loads(on_record)
     monkeypatch.setattr(g3, "CALIBRATION_FILE", tmp_path / "calibration.json")
-    monkeypatch.setattr(g3, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(sys, "argv", ["stage3.py", "project"])
-    passed = {"passed": True, "teacher_runs": g3.CALIBRATION_RUNS, "mean_cost_per_run_usd": 0.2}
-    for text in ("", "{", "[]", _json.dumps({"passed": False}), _json.dumps({"teacher_runs": 3}),
-                 _json.dumps({"passed": "yes", "teacher_runs": 3}), _json.dumps({**passed, "teacher_runs": 0})):
+
+    def refused(text: str, rows=own) -> bool:
         g3.CALIBRATION_FILE.write_text(text, encoding="utf-8")
-        assert g3.kept_calibration()[0] is False
+        return g3.kept_calibration(rows, scenarios)[0] is False
+
+    for text in ("", "{", "[]", _json.dumps({"passed": False}), _json.dumps({"teacher_runs": 3}),
+                 _json.dumps({**passed, "passed": "yes"}), _json.dumps({**passed, "teacher_runs": 0})):
+        assert refused(text)
         assert g3.main() == 2 and "STOP" in capsys.readouterr().out  # the launcher stops: nothing is paid on it
-    g3.CALIBRATION_FILE.write_text(_json.dumps(passed), encoding="utf-8")
-    assert g3.kept_calibration()[0] is True and g3.main() == 0
-    for stage in ("stage3", "stage3b", "stage3c"):  # the three decisions on record are passed checks
-        monkeypatch.setattr(g3, "CALIBRATION_FILE", ROOT / "results" / "pilot" / stage / "calibration.json")
-        assert g3.kept_calibration()[0] is True
+    # Another stage's passed check, copied here: it is not a check of this teacher's runs.
+    assert refused((ROOT / "results" / "pilot" / "stage3b" / "calibration.json").read_text(encoding="utf-8"))
+    assert g3.main() == 2 and "STOP" in capsys.readouterr().out
+    # This stage's own check, with no calibration run on file (a fresh results folder, or another teacher's rows).
+    assert refused(on_record, rows=[row for row in own if row["condition"] != "cloud_alone"])
+    assert not refused(on_record) and g3.main() == 0  # the check on record, with the runs it was made from
+
+
+def test_each_calibration_on_record_is_a_passed_check_of_its_own_stage(monkeypatch):
+    from loopy.eval.runlog import read_jsonl
+    helpers = {"stage3": g3}
+    for stage in ("stage3b", "stage3c"):
+        monkeypatch.setenv("LOOPY_STAGE3_CONFIG", f"experiments/{stage}/config.json")
+        helpers[stage] = load(f"{stage}_helper_for_calibration_check", "experiments/stage3/stage3.py")
+    for stage, helper in helpers.items():
+        own = read_jsonl(helper.RUN_DIR / "runs.jsonl")
+        for other in helpers:
+            monkeypatch.setattr(helper, "CALIBRATION_FILE", ROOT / "results" / "pilot" / other / "calibration.json")
+            assert helper.kept_calibration(own, helper.scenario_ids())[0] is (other == stage), (stage, other)
+
+
+def test_a_result_is_saved_even_where_the_disk_cannot_link(tmp_path, monkeypatch):
+    import pytest as _pytest
+    import loopy.eval.runlog as runlog
+
+    def no_links(source, target):
+        raise OSError("this file system has no hard links")
+
+    monkeypatch.setattr(runlog.os, "link", no_links)
+    g3.write_once(tmp_path / "calibration.json", {"passed": True})  # paid for: it must not be lost to the disk
+    assert (tmp_path / "calibration.json").read_text(encoding="utf-8") == '{\n  "passed": true\n}\n'
+    with _pytest.raises(FileExistsError):
+        g3.write_once(tmp_path / "calibration.json", {"passed": False})
+    assert '"passed": true' in (tmp_path / "calibration.json").read_text(encoding="utf-8")
+    assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_a_ping_is_sent_only_if_its_dearest_reply_fits_under_the_stop(tmp_path, monkeypatch):
+    import pytest as _pytest
+    from loopy.agent.llm import ModelSpec
+    from loopy.agent.react import CostCapReached
+    from loopy.eval.runlog import ledger_add
+    monkeypatch.setattr(g3, "LEDGER", tmp_path / "ledger.jsonl")
+    config = {"ledger_caps_usd": {"openai.com": 90.0}, "ledger_reserve_usd": {"openai.com": 4.0}}
+    sol = ModelSpec.from_dict(T, {"role": "cloud", "name": T, "base_url": "https://api.openai.com/v1",
+                                  "usd_per_mtok_in": 2.5, "usd_per_mtok_out": 10.0, "max_tokens": 16000})
+    most = sol.cost_usd(g3.PING_PROMPT_TOKENS, 16000)
+    assert 0.16 < most < 0.17  # the whole output allowance, not the one word a ping asks for
+    ledger_add(g3.LEDGER, "openai.com", 85.80, "stage3")  # 20 cents under the stop less its reserve
+    g3.ping_budget(sol, config).check()
+    ledger_add(g3.LEDGER, "openai.com", 0.10, "stage3")  # 10 cents under: the dearest ping would pass it
+    with _pytest.raises(CostCapReached):
+        g3.ping_budget(sol, config).check()

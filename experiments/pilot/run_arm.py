@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 import time
 from dataclasses import asdict
@@ -38,7 +37,6 @@ from loopy.eval.bridge import REPO_ROOT, AppWorldBridge
 from loopy.skills.coach import generic_guidance, note_guidance
 from loopy.skills.compile import as_text_note
 from loopy.eval.runlog import (
-    append_jsonl,
     append_jsonl_if_new,
     completed_keys,
     environment_summary,
@@ -49,6 +47,7 @@ from loopy.eval.runlog import (
     sha256_file,
     summarize,
     write_new_json,
+    write_text_once,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -125,26 +124,9 @@ def write_trajectory(path: Path, payload: dict) -> None:
     temporary file and no trajectory, so the next start runs the task again. A file under the real name is therefore
     always a finished run's, and `restore_rows` can take the run's row from it.
     """
-    text = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        with open(temporary, "w", encoding="utf-8") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        try:
-            os.link(temporary, path)  # fails if the name exists, so a trajectory is never replaced
-        except FileExistsError:
-            raise
-        except OSError:
-            # A file system without hard links. The file is created under its own name, and only if the name is
-            # free ("x"), so two writers can never replace each other. A stop in the middle of this write can leave
-            # a cut file there; `restore_rows` does not read such a file as a run, and it is left for a person.
-            with open(path, "x", encoding="utf-8") as handle:
-                handle.write(text)
-    finally:
-        temporary.unlink(missing_ok=True)
+    # On a file system without hard links a stop in the middle of the write can leave a cut file under the real
+    # name (see `write_text_once`); `restore_rows` does not read such a file as a run, and it is left for a person.
+    write_text_once(path, json.dumps(payload, indent=2, ensure_ascii=False, default=str))
 
 
 def row_of_trajectory(path: Path, expected: dict) -> dict | None:
@@ -394,7 +376,9 @@ def main() -> int:
                 "messages": trace.messages,
                 "evaluation": evaluation,
             })
-            append_jsonl(runs_path, record)
+            # Only if the run has no row yet: between the trajectory above and this line, a second start may
+            # already have restored this run's row from the trajectory (`restore_rows`).
+            append_jsonl_if_new(runs_path, record)
             new_records.append(record)
             p_fail = record["forecast_p_fail"]
             print(f"  {task_id} d{task.difficulty}: {'PASS' if success else 'FAIL (' + str(record['failure_type']) + ')'}"

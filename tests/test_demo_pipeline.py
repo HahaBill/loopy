@@ -243,3 +243,27 @@ def test_a_run_the_provider_ended_has_no_verdict_and_nothing_is_built_on_it():
 
     built = build_function(make_env, TEACHER, task, result, TODAY, budget=Budget(), make_chat=never_asked)
     assert built.status == "teacher_unconfirmed" and built.workflow is None and built.cost_usd == 0.0
+
+
+def test_the_demo_holds_a_provider_stop_from_the_config_before_the_request(tmp_path):
+    import sys
+    from pathlib import Path
+
+    import pytest
+
+    from loopy.agent.react import CostCapReached
+    from loopy.eval.runlog import ledger_add
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "demo"))
+    from run_demo import SharedCap
+    ledger = tmp_path / "ledger.jsonl"
+    ledger_add(ledger, "nebius.com", 9.0, "an earlier run")  # spent by other runs: this invocation has spent nothing
+    def cap(**kwargs):
+        return SharedCap(max_usd=5.0, ledger=ledger, provider="nebius.com", run_name="demo", **kwargs)
+    cap(ledger_cap=10.0, next_request_usd=0.5).check()  # 9.00 on the ledger, at most 9.50 after the next request
+    with pytest.raises(CostCapReached, match="stop in the config"):
+        cap(ledger_cap=10.0, next_request_usd=1.5).check()  # the dearest request would pass the provider's stop
+    with pytest.raises(CostCapReached):
+        cap(ledger_cap=10.0, reserve_usd=0.75, next_request_usd=0.5).check()  # the reserve counts too
+    with pytest.raises(CostCapReached):
+        cap(ledger_cap=9.0, next_request_usd=0.0).check()  # a stop that is already reached authorizes nothing
+    cap(next_request_usd=1.5).check()  # a config without provider stops: only --max-usd applies, as before
