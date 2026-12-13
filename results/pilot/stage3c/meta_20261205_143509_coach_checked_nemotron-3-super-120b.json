@@ -1,0 +1,76 @@
+{
+  "command": "experiments/pilot/run_arm.py --config experiments/stage3c/config.json --run-name stage3c --label STAGE 3C QWEN TEACHER --condition coach_checked --model nemotron-3-super-120b --tasks 042a9fc_2,042a9fc_3,2c544f9_2,2c544f9_3,3aa1a22_2,3aa1a22_3,522e5e5_2,522e5e5_3,552869a_2,552869a_3,83a7951_2,83a7951_3,90adc3f_2,90adc3f_3,986aa4e_2,986aa4e_3,b6d1104_2,b6d1104_3,f861c32_2,f861c32_3 --repeat 1 --max-usd 3 --skills-dir results/pilot/stage3c/raw_large/skills/nemotron-3-super-120b",
+  "condition": "coach_checked",
+  "environment": {
+    "platform": "macOS-26.4.1-arm64-arm-64bit",
+    "pydantic_ai": "2.78.0",
+    "python": "3.11.5"
+  },
+  "git": {
+    "branch": "harsh/stage3c-qwen-setup",
+    "commit": "f0c1d5dbaca90e01ea6f3fa080bffdb7d947ad66",
+    "dirty_files": [
+      "M results/spend_ledger.jsonl",
+      "?? experiments/stage3c/",
+      "?? results/env_gate/20261203_003831.json",
+      "?? results/pilot/stage3c/"
+    ]
+  },
+  "label": "STAGE 3C QWEN TEACHER",
+  "max_usd": 3.0,
+  "model": {
+    "api_key_env": "NEBIUS_API_KEY",
+    "base_url": "https://api.tokenfactory.nebius.com/v1",
+    "context_budget_tokens": 200000,
+    "extra_body": null,
+    "key": "nemotron-3-super-120b",
+    "max_tokens": 4000,
+    "name": "nvidia/nemotron-3-super-120b-a12b",
+    "request_timeout": 180.0,
+    "role": "small",
+    "seed": 123,
+    "temperature": 0.0,
+    "usd_per_mtok_cached_in": null,
+    "usd_per_mtok_in": 0.3,
+    "usd_per_mtok_out": 0.9
+  },
+  "model_key": "nemotron-3-super-120b",
+  "provider": "nebius.com",
+  "repeat": 1,
+  "run_name": "stage3c",
+  "settings": {
+    "appworld_timeout_seconds": 100,
+    "max_steps": 50,
+    "output_char_limit": 8000
+  },
+  "sha256": {
+    "config": "12b159e3eac24986b65f7cb3fe0bc7f177c5e2009c9dfd8ebbfaa4f7dd2e3a51",
+    "prompt": "5e72480bd4c033ea4c3d65e092ffb3ff16401fda255c8649eb8ac848ed219147",
+    "react.py": "07e3c421813c4d4127d68c5c95e776533762401468820247e3be00191cde2878",
+    "run_arm.py": "455bd45ecec0cab658acf19ecbee9b99d2acd511c67537148b9235898ec5635f",
+    "scenarios": "1cee923b140cb5c7504ae2ef5d8298a1067144c118e1144938450acc9c8709ed"
+  },
+  "started": "2026-12-05T14:35:09-05:00",
+  "task_ids": [
+    "042a9fc_2",
+    "042a9fc_3",
+    "2c544f9_2",
+    "2c544f9_3",
+    "3aa1a22_2",
+    "3aa1a22_3",
+    "522e5e5_2",
+    "522e5e5_3",
+    "552869a_2",
+    "552869a_3",
+    "83a7951_2",
+    "83a7951_3",
+    "90adc3f_2",
+    "90adc3f_3",
+    "986aa4e_2",
+    "986aa4e_3",
+    "b6d1104_2",
+    "b6d1104_3",
+    "f861c32_2",
+    "f861c32_3"
+  ]
+}
