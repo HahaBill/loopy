@@ -47,7 +47,7 @@ In the chat, type `Add a task to buy burger buns`, then `Show my tasks`, then `R
 
 These commands were run on the final branch on Dec 13, 2026, on Windows 11 with Python 3.11.9. The team also ran the project on macOS. There is no `requirements.txt`: dependencies are declared in [`pyproject.toml`](pyproject.toml), with the extras `dev` (tests), `research` (web research and Notion), `browser` (browser mode) and `analysis` (the report's figures and the notebook).
 
-The step-by-step walkthrough, with expected output for every step, is [`docs/TUTORIAL.md`](docs/TUTORIAL.md).
+The step-by-step walkthrough, with expected output for every step, is [`docs/TUTORIAL.md`](docs/TUTORIAL.md). For graders, [`docs/rubric-map.md`](docs/rubric-map.md) lists where each rubric item is answered and how to check it.
 
 ## The demo: a personal assistant
 
@@ -217,6 +217,7 @@ loopy/
     TUTORIAL.md          step-by-step walkthrough
     notion-research-demo.md   the assistant: setup, four-minute script, how it works
     ta-feedback.md       the TA's feedback and what changed since the proposal
+    rubric-map.md        where each rubric item is answered, and what is not done
     proposal-2026-10-26.pdf   the final proposal
     full-study-design-2026-11-20.md, paper-direction-2026-11-20.md   dated design notes
     presentation/        the slides shown on Dec 7 (pptx and pdf)
