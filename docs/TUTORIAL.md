@@ -507,8 +507,8 @@ ENV GATE PASSED
 
 The check also writes a JSON report with 90 of 90 `train` and 57 of 57 `dev` reference solutions passing and
 0 of 57 `dev` tasks passed by doing nothing. On Windows, read the two notes in
-[`data/README.md`](../data/README.md): `PYTHONUTF8=1` is required, and the process takes a few more minutes to
-exit after it prints the result.
+[`data/README.md`](../data/README.md): the check runs itself in UTF-8 mode, and the process takes a few more
+minutes to exit after it prints the result.
 
 With AppWorld installed, `python -m pytest -q tests/test_appworld_bridge.py` runs the 4 bridge tests that
 part 4 skipped (`4 passed` here).
@@ -659,7 +659,7 @@ messages are quoted from `src/loopy/research/notion_auth.py` and `src/loopy/cli.
 | AppWorld was installed into `.venv` by mistake | AppWorld pins pydantic 1 (1.10 in our install) and the app needs pydantic 2. They cannot share an environment. | Recreate `.venv` (part 3) and install AppWorld in `.venv-appworld` (part 10.2). |
 | `AppWorld's Python was not found at ...` | There is no `.venv-appworld` next to the repository root. | Create it, or set `LOOPY_APPWORLD_PYTHON` to AppWorld's Python. |
 | 4 tests skipped with "AppWorld is not installed in .venv-appworld or its data is missing" | AppWorld or `data/` is missing. | Expected without part 10.2. |
-| The check shows `UnicodeEncodeError`, 3 failed unit tests and then stops (Windows) | AppWorld writes a report in the Windows code page. | Run it with `PYTHONUTF8=1`. |
+| The check shows `UnicodeEncodeError`, 3 failed unit tests and then stops (Windows) | AppWorld writes a report in the Windows code page. The check reruns itself in UTF-8 mode, so this should only appear with an older copy of the script. | Update the repository, or run it with `PYTHONUTF8=1`. |
 | The check printed `ENV GATE PASSED` but does not return (Windows) | The process is slow to exit. It took about five minutes here. | Wait, or press Ctrl+C. The report is already written. |
 | `ENV GATE FAILED` | AppWorld does not grade correctly on this machine. | Do not trust experiment results from it. The report in `results/env_gate/` lists the failed tests. |
 

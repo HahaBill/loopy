@@ -218,5 +218,18 @@ def main() -> int:
     return 0 if report["gate_passed"] else 1
 
 
+def in_utf8_mode() -> int | None:
+    """On Windows, AppWorld's own tests write characters that a legacy code page cannot encode, and three of them fail
+    with UnicodeEncodeError. Python's UTF-8 mode avoids that. If it is off, run this script again with it on (the same
+    as setting PYTHONUTF8=1) and return that run's exit code; otherwise return None and carry on."""
+    if os.name != "nt" or sys.flags.utf8_mode:
+        return None
+    import subprocess
+
+    env = dict(os.environ, PYTHONUTF8="1")
+    return subprocess.call([sys.executable, "-X", "utf8", *sys.argv], env=env)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    rerun = in_utf8_mode()
+    raise SystemExit(main() if rerun is None else rerun)

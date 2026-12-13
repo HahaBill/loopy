@@ -124,7 +124,7 @@ python3.11 -m venv .venv-appworld
 python -m pytest  # now includes the end-to-end bridge tests
 ```
 
-On Windows, run the check as `PYTHONUTF8=1 .venv-appworld/Scripts/python.exe experiments/appworld_env_check.py`. Without `PYTHONUTF8=1`, three of AppWorld's own unit tests fail on a Windows code page. AppWorld's code-execution timeout also needs a small shim on Windows (`src/loopy/eval/appworld_win_compat.py`), applied automatically. The check runs AppWorld's own unit tests and reference solutions with the shim, so run it once per machine before trusting results.
+On Windows the Python is `.venv-appworld/Scripts/python.exe`. The check turns on Python's UTF-8 mode by itself there (the same as `PYTHONUTF8=1`), because without it three of AppWorld's own unit tests fail on a Windows code page. AppWorld's code-execution timeout also needs a small shim on Windows (`src/loopy/eval/appworld_win_compat.py`), applied automatically. The check runs AppWorld's own unit tests and reference solutions with the shim, so run it once per machine before trusting results.
 
 The four install lines download a package and the data. They were not run again for this README. The check itself was run on Dec 13, 2026 against an existing install and passed: 138 of 138 unit tests, 147 of 147 reference solutions, and 0 of 57 tasks passed by doing nothing. Earlier passing reports are in [`results/env_gate/`](results/env_gate/). Details on the data: [`data/README.md`](data/README.md).
 
@@ -240,7 +240,7 @@ Settings are read from `.env` in the folder you start Loopy from, or from `--env
 | `LOOPY_TASKS_PATH` | Optional: the file for the local to-do list. The default is your user data folder. |
 | `LOOPY_APPWORLD_PYTHON` | Optional: AppWorld's Python, if it is not in `.venv-appworld`. |
 
-Two more variables are set in the shell, not in `.env`: `LOOPY_STAGE3_CONFIG` picks the config for stages 3b and 3c, and `PYTHONUTF8=1` is needed for the AppWorld check on Windows.
+Two more variables are set in the shell, not in `.env`: `LOOPY_STAGE3_CONFIG` picks the config for stages 3b and 3c, and `PYTHONUTF8=1` gives UTF-8 output when you redirect a command on Windows (the AppWorld check sets it by itself).
 
 Command-line options: `loopy --help` and `loopy research --help`. The models, prices and limits of each experiment are in its `experiments/*/config.json`.
 
@@ -256,7 +256,7 @@ Command-line options: `loopy --help` and `loopy research --help`. The models, pr
 | "Connect your Notion workspace by running `loopy notion login`" | No Notion sign-in is stored, or it expired. | Run `loopy notion login` again and finish the consent screen within 10 minutes. |
 | A Notion page is not found | Loopy only works with direct children of the page in `NOTION_PARENT_PAGE_ID`. | Check the 32-character id and the workspace you authorized. |
 | Redirected output on Windows shows `?` in place of some characters | A redirected Windows console uses a legacy code page. `src/loopy/cli.py` prints `?` and keeps going. | Set `PYTHONUTF8=1` before the command. |
-| The AppWorld check fails with `UnicodeEncodeError` on Windows | AppWorld writes a report in the Windows code page. | Run it with `PYTHONUTF8=1`. |
+| The AppWorld check fails with `UnicodeEncodeError` on Windows | AppWorld writes a report in the Windows code page. The check reruns itself in UTF-8 mode, so this should only appear with an older copy of the script. | Update the repository, or run it with `PYTHONUTF8=1`. |
 | 4 tests skipped: "AppWorld is not installed in .venv-appworld or its data is missing" | AppWorld is not set up. | Expected. Only the experiments need it. |
 | `nebius.com: $123.88 already spent of the $5.00 cap. Stopping.` | The spend cap in the config is below the committed ledger total. | Raise `ledger_caps_usd` in a copy of the config and pass it with `--config`. Then run the same command again. |
 | An analysis script ends with `FileExistsError` | The `--out` file exists. Results are never overwritten. | Pick a new file name or delete `build/recheck/`. |

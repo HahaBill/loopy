@@ -37,9 +37,9 @@ and `dev` tasks with the benchmark's reference solutions, and confirms that doin
 
 Two things to know on Windows, both seen on Dec 13, 2026 with an existing AppWorld install:
 
-- Set `PYTHONUTF8=1` as shown. Without it AppWorld writes its evaluation report in the Windows code page,
-  three of its unit tests fail with `UnicodeEncodeError`, and the check then stops with an error. In PowerShell use
-  `$env:PYTHONUTF8 = "1"` first.
+- The check runs itself in Python's UTF-8 mode, so `PYTHONUTF8=1` in the line above is optional. Without UTF-8
+  mode AppWorld writes its evaluation report in the Windows code page and three of its unit tests fail with
+  `UnicodeEncodeError`.
 - The result appears after about three minutes. The process then took about five more minutes to exit. The
   report is already written by then, so you can wait or press Ctrl+C.
 
