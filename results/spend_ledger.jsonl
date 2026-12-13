@@ -1490,6 +1490,7 @@
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T22:56:06-05:00", "usd": 0.001466}
 {"note": "generic_note gpt-oss-120b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T22:56:07-05:00", "usd": 0.000324}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T22:56:07-05:00", "usd": 0.000859}
+{"note": "generic_note gpt-oss-120b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T22:56:07-05:00", "usd": 0.000324}
 {"note": "generic_note gpt-oss-120b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T22:56:08-05:00", "usd": 0.000398}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T22:56:08-05:00", "usd": 0.000879}
 {"note": "generic_note gpt-oss-120b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T22:56:08-05:00", "usd": 0.000511}
@@ -2834,6 +2835,7 @@
 {"note": "generic_note gpt-oss-120b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:08:39-05:00", "usd": 0.000775}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:08:39-05:00", "usd": 0.001477}
 {"note": "generic_note gpt-oss-120b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:08:39-05:00", "usd": 0.000796}
+{"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:08:39-05:00", "usd": 0.001477}
 {"note": "generic_note gpt-oss-120b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:08:40-05:00", "usd": 0.000772}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:08:41-05:00", "usd": 0.001535}
 {"note": "generic_note gpt-oss-120b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:08:41-05:00", "usd": 0.000774}
@@ -3059,6 +3061,7 @@
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:11:37-05:00", "usd": 0.002233}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:11:38-05:00", "usd": 0.000408}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:11:39-05:00", "usd": 0.000328}
+{"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:11:40-05:00", "usd": 0.000699}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:11:40-05:00", "usd": 0.000699}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:11:41-05:00", "usd": 0.000827}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:11:42-05:00", "usd": 0.000846}
@@ -3735,6 +3738,7 @@
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:28:09-05:00", "usd": 0.000912}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:28:11-05:00", "usd": 0.000864}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:28:12-05:00", "usd": 0.000215}
+{"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:28:12-05:00", "usd": 0.000215}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:28:13-05:00", "usd": 0.000234}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:28:14-05:00", "usd": 0.000331}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage1", "time": "2026-11-23T23:28:15-05:00", "usd": 0.000343}
@@ -3794,6 +3798,7 @@
 {"note": "code_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T02:46:00-05:00", "usd": 0.000942}
 {"note": "code_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T02:46:01-05:00", "usd": 0.000935}
 {"note": "code_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T02:46:02-05:00", "usd": 0.000886}
+{"note": "code_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T02:46:03-05:00", "usd": 0.000945}
 {"note": "code_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T02:46:03-05:00", "usd": 0.000945}
 {"note": "code_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T02:46:04-05:00", "usd": 0.000974}
 {"note": "code_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T02:46:04-05:00", "usd": 0.000982}
@@ -5449,6 +5454,7 @@
 {"note": "code_note gemma-3-27b", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T04:35:38-05:00", "usd": 0.000286}
 {"note": "code_note gemma-3-27b", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T04:35:39-05:00", "usd": 0.000286}
 {"note": "code_note gemma-3-27b", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T04:35:41-05:00", "usd": 0.000286}
+{"note": "code_note gemma-3-27b", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T04:35:41-05:00", "usd": 0.000286}
 {"note": "code_note gemma-3-27b", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T04:35:42-05:00", "usd": 0.000293}
 {"note": "code_note gemma-3-27b", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T04:35:53-05:00", "usd": 0.000473}
 {"note": "code_note gemma-3-27b", "provider": "nebius.com", "run": "stage2b", "time": "2026-11-24T04:35:55-05:00", "usd": 0.000376}
@@ -5979,6 +5985,7 @@
 {"note": "small_alone nemotron-3.5-lightning", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T01:59:42-05:00", "usd": 0.000659}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T01:59:43-05:00", "usd": 0.001466}
 {"note": "small_alone inkling-2-small", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T01:59:43-05:00", "usd": 0.003018}
+{"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T01:59:43-05:00", "usd": 0.001466}
 {"note": "small_alone nemotron-3.5-lightning", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T01:59:44-05:00", "usd": 0.00039}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T01:59:44-05:00", "usd": 0.001524}
 {"note": "small_alone nemotron-3.5-lightning", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T01:59:45-05:00", "usd": 0.000354}
@@ -6776,6 +6783,7 @@
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:27:04-05:00", "usd": 0.001387}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:27:05-05:00", "usd": 0.000362}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:27:05-05:00", "usd": 0.001483}
+{"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:27:05-05:00", "usd": 0.000362}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:27:06-05:00", "usd": 0.00044}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:27:06-05:00", "usd": 0.001561}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:27:07-05:00", "usd": 0.000592}
@@ -7392,6 +7400,7 @@
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:00-05:00", "usd": 0.001607}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:01-05:00", "usd": 0.001143}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:01-05:00", "usd": 0.001758}
+{"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:01-05:00", "usd": 0.001143}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:02-05:00", "usd": 0.001138}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:03-05:00", "usd": 0.001739}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:03-05:00", "usd": 0.000362}
@@ -7428,6 +7437,7 @@
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:22-05:00", "usd": 0.001261}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:23-05:00", "usd": 0.000362}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:23-05:00", "usd": 0.001927}
+{"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:23-05:00", "usd": 0.000362}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:24-05:00", "usd": 0.000441}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:25-05:00", "usd": 0.000846}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:33:25-05:00", "usd": 0.000873}
@@ -7647,6 +7657,7 @@
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:35:32-05:00", "usd": 0.00105}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:35:34-05:00", "usd": 0.000362}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:35:34-05:00", "usd": 0.004707}
+{"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:35:34-05:00", "usd": 0.000362}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:35:35-05:00", "usd": 0.00044}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:35:35-05:00", "usd": 0.004435}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:35:35-05:00", "usd": 0.000536}
@@ -7813,6 +7824,7 @@
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:37:15-05:00", "usd": 0.001047}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:37:15-05:00", "usd": 0.002397}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:37:16-05:00", "usd": 0.001161}
+{"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:37:18-05:00", "usd": 0.000361}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:37:18-05:00", "usd": 0.000361}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:37:19-05:00", "usd": 0.002625}
 {"note": "small_alone qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:37:19-05:00", "usd": 0.000443}
@@ -8868,6 +8880,7 @@
 {"note": "build_coach_checked qwen3-235b-instruct 8749218", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:57:23-05:00", "usd": 0.005517}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:57:24-05:00", "usd": 0.005081}
 {"note": "build_coach_checked qwen3-235b-instruct 8749218", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:57:25-05:00", "usd": 0.000437}
+{"note": "build_coach_checked qwen3-235b-instruct 8749218", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:57:25-05:00", "usd": 0.000437}
 {"note": "small_alone nemotron-3-super-120b", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:57:26-05:00", "usd": 0.004686}
 {"note": "build_coach_checked qwen3-235b-instruct 8749218", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:57:26-05:00", "usd": 0.000465}
 {"note": "build_coach_checked qwen3-235b-instruct 8749218", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T03:57:26-05:00", "usd": 0.000513}
@@ -9744,6 +9757,7 @@
 {"note": "compile qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:17:00-05:00", "usd": 0.000446}
 {"note": "compile qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:17:01-05:00", "usd": 0.00042}
 {"note": "compile qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:17:02-05:00", "usd": 0.000439}
+{"note": "compile qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:17:02-05:00", "usd": 0.000439}
 {"note": "compile qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:17:03-05:00", "usd": 0.000451}
 {"note": "compile qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:17:04-05:00", "usd": 0.000492}
 {"note": "compile qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:17:04-05:00", "usd": 0.000481}
@@ -10083,6 +10097,7 @@
 {"note": "generic_note qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:20:52-05:00", "usd": 0.001836}
 {"note": "generic_note qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:20:53-05:00", "usd": 0.001879}
 {"note": "generic_note qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:20:54-05:00", "usd": 0.001957}
+{"note": "generic_note qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:20:55-05:00", "usd": 0.00039}
 {"note": "generic_note qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:20:55-05:00", "usd": 0.00039}
 {"note": "generic_note qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:20:56-05:00", "usd": 0.000473}
 {"note": "generic_note qwen3-235b-instruct", "provider": "nebius.com", "run": "stage2a", "time": "2026-11-25T04:20:57-05:00", "usd": 0.000987}
@@ -12766,6 +12781,7 @@
 {"note": "build_coach_checked gemma-3-27b 2c544f9", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:06:20-05:00", "usd": 0.000517}
 {"note": "build_coach_checked minimax-m3.1-flash 042a9fc", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:06:20-05:00", "usd": 0.00106}
 {"note": "build_coach_checked minimax-m3.1-flash 042a9fc", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:06:21-05:00", "usd": 0.001168}
+{"note": "build_coach_checked minimax-m3.1-flash 042a9fc", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:06:21-05:00", "usd": 0.001168}
 {"note": "build_coach_checked minimax-m3.1-flash 042a9fc", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:06:23-05:00", "usd": 0.001218}
 {"note": "build_coach_checked minimax-m3.1-flash 042a9fc", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:06:24-05:00", "usd": 0.001235}
 {"note": "build_coach_checked gpt-oss-120b a30375d", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:06:25-05:00", "usd": 0.001898}
@@ -13829,6 +13845,7 @@
 {"note": "build_coach_checked minimax-m3.1-flash 83a7951", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:21:25-05:00", "usd": 0.001214}
 {"note": "build_coach_checked minimax-m3.1-flash 83a7951", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:21:26-05:00", "usd": 0.001236}
 {"note": "build_coach_checked nemotron-3-super-120b 522e5e5", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:21:26-05:00", "usd": 0.002097}
+{"note": "build_coach_checked minimax-m3.1-flash 83a7951", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:21:26-05:00", "usd": 0.001236}
 {"note": "build_coach_checked gemma-3-27b 986aa4e", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:21:26-05:00", "usd": 0.000732}
 {"note": "build_coach_checked gpt-oss-120b 986aa4e", "provider": "openai.com", "run": "stage3", "time": "2026-12-02T15:21:27-05:00", "usd": 0.018412}
 {"note": "build_coach_checked minimax-m3.1-flash 83a7951", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T15:21:27-05:00", "usd": 0.001295}
@@ -17842,6 +17859,7 @@
 {"note": "compile minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T16:16:27-05:00", "usd": 0.000735}
 {"note": "compile minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T16:16:28-05:00", "usd": 0.000762}
 {"note": "compile gpt-oss-120b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T16:16:28-05:00", "usd": 0.001021}
+{"note": "compile minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T16:16:29-05:00", "usd": 0.000821}
 {"note": "compile minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T16:16:29-05:00", "usd": 0.000821}
 {"note": "compile minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T16:16:30-05:00", "usd": 0.000926}
 {"note": "build_coach_checked gemma-3-27b 3aa1a22", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T16:16:31-05:00", "usd": 0.000838}
@@ -22367,6 +22385,7 @@
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:40:59-05:00", "usd": 0.000691}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:41:00-05:00", "usd": 0.000699}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:41:01-05:00", "usd": 0.000221}
+{"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:41:01-05:00", "usd": 0.000221}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:41:02-05:00", "usd": 0.000265}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:41:03-05:00", "usd": 0.000435}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:41:04-05:00", "usd": 0.000448}
@@ -22467,6 +22486,7 @@
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:47:21-05:00", "usd": 0.00082}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:47:24-05:00", "usd": 0.00122}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:47:29-05:00", "usd": 0.001263}
+{"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:47:30-05:00", "usd": 0.000215}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:47:30-05:00", "usd": 0.000215}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:47:31-05:00", "usd": 0.00023}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3", "time": "2026-12-02T18:47:33-05:00", "usd": 0.000249}
@@ -26176,6 +26196,7 @@
 {"note": "build_coach_checked minimax-m3.1-flash 83a7951", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:49:17-05:00", "usd": 0.001118}
 {"note": "coach_checked gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:49:17-05:00", "usd": 0.001588}
 {"note": "build_coach_checked gpt-oss-120b 166f4ff", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:49:17-05:00", "usd": 0.001709}
+{"note": "build_coach_checked minimax-m3.1-flash 83a7951", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:49:17-05:00", "usd": 0.001118}
 {"note": "build_coach_checked minimax-m3.1-flash 83a7951", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:49:18-05:00", "usd": 0.001154}
 {"note": "build_coach_checked gpt-oss-120b 166f4ff", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:49:18-05:00", "usd": 0.001417}
 {"note": "coach_checked gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:49:18-05:00", "usd": 0.000217}
@@ -26807,6 +26828,7 @@
 {"note": "coach_checked gpt-oss-120b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:57:43-05:00", "usd": 0.001206}
 {"note": "coach_checked gpt-oss-120b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:57:44-05:00", "usd": 0.000782}
 {"note": "coach_checked gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:57:44-05:00", "usd": 0.001203}
+{"note": "coach_checked gpt-oss-120b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:57:45-05:00", "usd": 0.000794}
 {"note": "coach_checked gpt-oss-120b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:57:45-05:00", "usd": 0.000794}
 {"note": "coach_checked gpt-oss-120b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:57:46-05:00", "usd": 0.000847}
 {"note": "compile nemotron-3-super-120b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T20:57:47-05:00", "usd": 0.006777}
@@ -29450,6 +29472,7 @@
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:55:21-05:00", "usd": 0.000337}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:55:21-05:00", "usd": 0.000393}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:55:22-05:00", "usd": 0.000633}
+{"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:55:22-05:00", "usd": 0.000633}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:55:23-05:00", "usd": 0.000615}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:55:23-05:00", "usd": 0.000653}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:55:24-05:00", "usd": 0.000681}
@@ -29622,6 +29645,7 @@
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:57:23-05:00", "usd": 0.00041}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:57:24-05:00", "usd": 0.003559}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:57:24-05:00", "usd": 0.000424}
+{"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:57:24-05:00", "usd": 0.003559}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:57:26-05:00", "usd": 0.000395}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:57:26-05:00", "usd": 0.000466}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:57:26-05:00", "usd": 0.000354}
@@ -29698,6 +29722,7 @@
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:58:18-05:00", "usd": 0.001561}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:58:19-05:00", "usd": 0.001431}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:58:20-05:00", "usd": 0.000825}
+{"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:58:21-05:00", "usd": 0.000215}
 {"note": "generic_note gemma-3-27b", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:58:21-05:00", "usd": 0.000215}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:58:21-05:00", "usd": 0.001722}
 {"note": "coach_checked minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T21:58:22-05:00", "usd": 0.001508}
@@ -30765,6 +30790,7 @@
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T22:32:08-05:00", "usd": 0.000547}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T22:32:09-05:00", "usd": 0.000687}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T22:32:10-05:00", "usd": 0.000735}
+{"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T22:32:11-05:00", "usd": 0.000766}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T22:32:11-05:00", "usd": 0.000766}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T22:32:12-05:00", "usd": 0.000806}
 {"note": "generic_note minimax-m3.1-flash", "provider": "nebius.com", "run": "stage3b", "time": "2026-12-03T22:32:13-05:00", "usd": 0.00103}
