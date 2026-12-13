@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import sys
 import time
 import types
@@ -31,12 +32,14 @@ from loopy.agent.react import Budget, CostCapReached, run_task
 from loopy.eval.bridge import REPO_ROOT, AppWorldBridge
 from loopy.eval.runlog import append_jsonl, git_state, ledger_total, now_et, read_jsonl
 from loopy.skills.coach import build_coach_prompt, build_revision_prompt, parse_coach_reply
-from loopy.skills.teach import PaidRequestFailed, cap_stop_status, complete_uncut, run_check, stale_skips, stop_status
+from loopy.skills.teach import (PaidRequestFailed, cap_stop_status, complete_uncut, latest_state_file, run_check,
+                                save_checkpoint, stale_skips, stop_status)
 
 HERE = Path(__file__).resolve().parent
 LEDGER = REPO_ROOT / "results" / "spend_ledger.jsonl"
 KIND = "coach_checked"
 PENDING_GLOB = "coach_checked_PENDING_log_*.json"
+CHECKPOINT = "coach_checked_CHECKPOINT.json"  # the state of a build that is running, saved after every paid step
 RESUME_KEYS = ("messages", "attempts", "broken_checks", "teacher_cost_usd", "student_cost_usd", "teacher_calls",
                "student_requests", "cut_off_requests", "first")
 
@@ -72,19 +75,22 @@ def pending_state(folder: Path, expected: dict | None = None) -> dict | None:
     on from there: the same conversation with the teacher, the attempts already made (so it does not get a fresh set)
     and the spend so far (so the row it finally writes carries all of it). Each pending log holds the whole state up to
     its interruption, so only the latest one is read. A pending log without that state cannot be resumed safely.
+
+    A build that was killed outright (no pending log written) left its checkpoint, saved when its last teacher reply
+    was paid for or its last check ended. That is then the latest state, and the restart goes on from it.
     """
-    logs = sorted(folder.glob(PENDING_GLOB))
-    if not logs:
+    latest = latest_state_file(folder, CHECKPOINT, PENDING_GLOB)
+    if latest is None:
         return None
-    state = json.loads(logs[-1].read_text(encoding="utf-8"))
+    state = json.loads(latest.read_text(encoding="utf-8"))
     missing = [key for key in RESUME_KEYS if key not in state]
     if missing:
-        raise SystemExit(f"{logs[-1]}: a pending build without {missing}; it cannot be resumed. Decide it by hand.")
+        raise SystemExit(f"{latest}: a pending build without {missing}; it cannot be resumed. Decide it by hand.")
     wrong = [key for key, value in (expected or {}).items() if key in state and state[key] != value]
     if wrong:
-        raise SystemExit(f"{logs[-1]}: a pending build for another {wrong} in this folder; it cannot be resumed here. "
+        raise SystemExit(f"{latest}: a pending build for another {wrong} in this folder; it cannot be resumed here. "
                          "Decide it by hand.")
-    return {**state, "file": logs[-1].name}
+    return {**state, "file": latest.name}
 
 
 def main() -> int:
@@ -205,6 +211,19 @@ def main() -> int:
                 untouched = False  # the spend limit came before this build's first request
                 interrupted = None  # why the validation could not run to its own end, if it could not
                 attempt = len(attempts) + 1
+
+                def state_now(reply_to_check: str | None, why: str | None = None) -> dict:
+                    """Everything a restart needs to go on from here, with what was paid so far."""
+                    return {"prompt": messages[0]["content"], "messages": messages, "attempts": attempts,
+                            "interrupted": why, "interrupted_attempt": attempt, "pending_reply": reply_to_check,
+                            **identity, "broken_checks": broken_checks, "teacher_cost_usd": teacher_cost,
+                            "student_cost_usd": student_cost, "teacher_calls": teacher_calls,
+                            "student_requests": student_requests, "cut_off_requests": cut_off_requests,
+                            "teacher_cached_input_tokens": teacher_cached,
+                            "first": None if first is None else {"divergence_step": first.divergence_step,
+                                                                 "failure_kind": first.failure_kind},
+                            "resumed_from": state["file"] if state else None}
+
                 for attempt in range(len(attempts) + 1, args.max_repairs + 2):
                     if pending_text is not None:
                         text, pending_text = pending_text, None
@@ -241,6 +260,9 @@ def main() -> int:
                         if stopped:  # cut off even at the ceiling: the reply never fit
                             break
                         text = reply.text
+                        # Paid for and not yet checked: on disk before the check starts, so a worker killed during
+                        # the check resumes with this reply instead of buying it again.
+                        save_checkpoint(folder / CHECKPOINT, state_now(text))
                     try:
                         note = parse_coach_reply(text)
                     except ValueError as error:
@@ -248,6 +270,7 @@ def main() -> int:
                         messages += [{"role": "assistant", "content": text},
                                      {"role": "user", "content": f"Your reply could not be used: {error}. "
                                                                   "Reply again in exactly the required format."}]
+                        save_checkpoint(folder / CHECKPOINT, state_now(None))
                         continue
                     first = first or note
 
@@ -295,6 +318,7 @@ def main() -> int:
                         break
                     messages += [{"role": "assistant", "content": text},
                                  {"role": "user", "content": build_revision_prompt(check["steps"])}]
+                    save_checkpoint(folder / CHECKPOINT, state_now(None))  # the verdict and the check's cost
 
                 if untouched:
                     print(f"{scenario_id}: coach_checked not started, the spend limit came first; left pending. "
@@ -304,19 +328,10 @@ def main() -> int:
                 if interrupted:
                     # No row: a row would mark the build as decided. What was paid is in the ledger and in this log,
                     # which also holds everything a restart needs to go on from here (`pending_state`).
-                    (folder / f"coach_checked_PENDING_log_{time.strftime('%Y%m%d_%H%M%S')}.json").write_text(
-                        json.dumps({"prompt": messages[0]["content"], "messages": messages, "attempts": attempts,
-                                    "interrupted": interrupted, "interrupted_attempt": attempt,
-                                    "pending_reply": pending_reply, **identity,
-                                    "broken_checks": broken_checks, "teacher_cost_usd": teacher_cost,
-                                    "student_cost_usd": student_cost, "teacher_calls": teacher_calls,
-                                    "student_requests": student_requests, "cut_off_requests": cut_off_requests,
-                                    "teacher_cached_input_tokens": teacher_cached,
-                                    "first": None if first is None else {"divergence_step": first.divergence_step,
-                                                                         "failure_kind": first.failure_kind},
-                                    "resumed_from": state["file"] if state else None},
-                                   indent=2, ensure_ascii=False),
-                        encoding="utf-8")
+                    # Saved as the checkpoint first and renamed, so the newest state is on disk at every moment.
+                    save_checkpoint(folder / CHECKPOINT, state_now(pending_reply, interrupted))
+                    os.replace(folder / CHECKPOINT,
+                               folder / f"coach_checked_PENDING_log_{time.strftime('%Y%m%d_%H%M%S')}.json")
                     print(f"{scenario_id}: coach_checked validation could not run ({interrupted[:120]}); no row "
                           f"written, the build stays pending | paid, in the ledger: teacher ${teacher_cost:.4f} + "
                           f"student ${student_cost:.4f}. Stopping.", flush=True)
@@ -339,6 +354,7 @@ def main() -> int:
                     "failure_kind": first.failure_kind if first else None,
                     "resumed_from": state["file"] if state else None,
                 })
+                (folder / CHECKPOINT).unlink(missing_ok=True)  # decided: its row holds everything
                 for path in folder.glob(PENDING_GLOB):  # decided now: kept for the record, never resumed again
                     path.rename(path.with_name(path.name.replace("_PENDING_", "_RESUMED_")))
                 print(f"{scenario_id}: coach_checked {final_status} after "

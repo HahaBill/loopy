@@ -26,7 +26,8 @@ SK=results/pilot/$R/raw_large/skills
 LOGD=results/pilot/$R/raw_large
 OUT=results/pilot/$R/analysis_stage3.json
 mkdir -p "$LOGD"
-trap 'trap - INT TERM; echo "stopping stage 3 and its workers"; kill 0' INT TERM  # Ctrl-C stops every job it started
+. experiments/stage3/jobs.sh  # started, stop_run, worker
+trap stop_run INT TERM       # Ctrl-C or a TERM stops what this run started, and only that
 
 helper() {  # runs the stage 3 helper; fails when it fails; drops Windows line ends from what it prints
   local TEXT
@@ -39,14 +40,14 @@ stop() {  # message: ends the run, written to the console log and the screen
   exit 1
 }
 
-$PY $H preflight --ping || { echo "Preflight failed, so nothing was run. Fix what it says and run this again."; exit 2; }
+started $PY $H preflight --ping || { echo "Preflight failed, so nothing was run. Fix what it says and run this again."; exit 2; }
 START=$(date '+%Y-%m-%d %H:%M:%S')
 echo "STAGE 3 START $START" >> "$LOGD/console.log"
 
 run() {  # log file, then the arguments for run_arm.py
   local O=$1
   shift
-  $PY -u experiments/pilot/run_arm.py --config "$C" --run-name "$R" --label "$L" "$@" >> "$O" 2>&1
+  started $PY -u experiments/pilot/run_arm.py --config "$C" --run-name "$R" --label "$L" "$@" >> "$O" 2>&1
 }
 
 arm() {  # log condition model guard [skills-dir]: runs what is missing, then redoes what the provider, the bridge
@@ -87,19 +88,20 @@ arm "$O" cloud_alone $T 45 || stop "the helper did not run"
 NOT_READY=$(helper ready --model $T) || stop "the helper did not run"
 [ -z "$NOT_READY" ] || stop "teacher runs not finished: $NOT_READY"
 for ROUND in 1 2; do  # a second start resumes a build whose check the bridge or the provider interrupted
-  $PY -u experiments/pilot/build_skills.py --config "$C" --run-name "$R" --small-model shared --cloud-model "$T" \
-      --only compile --no-student --skills-dir "$SK/shared" --label "$L" --max-usd 20 >> "$O" 2>&1
+  started $PY -u experiments/pilot/build_skills.py --config "$C" --run-name "$R" --small-model shared \
+      --cloud-model "$T" --only compile --no-student --skills-dir "$SK/shared" --label "$L" --max-usd 20 >> "$O" 2>&1
 done
 NOT_READY=$(helper ready --functions) || stop "the helper did not run"
 [ -z "$NOT_READY" ] || stop "function builds not finished: $NOT_READY"
 
 student() {  # student guard-builds guard-note guard-function guard-control
   local S=$1 SRC O ROUND
+  worker
   SRC=$(helper source --model "$S") || return 1
   O="$LOGD/student_$S.log"
   for ROUND in 1 2; do  # a second start resumes a build whose check the provider or the bridge interrupted
-    $PY -u experiments/pilot/build_coach_checked.py --config "$C" --run-name "$R" --small-model "$S" --cloud-model "$T" \
-        --skills-dir "$SK/$S" --source-run "$SRC" --label "$L" --max-usd "$2" >> "$O" 2>&1
+    started $PY -u experiments/pilot/build_coach_checked.py --config "$C" --run-name "$R" --small-model "$S" \
+        --cloud-model "$T" --skills-dir "$SK/$S" --source-run "$SRC" --label "$L" --max-usd "$2" >> "$O" 2>&1
   done
   arm "$O" coach_checked "$S" "$3" "$SK/$S" || return 1
   arm "$O" compile "$S" "$4" "$SK/shared" || return 1
@@ -107,7 +109,6 @@ student() {  # student guard-builds guard-note guard-function guard-control
   echo "student $S done $(date '+%F %T')" >> "$LOGD/console.log"
 }
 
-WORKERS=()
 student gpt-oss-120b 6 1.5 1 2 &
 WORKERS+=("$!:gpt-oss-120b")
 student gemma-3-27b 5 1.5 1 1.5 &
@@ -125,7 +126,14 @@ if ! REASONS=$(helper check); then
   STATUS="STAGE 3 INCOMPLETE: the completeness check did not run"
 elif [ -n "$REASONS" ]; then
   STATUS="STAGE 3 INCOMPLETE: $REASONS"
-elif { [ -f "$OUT" ] && $PY $H verify-result --out "$OUT"; } || { [ ! -f "$OUT" ] && $PY $H analyze --out "$OUT" > /dev/null; }; then
+elif [ -f "$OUT" ]; then  # a result is never replaced; the one on file counts only if it is this run's
+  if NOT_OURS=$($PY $H verify-result --out "$OUT"); then
+    STATUS="STAGE 3 FINISHED; result written to $OUT, not printed"
+  else
+    NOT_OURS=${NOT_OURS//$'\r'/}
+    STATUS="STAGE 3 INCOMPLETE: $OUT is on file and is not this run's result (${NOT_OURS//$'\n'/ }); move it away and run this again"
+  fi
+elif $PY $H analyze --out "$OUT" > /dev/null; then
   STATUS="STAGE 3 FINISHED; result written to $OUT, not printed"
 else
   STATUS="STAGE 3 INCOMPLETE: every run is on file but the analysis failed"

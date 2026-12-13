@@ -192,3 +192,98 @@ def test_stage3b_points_the_same_code_at_deepseek_at_temperature_zero(monkeypatc
     sent = g3b.sent_settings(ModelSpec.from_dict(g3b.TEACHER, config["models"][g3b.TEACHER]))
     assert sent["temperature"] == 0.0 and sent["seed"] == 123 and sent["max_completion_tokens"] == 4000
     assert config["models"][g3b.TEACHER]["role"] == "cloud" and set(config["models"]) - {g3b.TEACHER} == set(g3b.STUDENTS)
+
+
+# ---------------------------------------------------------------- review findings fixed on Dec 13, 2026
+
+def test_a_hosted_model_needs_both_prices_and_every_stage_config_has_them():
+    import json as _json
+    from loopy.agent.llm import ModelSpec
+    hosted = {"role": "cloud", "name": "m", "base_url": "https://api.example.com/v1"}
+    assert g3.unpriced(ModelSpec.from_dict("m", hosted))  # $0 on every row: no stop would ever be reached
+    assert g3.unpriced(ModelSpec.from_dict("m", {**hosted, "usd_per_mtok_in": 1.0}))
+    assert not g3.unpriced(ModelSpec.from_dict("m", {**hosted, "usd_per_mtok_in": 1.0, "usd_per_mtok_out": 2.0}))
+    assert not g3.unpriced(ModelSpec.from_dict("m", {**hosted, "base_url": "http://localhost:8080/v1"}))
+    for stage in ("stage3", "stage3b", "stage3c"):
+        models = _json.loads((ROOT / "experiments" / stage / "config.json").read_text(encoding="utf-8"))["models"]
+        assert not [key for key, entry in models.items() if g3.unpriced(ModelSpec.from_dict(key, entry))]
+
+
+def test_a_ping_is_not_sent_once_the_stop_less_its_reserve_is_reached(tmp_path, monkeypatch):
+    import pytest as _pytest
+    from loopy.agent.llm import ModelSpec
+    from loopy.agent.react import CostCapReached
+    from loopy.eval.runlog import ledger_add
+    monkeypatch.setattr(g3, "LEDGER", tmp_path / "ledger.jsonl")
+    config = {"ledger_caps_usd": {"openai.com": 90.0}, "ledger_reserve_usd": {"openai.com": 4.0}}
+    spec = ModelSpec.from_dict(T, {"role": "cloud", "name": T, "base_url": "https://api.openai.com/v1"})
+    ledger_add(g3.LEDGER, "openai.com", 85.0, "stage3")
+    g3.ping_budget(spec, config).check()
+    ledger_add(g3.LEDGER, "openai.com", 1.5, "stage3")  # 86.50 of 90.00, and the last 4.00 are the reserve
+    with _pytest.raises(CostCapReached):
+        g3.ping_budget(spec, config).check()
+    assert g3.ping_budget(spec, {"ledger_caps_usd": {"openai.com": 90.0}}).reserve_usd == 0.0
+
+
+def test_an_existing_result_counts_only_when_it_is_this_runs(tmp_path):
+    import hashlib
+    own = [run("cloud_alone", T, "a_1", True), run("cloud_alone", T, "a_2", True)]
+    ours = {"status": "COMPLETE", "billed_with_cached_input": {"cost_question": {"all_four": {}}},
+            "list_price": {"cost_question": {"all_four": {"label": "UNDECIDED", "interval_95": {}}},
+                           "accuracy": {"label": "CATCHES UP"}},
+            "teacher": T, "config": {"sha256": hashlib.sha256(g3.CONFIG.read_bytes()).hexdigest()},
+            "run_facts": {"rows": 2}}
+
+    def reasons(name, report, rows=own):
+        g3.write_once(tmp_path / name, report)
+        return g3.result_reasons(tmp_path / name, rows)
+
+    assert reasons("ours.json", ours) == []
+    assert "another-teacher" in reasons("teacher.json", {**ours, "teacher": "another-teacher"})[0]
+    assert "not written from" in reasons("config.json", {**ours, "config": {"sha256": "0" * 64}})[0]
+    assert "counts 2 runs and 3 are on file" in reasons("rows.json", ours, own + own[:1])[0]
+    structure_only = {key: value for key, value in ours.items() if key not in ("teacher", "config", "run_facts")}
+    assert g3.result_is_whole(tmp_path / "ours.json") and len(reasons("structure.json", structure_only)) == 3
+    (tmp_path / "partial.json").write_text('{"status": "COMPL', encoding="utf-8")
+    assert g3.result_reasons(tmp_path / "partial.json", own) == ["it is not a whole result file"]
+
+
+def test_each_stage_result_on_file_is_its_own_and_not_another_stages(monkeypatch):
+    from loopy.eval.runlog import read_jsonl
+    helpers = {"stage3": g3}
+    for stage in ("stage3b", "stage3c"):
+        monkeypatch.setenv("LOOPY_STAGE3_CONFIG", f"experiments/{stage}/config.json")
+        helpers[stage] = load(f"{stage}_helper_for_result_check", "experiments/stage3/stage3.py")
+    for stage, helper in helpers.items():
+        for other in helpers:
+            result = ROOT / "results" / "pilot" / other / "analysis_stage3.json"
+            found = helper.result_reasons(result, read_jsonl(helper.RUN_DIR / "runs.jsonl"))
+            assert (found == []) == (other == stage), (stage, other, found)
+
+
+def test_the_cut_off_share_counts_the_forecast_and_replies_that_never_became_steps(tmp_path, monkeypatch):
+    import json as _json
+    monkeypatch.setattr(g3, "RUN_DIR", tmp_path)
+    monkeypatch.setattr(g3, "LEDGER", tmp_path / "ledger.jsonl")
+    config = {"ledger_caps_usd": {"openai.com": 90.0},
+              "models": {T: {"role": "cloud", "name": T, "base_url": "https://api.openai.com/v1"}}}
+    (tmp_path / "raw_large").mkdir()
+    own = [run("cloud_alone", T, f"a_{v}", True, cost=0.01) for v in (1, 2, 3)]
+
+    def write(trajectory):
+        for v in (1, 2, 3):
+            (tmp_path / "raw_large" / f"cloud_alone__{T}__a_{v}__r1.json").write_text(_json.dumps(trajectory))
+
+    fine = [{"finish_reason": "stop"}] * 3
+    write({"steps": fine, "forecast": {"finish_reason": "length"}, "unfinished_replies": []})
+    problems, facts = g3.projection(own, config, SCEN)  # 1 of 4 replies a run: 25%, over the protocol's 20%
+    assert any("cut by the output limit" in p for p in problems)
+    assert facts["replies_cut_by_the_output_limit"] == 0.25 and facts["replies_counted"] == 12
+    write({"steps": fine + fine, "forecast": {"finish_reason": "stop"}, "unfinished_replies": [{"finish_reason": "length"}]})
+    problems, facts = g3.projection(own, config, SCEN)  # 1 of 8: under the rule, and the unfinished reply counts
+    assert problems == [] and facts["replies_cut_by_the_output_limit"] == 0.125
+    write({"steps": fine, "forecast": {"probability_of_failure": 0.1}, "unfinished_replies": []})
+    problems, facts = g3.projection(own, config, SCEN)  # a forecast recorded before its finish reason was kept
+    assert problems == [] and facts["replies_counted"] == 9 and facts["replies_without_a_finish_reason"] == 3
+    write({"steps": fine, "forecast": None})
+    assert g3.projection(own, config, SCEN)[1]["replies_counted"] == 9  # a run without a forecast

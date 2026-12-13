@@ -12,6 +12,9 @@ Coach notes and compiled functions both go through this, so the two forms get th
 from __future__ import annotations
 
 import dataclasses
+import json
+import os
+from pathlib import Path
 from typing import Any, Callable
 
 from loopy.agent.llm import ChatModel, Message, ModelSpec, PydanticAIChat, Reply
@@ -92,6 +95,30 @@ def cap_stop_status(requests_sent: int) -> str | None:
     recorded at all (None): a record would mark it as decided, and a restart with more budget would skip it.
     """
     return "cost_cap" if requests_sent > 0 else None
+
+
+def save_checkpoint(path: Path, state: dict[str, Any]) -> None:
+    """Puts a build's state on disk in one step, in place of the checkpoint before it.
+
+    The builders call this as soon as a teacher reply is paid for, before the reply is checked, and again after each
+    verdict. A worker that is killed while a reply is being checked then resumes with that reply and what it cost,
+    instead of buying it again and leaving its cost out of the build's row. The text goes to a temporary file that is
+    renamed over the checkpoint, so a checkpoint on disk is always whole.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def latest_state_file(folder: Path, checkpoint: str, pending_glob: str) -> Path | None:
+    """The file that holds an undecided build's latest state: its checkpoint if there is one, else its last pending
+    file. A checkpoint is written after the pending file a build resumed from, and it is renamed into the next
+    pending file when the build is interrupted, so whenever both exist the checkpoint is the newer one."""
+    if (folder / checkpoint).exists():
+        return folder / checkpoint
+    pending = sorted(folder.glob(pending_glob))
+    return pending[-1] if pending else None
 
 
 class PaidRequestFailed(RuntimeError):

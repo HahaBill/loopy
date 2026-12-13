@@ -112,6 +112,7 @@ class Forecast:
     seconds: float
     cost_usd: float
     cached_input_tokens: int = 0
+    finish_reason: str | None = None  # "length": the output limit cut the forecast, as it can cut a step
 
 
 @dataclass
@@ -124,6 +125,7 @@ class PaidReply:
     cost_usd: float
     raw_reply: str
     cached_input_tokens: int = 0
+    finish_reason: str | None = None
 
 
 @dataclass
@@ -241,6 +243,7 @@ def ask_forecast(model: ChatModel, messages: list[Message], budget: Budget) -> F
         seconds=reply.seconds,
         cost_usd=cost,
         cached_input_tokens=reply.cached_input_tokens,
+        finish_reason=reply.finish_reason,
     )
 
 
@@ -285,7 +288,7 @@ def run_task(
             # Counted from the moment it is charged. If the environment raises below, the step is never stored, and
             # without this the run's totals would be one request short of what the budget and the ledger recorded.
             paid = PaidReply(reply.input_tokens, reply.output_tokens, reply.seconds, cost, reply.text,
-                             cached_input_tokens=reply.cached_input_tokens)
+                             cached_input_tokens=reply.cached_input_tokens, finish_reason=reply.finish_reason)
             trace.unfinished.append(paid)
 
             code = extract_code(reply.text)

@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -31,11 +32,13 @@ from loopy.eval.bridge import REPO_ROOT, AppWorldBridge
 from loopy.eval.runlog import append_jsonl, git_state, ledger_total, now_et, read_jsonl
 from loopy.skills.coach import build_coach_prompt, parse_coach_reply
 from loopy.skills.compile import build_compile_prompt, build_repair_prompt, parse_compile_reply
-from loopy.skills.teach import PaidRequestFailed, cap_stop_status, complete_uncut, run_check, stale_skips, stop_status
+from loopy.skills.teach import (PaidRequestFailed, cap_stop_status, complete_uncut, latest_state_file, run_check,
+                                save_checkpoint, stale_skips, stop_status)
 
 HERE = Path(__file__).resolve().parent
 LEDGER = REPO_ROOT / "results" / "spend_ledger.jsonl"
 COMPILE_PENDING_GLOB = "compile_PENDING_*.json"
+COMPILE_CHECKPOINT = "compile_CHECKPOINT.json"  # the state of a build that is running, saved after every paid step
 COMPILE_RESUME_KEYS = ("messages", "attempts", "usages", "last_error")
 IDENTITY_KEYS = ("teacher_model_key", "small_model_key", "learn_task_id")
 
@@ -46,20 +49,23 @@ def compile_pending_state(folder: Path, expected: dict | None = None) -> dict | 
     The same rule as the note builder: a build whose validation the bridge kept breaking writes a pending file and no
     row, and a restart goes on with the same conversation, the attempts already used and the spend already paid. Each
     pending file holds the whole state up to its interruption, so only the latest one is read.
+
+    A build that was killed outright (no pending file written) left its checkpoint, saved when its last teacher reply
+    was paid for or its last verdict came in. That is then the latest state, and the restart goes on from it.
     """
-    logs = sorted(folder.glob(COMPILE_PENDING_GLOB))
-    if not logs:
+    latest = latest_state_file(folder, COMPILE_CHECKPOINT, COMPILE_PENDING_GLOB)
+    if latest is None:
         return None
-    state = json.loads(logs[-1].read_text(encoding="utf-8"))
+    state = json.loads(latest.read_text(encoding="utf-8"))
     missing = [key for key in COMPILE_RESUME_KEYS if key not in state]
     if missing:
-        raise SystemExit(f"{logs[-1]}: a pending function build without {missing}; it cannot be resumed. "
+        raise SystemExit(f"{latest}: a pending function build without {missing}; it cannot be resumed. "
                          "Decide it by hand.")
     wrong = [key for key, value in (expected or {}).items() if key in state and state[key] != value]
     if wrong:
-        raise SystemExit(f"{logs[-1]}: a pending function build for another {wrong} in this folder; it cannot be "
+        raise SystemExit(f"{latest}: a pending function build for another {wrong} in this folder; it cannot be "
                          "resumed here. Decide it by hand.")
-    return {**state, "file": logs[-1].name}
+    return {**state, "file": latest.name}
 
 
 def retire_pending(folder: Path, pattern: str) -> None:
@@ -236,6 +242,14 @@ def main() -> int:
                         usages, attempts, last_error, pending_text = [], [], None, None
                     validated, status, pending_reply = False, "failed_validation", None
                     attempt = len(attempts) + 1
+
+                    def state_now(reply_to_check: str | None, why: str | None = None) -> dict:
+                        """Everything a restart needs to go on from here, with what was paid so far."""
+                        return {"messages": messages, "attempts": attempts, "usages": usages,
+                                "last_error": last_error, "interrupted": why, "interrupted_attempt": attempt,
+                                "pending_reply": reply_to_check, **identity,
+                                "resumed_from": state["file"] if state else None}
+
                     for attempt in range(len(attempts) + 1, args.max_repairs + 2):
                         if pending_text is not None:
                             text, pending_text = pending_text, None
@@ -265,6 +279,9 @@ def main() -> int:
                             if stop_status(usage):  # cut off even at the ceiling: the reply never fit
                                 status, last_error = stop_status(usage), f"no whole reply: {stop_status(usage)}"
                                 break
+                            # Paid for and not yet checked: on disk before the check starts, so a worker killed
+                            # during the check resumes with this reply instead of buying it again.
+                            save_checkpoint(folder / COMPILE_CHECKPOINT, state_now(text))
                         try:
                             workflow = parse_compile_reply(text)
                         except (ValueError, SyntaxError) as error:
@@ -273,6 +290,7 @@ def main() -> int:
                             messages += [{"role": "assistant", "content": text},
                                          {"role": "user", "content": f"Your reply could not be used: {last_error}. "
                                                                       "Reply again in exactly the required format."}]
+                            save_checkpoint(folder / COMPILE_CHECKPOINT, state_now(None))
                             continue
 
                         def check_once() -> tuple[str, dict]:
@@ -305,18 +323,16 @@ def main() -> int:
                             break
                         messages += [{"role": "assistant", "content": text},
                                      {"role": "user", "content": build_repair_prompt(output, passed)}]
+                        save_checkpoint(folder / COMPILE_CHECKPOINT, state_now(None))  # the verdict, before the next request
                     if untouched:
                         print(f"{scenario_id}: compile not started, the spend limit came first; left pending")
                     elif interrupted:
                         # No row: a row would mark the build as decided. What was paid is in the ledger and in the
                         # pending file, which also holds everything a restart needs (`compile_pending_state`).
-                        (folder / f"compile_PENDING_{time.strftime('%Y%m%d_%H%M%S')}.json").write_text(
-                            json.dumps({"messages": messages, "attempts": attempts, "usages": usages,
-                                        "last_error": last_error, "interrupted": interrupted,
-                                        "interrupted_attempt": attempt, "pending_reply": pending_reply,
-                                        **identity,
-                                        "resumed_from": state["file"] if state else None},
-                                       indent=2, ensure_ascii=False), encoding="utf-8")
+                        # Saved as the checkpoint first and renamed, so the newest state is on disk at every moment.
+                        save_checkpoint(folder / COMPILE_CHECKPOINT, state_now(pending_reply, interrupted))
+                        os.replace(folder / COMPILE_CHECKPOINT,
+                                   folder / f"compile_PENDING_{time.strftime('%Y%m%d_%H%M%S')}.json")
                         build_log["compile"] = {"prompt": messages[0]["content"], "attempts": attempts,
                                                 "status": "pending", "interrupted": interrupted,
                                                 "cost_usd": total(usages)["cost_usd"]}
@@ -327,6 +343,7 @@ def main() -> int:
                                                   "status": status, "validated": validated, "attempts": len(attempts),
                                                   "error": None if validated else last_error,
                                                   "resumed_from": state["file"] if state else None})
+                        (folder / COMPILE_CHECKPOINT).unlink(missing_ok=True)  # decided: its row holds everything
                         retire_pending(folder, COMPILE_PENDING_GLOB)
                         build_log["compile"] = {"prompt": messages[0]["content"], "attempts": attempts,
                                                 "status": status}

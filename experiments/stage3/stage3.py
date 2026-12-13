@@ -12,7 +12,8 @@
     stage3.py project                             after those runs: stops if the projected OpenAI spend passes the
                                                   stop or the output limit cuts the teacher's replies; when it passes,
                                                   the decision is kept in results/pilot/stage3/calibration.json
-    stage3.py verify-result --out FILE            whether an existing result file is whole
+    stage3.py verify-result --out FILE            why an existing result file is not this run's result (whole, this
+                                                  teacher, this config, these rows); prints nothing when it is
     stage3.py check                               why stage 3 is not finished; prints nothing when it is
     stage3.py reference --out FILE                the stage 3 measures on the GLM-5.3-Flash runs, before stage 3 runs
     stage3.py analyze --out FILE                  writes the result without printing it; refuses while `check` prints
@@ -478,7 +479,7 @@ def raw_solo_files(scenarios: list[str]) -> list[Path]:
 
 def preflight(ping: bool) -> list[str]:
     from loopy.agent.llm import ModelSpec, PydanticAIChat, load_env_file
-    from loopy.agent.react import Budget
+    from loopy.agent.react import CostCapReached
 
     problems = []
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
@@ -490,6 +491,10 @@ def preflight(ping: bool) -> list[str]:
         problems.append("check the teacher's model id and prices on OpenAI's pricing page, put them in "
                         "experiments/stage3/config.json, and set teacher_prices_checked_on to today's date")
     problems += [f"the config has no student entry for {s}" for s in STUDENTS if models.get(s, {}).get("role") != "small"]
+    problems += [f"the config has no list price for {key} (usd_per_mtok_in and usd_per_mtok_out, both above 0). "
+                 "Its requests would cost $0 on every row and in the ledger, so the calibration check and both "
+                 "spending stops would not see them" for key in (TEACHER, *STUDENTS)
+                 if key in models and unpriced(ModelSpec.from_dict(key, models[key]))]
     load_env_file(REPO_ROOT / ".env")
     for key in sorted({models[m].get("api_key_env") for m in (TEACHER, *STUDENTS) if m in models} - {None}):
         if not os.environ.get(key):
@@ -552,10 +557,13 @@ def preflight(ping: bool) -> list[str]:
             if left.get(spec.provider, 1.0) <= 0:
                 print(f"  {key}: not asked, its provider's stop is reached")
                 continue
-            budget = Budget(max_usd=0.05, ledger=LEDGER, provider=spec.provider, run_name=f"{RUN_DIR.name}_ping",
-                            note=f"ping {key}", ledger_cap=config["ledger_caps_usd"].get(spec.provider))
+            budget = ping_budget(spec, config)
             try:
-                budget.check()
+                budget.check()  # reads the ledger again: an earlier ping or another job may have reached the stop
+            except CostCapReached:
+                print(f"  {key}: not asked, its provider's stop is reached")
+                continue
+            try:
                 reply = PydanticAIChat(spec, retries=2).complete([{"role": "user", "content": "Reply with the word ok."}])
                 budget.add(spec.cost_usd(reply.input_tokens, reply.output_tokens))
                 print(f"  {key}: answers with temperature {spec.temperature}, seed {spec.seed}, max_tokens "
@@ -567,6 +575,27 @@ def preflight(ping: bool) -> list[str]:
                         if "temperature" in text.lower() else "")
                 problems.append(f"{key} did not answer: {text[:240]}{hint}")
     return problems
+
+
+def unpriced(spec) -> bool:
+    """Whether a hosted model has no list price for its input or its output.
+
+    Every cost on a row, the calibration check and both spending stops are computed from these two prices. Without
+    them a hosted model's requests count as $0 everywhere, and nothing stops the spending.
+    """
+    prices = (spec.usd_per_mtok_in, spec.usd_per_mtok_out)
+    return spec.provider != "local" and not all(
+        isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0 for price in prices)
+
+
+def ping_budget(spec, config: dict):
+    """The budget of one preflight ping: 5 cents at most, and nothing once the provider's stop less its reserve is
+    reached. The same stop the runs and the builds use, so a ping is never sent after it."""
+    from loopy.agent.react import Budget
+
+    return Budget(max_usd=0.05, ledger=LEDGER, provider=spec.provider, run_name=f"{RUN_DIR.name}_ping",
+                  note=f"ping {spec.key}", ledger_cap=config["ledger_caps_usd"].get(spec.provider),
+                  reserve_usd=(config.get("ledger_reserve_usd") or {}).get(spec.provider, 0.0))
 
 
 def sent_settings(spec) -> dict:
@@ -675,6 +704,28 @@ def result_is_whole(path: Path) -> bool:
         return False
 
 
+def result_reasons(path: Path, own: list[dict]) -> list[str]:
+    """Why an existing result file is not the result of this config's runs; empty when it is.
+
+    A result file is never replaced, so the launcher takes the one on file. Its structure alone does not say whose it
+    is: a file left by another stage, written for another teacher or from another config, or written before runs were
+    added, has the same structure. Each of those is refused here.
+    """
+    if not result_is_whole(path):
+        return ["it is not a whole result file"]
+    report = json.loads(path.read_text(encoding="utf-8"))
+    reasons = []
+    if report.get("teacher") != TEACHER:
+        reasons.append(f"it was written for the teacher {report.get('teacher')}, and this config's teacher is {TEACHER}")
+    config, facts = report.get("config"), report.get("run_facts")
+    if not isinstance(config, dict) or config.get("sha256") != hashlib.sha256(CONFIG.read_bytes()).hexdigest():
+        reasons.append(f"it was not written from {config_label()} as it is now")
+    if not isinstance(facts, dict) or facts.get("rows") != len(own):
+        counted = facts.get("rows") if isinstance(facts, dict) else None
+        reasons.append(f"it counts {counted} runs and {len(own)} are on file")
+    return reasons
+
+
 def calibration_tasks(scenarios: list[str]) -> list[str]:
     """The teacher's first 3 solo runs, fixed in advance: the first tasks in sorted order."""
     return sorted(all_tasks(scenarios))[:CALIBRATION_RUNS]
@@ -692,8 +743,21 @@ def calibration_retry_lines(own: list[dict], scenarios: list[str]) -> list[str]:
     return [f"{repeat} {','.join(sorted(found))}" for repeat, found in sorted(by_repeat.items())]
 
 
+def calibration_replies(trajectory: dict) -> list[dict]:
+    """Every teacher reply of one run: its steps, its forecast, and any reply that was paid for and never became a
+    step. The output limit can cut each of them, so the protocol's 20% rule counts each of them."""
+    replies = list(trajectory.get("steps") or [])
+    if trajectory.get("forecast"):
+        replies.append(trajectory["forecast"])
+    return replies + list(trajectory.get("unfinished_replies") or [])
+
+
 def projection(own: list[dict], config: dict, scenarios: list[str]) -> tuple[list[str], dict]:
-    """From the teacher's 3 calibration runs: the projected OpenAI spend of the stage, and how often replies were cut."""
+    """From the teacher's 3 calibration runs: the projected OpenAI spend of the stage, and how often replies were cut.
+
+    A reply counts when its finish reason was recorded. Trajectories written before Dec 13, 2026 hold none for the
+    forecast, so those forecasts are left out of the share and reported in `replies_without_a_finish_reason`.
+    """
     latest = latest_of(own)
     runs = [latest.get(("cloud_alone", TEACHER, task)) for task in calibration_tasks(scenarios)]
     if any(row is None or row["stop_reason"] in NOT_A_RESULT for row in runs):
@@ -702,8 +766,9 @@ def projection(own: list[dict], config: dict, scenarios: list[str]) -> tuple[lis
     if not all(path.exists() for path in paths):
         return ["a calibration run has no trajectory file"], {}
     mean = statistics.mean(row["cost_usd"] for row in runs)
-    steps = [step for path in paths for step in json.loads(path.read_text(encoding="utf-8"))["steps"]]
-    cut = sum(step.get("finish_reason") == "length" for step in steps) / len(steps) if steps else 0.0
+    replies = [reply for path in paths for reply in calibration_replies(json.loads(path.read_text(encoding="utf-8")))]
+    known = [reply for reply in replies if "finish_reason" in reply]
+    cut = sum(reply["finish_reason"] == "length" for reply in known) / len(known) if known else 0.0
     from loopy.agent.llm import ModelSpec
     provider = ModelSpec.from_dict(TEACHER, config["models"][TEACHER]).provider
     left = (config["ledger_caps_usd"][provider] - (config.get("ledger_reserve_usd") or {}).get(provider, 0.0)
@@ -712,7 +777,8 @@ def projection(own: list[dict], config: dict, scenarios: list[str]) -> tuple[lis
     projected = mean * RUN_EQUIVALENTS - sum(row["cost_usd"] for row in runs)
     facts = {"teacher_runs": len(runs), "mean_cost_per_run_usd": round(mean, 4), "provider": provider,
              "projected_more_spend_usd": round(projected, 2), "left_under_the_stop_usd": round(left, 2),
-             "steps_cut_by_the_output_limit": round(cut, 3)}
+             "replies_cut_by_the_output_limit": round(cut, 3), "replies_counted": len(known),
+             "replies_without_a_finish_reason": len(replies) - len(known)}
     problems = []
     if projected > left:
         problems.append(f"the teacher costs ${mean:.3f} a run, so the stage would need about ${projected:.0f} more on "
@@ -773,7 +839,9 @@ def main() -> int:
         print("; ".join(reasons))
         return 0
     if args.what == "verify-result":
-        return 0 if result_is_whole(Path(args.out)) else 2
+        reasons = result_reasons(Path(args.out), own)
+        print("; ".join(reasons))
+        return 0 if not reasons else 2
     if args.what == "calibration-retry":
         print("\n".join(calibration_retry_lines(own, scenarios)))
         return 0

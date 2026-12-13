@@ -145,3 +145,182 @@ def test_a_request_that_fails_after_a_paid_part_reports_what_was_paid():
     with pytest.raises(PaidRequestFailed) as caught:
         complete_uncut(spec, [{"role": "user", "content": "x"}], Budget(), make_chat=Chat)
     assert caught.value.usage["requests"] == 1 and abs(caught.value.usage["cost_usd"] - 0.0011) < 1e-12
+
+
+# ---------------------------------------------------------------- a worker killed while a paid reply is being checked
+# Finding 6 of experiments/stage3/OPEN_REVIEW_FINDINGS.md: the reply used to reach the disk only after its check
+# reported an interruption, so a kill during the check made the restart buy it again and left its cost off the row.
+
+def test_a_checkpoint_replaces_the_one_before_it_and_is_read_before_any_pending_file(tmp_path):
+    from loopy.skills.teach import latest_state_file, save_checkpoint
+    assert latest_state_file(tmp_path, "c.json", "p_*.json") is None
+    (tmp_path / "p_1.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "p_2.json").write_text("{}", encoding="utf-8")
+    assert latest_state_file(tmp_path, "c.json", "p_*.json").name == "p_2.json"
+    save_checkpoint(tmp_path / "deeper" / "c.json", {"n": 1})  # the folder is made when it is not there yet
+    save_checkpoint(tmp_path / "c.json", {"n": 1})
+    save_checkpoint(tmp_path / "c.json", {"n": 2})
+    assert json.loads((tmp_path / "c.json").read_text(encoding="utf-8")) == {"n": 2}
+    assert latest_state_file(tmp_path, "c.json", "p_*.json").name == "c.json"
+    assert not list(tmp_path.glob(".*.tmp"))
+
+    state = {"messages": [], "attempts": [], "usages": [{"requests": 1, "cost_usd": 0.2}], "last_error": None,
+             "pending_reply": "paid for, not checked yet"}
+    (tmp_path / "compile_PENDING_20261127_010000.json").write_text(
+        json.dumps({**state, "usages": [], "pending_reply": None}), encoding="utf-8")
+    save_checkpoint(tmp_path / skills_builder.COMPILE_CHECKPOINT, state)
+    found = skills_builder.compile_pending_state(tmp_path)
+    assert found["file"] == skills_builder.COMPILE_CHECKPOINT and found["pending_reply"] == state["pending_reply"]
+
+    note_state = {key: [] for key in builder.RESUME_KEYS}
+    note_state.update(teacher_cost_usd=0.3, student_cost_usd=0.0, teacher_calls=1, student_requests=0,
+                      cut_off_requests=0, first=None, pending_reply="paid for, not checked yet")
+    (tmp_path / "coach_checked_PENDING_log_20261125_010000.json").write_text(
+        json.dumps({**note_state, "teacher_cost_usd": 0.0, "pending_reply": None}), encoding="utf-8")
+    save_checkpoint(tmp_path / builder.CHECKPOINT, note_state)
+    found = builder.pending_state(tmp_path)
+    assert found["file"] == builder.CHECKPOINT and found["teacher_cost_usd"] == 0.3
+
+
+USAGE = {"requests": 1, "cut_off_requests": 0, "input_tokens": 10, "output_tokens": 5, "cached_input_tokens": 0,
+         "cost_usd": 0.25, "seconds": 1.0, "still_cut_off": False, "stopped_by_cap": False}
+
+
+class KilledOnce:
+    """A stand-in for the AppWorld bridge. `die` raises what a killed worker looks like from inside: an exit that no
+    `except Exception` catches, at the moment the reply is being checked."""
+
+    def __init__(self, **kwargs) -> None:
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        return None
+
+    def open_task(self, *args, **kwargs):
+        import types
+        return types.SimpleNamespace(instruction="do it", supervisor={})
+
+    def execute(self, code):
+        import types
+        self.die()
+        return types.SimpleNamespace(output="ok")
+
+    def evaluate(self):
+        return {"success": True}
+
+    def close_task(self) -> None:
+        return None
+
+    deaths = 0
+
+    @classmethod
+    def die(cls) -> None:
+        if cls.deaths == 0:
+            cls.deaths = 1
+            raise KeyboardInterrupt
+
+
+def build_setting(tmp_path, monkeypatch, module, rows):
+    """A run folder with the learning runs of scenario `a`, and the module pointed at it. Returns (run folder, bought)."""
+    import types
+    run_dir = tmp_path / "results" / "pilot" / "r"
+    (run_dir / "raw_large").mkdir(parents=True)
+    (tmp_path / "scenarios.json").write_text(json.dumps({"chosen": [{"scenario_id": "a"}]}), encoding="utf-8")
+    local = {"base_url": "http://localhost:1/v1", "usd_per_mtok_in": 1.0, "usd_per_mtok_out": 1.0}
+    (tmp_path / "config.json").write_text(json.dumps({
+        "scenario_file": "scenarios.json", "appworld_timeout_seconds": 5, "max_steps": 5, "output_char_limit": 100,
+        "models": {"t": {"role": "cloud", "name": "t", **local}, "s": {"role": "small", "name": "s", **local}}}),
+        encoding="utf-8")
+    write_rows(run_dir, rows)
+    for row in rows:
+        name = f"{row['condition']}__{row['model_key']}__{row['task_id']}__r{row['repeat']}.json"
+        (run_dir / "raw_large" / name).write_text(json.dumps({"instruction": "do it", "steps": []}), encoding="utf-8")
+    bought = []
+
+    def buy(spec, messages, budget):
+        bought.append(len(messages))
+        budget.add(USAGE["cost_usd"])
+        return types.SimpleNamespace(text="REPLY"), dict(USAGE)
+
+    KilledOnce.deaths = 0
+    monkeypatch.setattr(module, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(module, "LEDGER", tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(module, "git_state", lambda: {"commit": "c"})
+    monkeypatch.setattr(module, "load_env_file", lambda path: None)
+    monkeypatch.setattr(module, "AppWorldBridge", KilledOnce)
+    monkeypatch.setattr(module, "complete_uncut", buy)
+    return run_dir, bought
+
+
+def teach_rows(run_dir: Path) -> list[dict]:
+    path = run_dir / "teach.jsonl"
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+
+def test_a_function_build_killed_during_its_check_does_not_buy_the_reply_again(tmp_path, monkeypatch):
+    import types
+    b = skills_builder
+    run_dir, bought = build_setting(tmp_path, monkeypatch, b, [
+        {"task_id": "a_1", "condition": "cloud_alone", "model_key": "t", "repeat": 1, "success": True}])
+    monkeypatch.setattr(b, "build_compile_prompt", lambda instruction, steps: "PROMPT")
+    monkeypatch.setattr(b, "parse_compile_reply", lambda text: types.SimpleNamespace(
+        source="def f():\n    pass", validation_code=lambda: "f()", guidance=lambda: "call f"))
+    monkeypatch.setattr(sys, "argv", ["build_skills.py", "--run-name", "r", "--small-model", "shared",
+                                      "--cloud-model", "t", "--only", "compile", "--no-student", "--skills-dir",
+                                      str(tmp_path / "skills"), "--config", str(tmp_path / "config.json"),
+                                      "--max-usd", "5"])
+    folder = tmp_path / "skills" / "a"
+    with pytest.raises(KeyboardInterrupt):  # the worker dies inside the check of the reply it just paid for
+        b.main()
+    assert teach_rows(run_dir) == [] and bought == [1]
+    saved = json.loads((folder / b.COMPILE_CHECKPOINT).read_text(encoding="utf-8"))
+    assert saved["pending_reply"] == "REPLY" and saved["usages"][0]["cost_usd"] == 0.25
+
+    assert b.main() == 0  # the restart
+    row, = teach_rows(run_dir)
+    assert bought == [1]  # nothing was bought again
+    assert (row["status"], row["requests"], row["cost_usd"]) == ("built", 1, 0.25)  # and the row holds its cost
+    assert row["resumed_from"] == b.COMPILE_CHECKPOINT and row["attempts"] == 1
+    assert (folder / "compiled_workflow.py").exists() and not (folder / b.COMPILE_CHECKPOINT).exists()
+    assert b.main() == 0 and len(teach_rows(run_dir)) == 1 and bought == [1]  # decided: a third start does nothing
+
+
+def test_a_note_build_killed_during_its_check_does_not_buy_the_reply_again(tmp_path, monkeypatch):
+    import types
+    b = builder
+    learning = {"task_id": "a_1", "repeat": 1}
+    run_dir, bought = build_setting(tmp_path, monkeypatch, b, [
+        {**learning, "condition": "small_alone", "model_key": "s", "success": False},
+        {**learning, "condition": "cloud_alone", "model_key": "t", "success": True}])
+    checks = []
+
+    def student_run(bridge, student, instruction, supervisor, **kwargs):
+        checks.append(kwargs["guidance"])
+        KilledOnce.die()
+        return types.SimpleNamespace(stop_reason="completed", error=None, steps=[],
+                                     totals=lambda: {"cost_usd": 0.1, "requests": 2})
+
+    monkeypatch.setattr(b, "PydanticAIChat", lambda spec: object())
+    monkeypatch.setattr(b, "run_task", student_run)
+    monkeypatch.setattr(b, "build_coach_prompt", lambda instruction, small, cloud: "PROMPT")
+    monkeypatch.setattr(b, "parse_coach_reply", lambda text: types.SimpleNamespace(
+        note="log in first", guidance=lambda: "NOTE: log in first", divergence_step=2, failure_kind="wrong_api"))
+    monkeypatch.setattr(sys, "argv", ["build_coach_checked.py", "--run-name", "r", "--small-model", "s",
+                                      "--cloud-model", "t", "--skills-dir", str(tmp_path / "skills"), "--config",
+                                      str(tmp_path / "config.json"), "--max-usd", "5"])
+    folder = tmp_path / "skills" / "a"
+    with pytest.raises(KeyboardInterrupt):  # the worker dies while the student is trying the note
+        b.main()
+    assert teach_rows(run_dir) == [] and bought == [1] and len(checks) == 1
+    saved = json.loads((folder / b.CHECKPOINT).read_text(encoding="utf-8"))
+    assert saved["pending_reply"] == "REPLY" and saved["teacher_cost_usd"] == 0.25 and saved["teacher_calls"] == 1
+
+    assert b.main() == 0  # the restart
+    row, = teach_rows(run_dir)
+    assert bought == [1] and len(checks) == 2  # the same reply is checked again; no second reply is bought
+    assert (row["status"], row["requests"], row["teacher_cost_usd"], row["student_cost_usd"]) == ("built", 1, 0.25, 0.1)
+    assert row["resumed_from"] == b.CHECKPOINT and row["attempts"] == 1 and row["divergence_step"] == 2
+    assert (folder / "coach_checked_note.txt").exists() and not (folder / b.CHECKPOINT).exists()

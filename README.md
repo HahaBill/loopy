@@ -40,7 +40,7 @@ source .venv/bin/activate                # Windows, Git Bash: source .venv/Scrip
 python -m pip install -e ".[dev,research,browser]"
 
 loopy                                    # the assistant, offline, in your terminal
-python -m pytest -q                      # 627 passed, 6 skipped, about 100 seconds
+python -m pytest -q                      # 642 passed, 6 skipped, about 100 seconds
 ```
 
 In the chat, type `Add a task to buy burger buns`, then `Show my tasks`, then `Research how MCP connects to Notion`. Ctrl+Q quits. For the same chat in a browser, run `loopy --browser` and open [Loopy on this computer](http://127.0.0.1:8000).
@@ -276,7 +276,7 @@ The study:
 - Costs are list prices on the day of each run. At cached-input prices, renting GPT-6.2 Sol or Qwen3.8-27B directly was cheaper than either form of their help.
 - Raw trajectories, notes and most functions are private because of AppWorld's license. The stage 1 analysis script checks rows against them and cannot be rerun from a public clone.
 - Stage 3c's protocol was drafted on the day of its run and committed with the results. Its header still reads as a draft.
-- Open issues in the harness code are listed in [`experiments/stage1/OPEN_REVIEW_FINDINGS.md`](experiments/stage1/OPEN_REVIEW_FINDINGS.md) and [`experiments/stage3/OPEN_REVIEW_FINDINGS.md`](experiments/stage3/OPEN_REVIEW_FINDINGS.md).
+- Review findings in the harness code, fixed and still open, are listed in [`experiments/stage1/OPEN_REVIEW_FINDINGS.md`](experiments/stage1/OPEN_REVIEW_FINDINGS.md) and [`experiments/stage3/OPEN_REVIEW_FINDINGS.md`](experiments/stage3/OPEN_REVIEW_FINDINGS.md).
 
 The assistant:
 

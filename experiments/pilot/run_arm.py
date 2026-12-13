@@ -14,7 +14,9 @@ The other conditions read no skill files and refuse --skills-dir.
 
 Every finished task run appends one line to results/pilot/<run-name>/runs.jsonl (ids, counts, tokens,
 dollars, timings; no task text). The full trajectory goes to results/pilot/<run-name>/raw_large/, which is
-never committed. A run already in runs.jsonl is skipped, never redone or overwritten.
+never committed. A run already in runs.jsonl is skipped, never redone or overwritten. A trajectory is written whole
+or not at all, and before its row: if a start stops between the two, the next start restores the row from the
+trajectory instead of running (and paying for) the task again.
 
 Spending: a hard cap per invocation (--max-usd, checked before every model request) and a cap per provider
 across all invocations (the ledger in results/spend_ledger.jsonl against `ledger_caps_usd` in the config).
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from dataclasses import asdict
@@ -106,6 +109,72 @@ def guidance_for(condition: str, skills_dir: Path | None, scenario_id: str) -> t
     return (generic_guidance() if condition == "generic_note" else None), None
 
 
+ROW_KEYS = ("run_name", "task_id", "condition", "model_key", "repeat")  # what makes a row this run's row
+ROW_NEEDS = ("success", "stop_reason", "cost_usd", "started", "finished")  # what every analysis reads from a row
+
+
+def trajectory_path(raw_dir: Path, condition: str, model_key: str, task_id: str, repeat: int) -> Path:
+    return raw_dir / f"{condition}__{model_key}__{task_id}__r{repeat}.json"
+
+
+def write_trajectory(path: Path, payload: dict) -> None:
+    """Writes a run's trajectory whole or not at all, and never replaces one that exists.
+
+    The text goes to a temporary file, which is then given its name in one step. A stop in the middle leaves a stray
+    temporary file and no trajectory, so the next start runs the task again. A file under the real name is therefore
+    always a finished run's, and `restore_rows` can take the run's row from it.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, ensure_ascii=False, default=str)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, path)  # fails if the name exists, so a trajectory is never replaced
+        except FileExistsError:
+            raise
+        except OSError:  # a file system without hard links: the same promise, checked by hand
+            if path.exists():
+                raise FileExistsError(path) from None
+            os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def row_of_trajectory(path: Path, expected: dict) -> dict | None:
+    """The row a finished run wrote into its trajectory, if the file is whole and is that run's; None otherwise."""
+    try:
+        row = json.loads(path.read_text(encoding="utf-8"))["record"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(row, dict) or any(key not in row for key in ROW_NEEDS):
+        return None
+    return row if all(row.get(key) == value for key, value in expected.items()) else None
+
+
+def restore_rows(runs_path: Path, raw_dir: Path, run_name: str, condition: str, model_key: str, repeat: int,
+                 task_ids: list[str]) -> list[str]:
+    """Appends the row of every listed run that has a trajectory and no row; returns the tasks restored.
+
+    A start can stop after a run's trajectory is written and before its row is appended. The run is then paid for and
+    graded, and the trajectory holds the row, so the row is taken from there. A trajectory that cannot be read as
+    this run's is left for a person, as before.
+    """
+    done = completed_keys(runs_path)
+    restored = []
+    for task_id in task_ids:
+        if (task_id, condition, model_key, repeat) in done:
+            continue
+        expected = dict(zip(ROW_KEYS, (run_name, task_id, condition, model_key, repeat)))
+        row = row_of_trajectory(trajectory_path(raw_dir, condition, model_key, task_id, repeat), expected)
+        if row is not None:
+            append_jsonl(runs_path, row)
+            restored.append(task_id)
+    return restored
+
+
 def grade(bridge, trace: RunTrace) -> dict:
     """The checker's verdict on a finished run.
 
@@ -175,6 +244,13 @@ def main() -> int:
           f" | {provider} ledger so far: ${spent_before:.4f}")
     if args.dry_run or not todo:
         return 0
+    restored = restore_rows(runs_path, raw_dir, args.run_name, args.condition, args.model, args.repeat, todo)
+    for task_id in restored:
+        print(f"  {task_id}: an earlier start wrote this run's trajectory and stopped before its row. The row is "
+              "restored from the trajectory; the task is not run again.", flush=True)
+    todo = [task_id for task_id in todo if task_id not in restored]
+    if not todo:
+        return 0
 
     git = git_state()
     started_stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -222,10 +298,11 @@ def main() -> int:
             if ledger_cap is not None and ledger_total(LEDGER, provider) >= ledger_cap:
                 print("  provider cap reached; stopping this invocation", flush=True)
                 break
-            if (raw_dir / f"{args.condition}__{args.model}__{task_id}__r{args.repeat}.json").exists():
-                # An earlier start wrote this run's trajectory and stopped before its row: it was paid for already.
-                print(f"  {task_id}: a trajectory for repeat {args.repeat} exists without its row; not run again. "
-                      "Decide it by hand.", flush=True)
+            if trajectory_path(raw_dir, args.condition, args.model, task_id, args.repeat).exists():
+                # `restore_rows` could not read it as this run's (cut short by an older version of this script, or
+                # another run's file under this name). It may have been paid for, so it is not run again.
+                print(f"  {task_id}: a trajectory for repeat {args.repeat} exists without its row and cannot be read "
+                      "as this run's; not run again. Decide it by hand.", flush=True)
                 continue
             started, clock = now_et(), time.perf_counter()
             task = bridge.open_task(task_id, experiment_name=experiment_name,
@@ -283,21 +360,18 @@ def main() -> int:
                 "git_commit": git["commit"],
                 "meta_file": meta_path.name,
             }
-            raw_path = raw_dir / f"{args.condition}__{args.model}__{task_id}__r{args.repeat}.json"
-            raw_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(raw_path, "x", encoding="utf-8") as handle:
-                json.dump({
-                    "record": record,
-                    "instruction": task.instruction,
-                    "guidance": guidance,
-                    "preload_code": preload,
-                    "preload_output": trace.preload_output,
-                    "forecast": asdict(trace.forecast) if trace.forecast else None,
-                    "steps": [asdict(step) for step in trace.steps],
-                    "unfinished_replies": [asdict(reply) for reply in trace.unfinished],
-                    "messages": trace.messages,
-                    "evaluation": evaluation,
-                }, handle, indent=2, ensure_ascii=False, default=str)
+            write_trajectory(trajectory_path(raw_dir, args.condition, args.model, task_id, args.repeat), {
+                "record": record,
+                "instruction": task.instruction,
+                "guidance": guidance,
+                "preload_code": preload,
+                "preload_output": trace.preload_output,
+                "forecast": asdict(trace.forecast) if trace.forecast else None,
+                "steps": [asdict(step) for step in trace.steps],
+                "unfinished_replies": [asdict(reply) for reply in trace.unfinished],
+                "messages": trace.messages,
+                "evaluation": evaluation,
+            })
             append_jsonl(runs_path, record)
             new_records.append(record)
             p_fail = record["forecast_p_fail"]
