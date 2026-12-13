@@ -550,7 +550,7 @@ def main() -> int:
             "sol": SOL_FIRST_ERROR_SPLIT}, indent=1) + "\n", encoding="utf-8", newline="\n")
     else:
         glm_errors.update(json.loads(counts_path.read_text(encoding="utf-8"))["glm"])
-        glm_errors["trajectory_counts_from_record"] = True
+    glm_errors.pop("trajectories_missing", None)  # so data.json is the same with and without the private files
     if glm_errors["first_error_inside"] + glm_errors["first_error_outside"] != glm_errors["with_error"]:
         raise Mismatch("GLM's error split does not add up to its runs with an error")
     errors = {"glm": glm_errors,

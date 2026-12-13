@@ -1674,7 +1674,6 @@
    "never_called": 7,
    "passed": 155,
    "runs": 184,
-   "trajectories_missing": 0,
    "with_error": 53,
    "within_three_steps": 127
   },
