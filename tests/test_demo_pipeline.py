@@ -197,3 +197,49 @@ def test_a_run_the_cap_stops_is_kept_without_asking_the_judge():
     graded = run_once(make_env, student, task, TODAY, judge=Refuses())  # the cap is reached while grading
     assert graded.trace.stop_reason == "cost_cap" and "during grading" in graded.trace.error
     assert graded.state["tasks"] and graded.summary()["checks"]["notes_say_why"] is None
+
+
+# ---------------------------------------------------------------- review findings fixed on Dec 13, 2026
+
+class JudgeIsDown:
+    spec = ModelSpec(key="judge", role="cloud", name="judge")
+
+    def complete(self, messages):
+        raise RuntimeError("503 from the judge's provider")
+
+
+def test_a_judge_that_fails_does_not_lose_the_run_or_the_validation():
+    task = BY_ID["reschedule_1"]
+    result = run_once(make_env, ScriptedChat(TEACHER, [task.reference]), task, TODAY, judge=JudgeIsDown())
+    assert result.trace.stop_reason == "completed" and result.state["tasks"]  # the paid run and its state are kept
+    assert "503" in result.judge_error and result.summary()["judge_error"] == result.judge_error
+    assert result.passed is None and result.summary()["checks"]["notes_say_why"] is None  # a person decides it
+    assert "judge_error" not in teacher_run().summary()  # a run whose judge answered says nothing about one
+    checked = validate(make_env, task, parse_compile_reply(compile_reply("<")), TODAY, judge=JudgeIsDown())
+    assert checked.passed is None and "503" in checked.judge_error and checked.state["tasks"]
+    chat = ScriptedChat(TEACHER, [compile_reply("<")])
+    built = build_function(make_env, TEACHER, task, teacher_run(), TODAY, budget=Budget(), judge=JudgeIsDown(),
+                           make_chat=lambda _spec: chat)
+    assert built.status == "validation_unconfirmed" and built.workflow is None  # kept for a person, not lost
+
+
+def test_a_run_the_provider_ended_has_no_verdict_and_nothing_is_built_on_it():
+    task = BY_ID["reschedule_1"]
+    edits = task.reference.replace("apis.supervisor.complete_task()", "").strip()
+    replies = [edits]
+
+    def edits_then_times_out(_messages):  # every edit is made, then the provider fails before the model can finish
+        if replies:
+            return replies.pop()
+        raise TimeoutError("the provider timed out")
+
+    result = run_once(make_env, ScriptedChat(TEACHER, edits_then_times_out), task, TODAY, judge=JUDGE)
+    assert result.trace.stop_reason == "model_error"
+    assert all(result.summary()["checks"][check] for check in result.summary()["checks"] if check != "notes_say_why")
+    assert result.passed is None  # the account looks right, and still this is not a pass: the run did not end itself
+
+    def never_asked(_spec):
+        raise AssertionError("a build was paid for on a run without a verdict")
+
+    built = build_function(make_env, TEACHER, task, result, TODAY, budget=Budget(), make_chat=never_asked)
+    assert built.status == "teacher_unconfirmed" and built.workflow is None and built.cost_usd == 0.0

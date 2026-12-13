@@ -240,7 +240,7 @@ def build_setting(tmp_path, monkeypatch, module, rows):
         (run_dir / "raw_large" / name).write_text(json.dumps({"instruction": "do it", "steps": []}), encoding="utf-8")
     bought = []
 
-    def buy(spec, messages, budget):
+    def buy(spec, messages, budget, start_limit=None):
         bought.append(len(messages))
         budget.add(USAGE["cost_usd"])
         return types.SimpleNamespace(text="REPLY"), dict(USAGE)
@@ -324,3 +324,106 @@ def test_a_note_build_killed_during_its_check_does_not_buy_the_reply_again(tmp_p
     assert (row["status"], row["requests"], row["teacher_cost_usd"], row["student_cost_usd"]) == ("built", 1, 0.25, 0.1)
     assert row["resumed_from"] == b.CHECKPOINT and row["attempts"] == 1 and row["divergence_step"] == 2
     assert (folder / "coach_checked_note.txt").exists() and not (folder / b.CHECKPOINT).exists()
+
+
+# ---------------------------------------------------------------- a cut-off reply interrupted by a spending stop
+# The request is sent again with twice the output limit each time it is cut off. When a stop came in between, the
+# restart used to begin at the first limit again and pay for the same cut-off reply.
+
+def test_an_interrupted_reply_reports_the_limit_it_reached_and_takes_it_back_on_the_restart():
+    from loopy.agent.llm import ModelSpec, Reply
+    from loopy.agent.react import Budget
+    from loopy.skills.teach import complete_uncut
+
+    limits = []
+
+    class Chat:
+        def __init__(self, spec):
+            self.spec = spec
+
+        def complete(self, messages):
+            limits.append(self.spec.max_tokens)
+            cut = self.spec.max_tokens < 400  # this reply needs 400 tokens of room
+            return Reply(text="whole" if not cut else "", input_tokens=1000, output_tokens=100, seconds=1.0,
+                         finish_reason="length" if cut else "stop")
+
+    spec = ModelSpec(key="t", role="cloud", name="t", usd_per_mtok_in=1.0, usd_per_mtok_out=1.0, max_tokens=100)
+    ask = [{"role": "user", "content": "x"}]
+    reply, usage = complete_uncut(spec, ask, Budget(max_usd=0.002), make_chat=Chat)  # room for two requests
+    assert limits == [100, 200] and usage["stopped_by_cap"] and usage["next_limit"] == 400
+    reply, usage = complete_uncut(spec, ask, Budget(), make_chat=Chat, start_limit=usage["next_limit"])
+    assert limits == [100, 200, 400] and reply.text == "whole" and usage["requests"] == 1  # not 100 and 200 again
+    limits.clear()
+    assert complete_uncut(spec, ask, Budget(), make_chat=Chat, start_limit=10 ** 9, ceiling=800)[0].text == "whole"
+    assert limits == [800]  # never above the ceiling, whatever a state file says
+
+
+def test_a_function_build_stopped_inside_a_cut_off_reply_restarts_at_the_limit_it_had_reached(tmp_path, monkeypatch):
+    import types
+    b = skills_builder
+    run_dir, _ = build_setting(tmp_path, monkeypatch, b, [
+        {"task_id": "a_1", "condition": "cloud_alone", "model_key": "t", "repeat": 1, "success": True}])
+    asked_at = []
+
+    def buy(spec, messages, budget, start_limit=None):
+        asked_at.append(start_limit)
+        if len(asked_at) == 1:  # cut off twice, then the spending stop came before the third request
+            return types.SimpleNamespace(text=""), {**USAGE, "requests": 2, "cut_off_requests": 2, "cost_usd": 0.5,
+                                                    "stopped_by_cap": True, "next_limit": 64000}
+        return types.SimpleNamespace(text="REPLY"), dict(USAGE)
+
+    KilledOnce.deaths = 1  # nobody is killed here
+    monkeypatch.setattr(b, "complete_uncut", buy)
+    monkeypatch.setattr(b, "build_compile_prompt", lambda instruction, steps: "PROMPT")
+    monkeypatch.setattr(b, "parse_compile_reply", lambda text: types.SimpleNamespace(
+        source="def f():\n    pass", validation_code=lambda: "f()", guidance=lambda: "call f"))
+    monkeypatch.setattr(sys, "argv", ["build_skills.py", "--run-name", "r", "--small-model", "shared",
+                                      "--cloud-model", "t", "--only", "compile", "--no-student", "--skills-dir",
+                                      str(tmp_path / "skills"), "--config", str(tmp_path / "config.json"),
+                                      "--max-usd", "5"])
+    folder = tmp_path / "skills" / "a"
+    assert b.main() == 0 and teach_rows(run_dir) == []  # interrupted: no row, the build stays pending
+    pending, = folder.glob(b.COMPILE_PENDING_GLOB)
+    assert json.loads(pending.read_text(encoding="utf-8"))["resume_limit"] == 64000
+    assert not (folder / b.COMPILE_CHECKPOINT).exists()  # it became the pending file
+    assert b.main() == 0
+    row, = teach_rows(run_dir)
+    assert asked_at == [None, 64000]  # the restart asks at the limit the reply had reached
+    assert (row["status"], row["requests"], row["cut_off_requests"], row["cost_usd"]) == ("built", 3, 2, 0.75)
+
+
+def test_a_note_build_stopped_inside_a_cut_off_reply_restarts_at_the_limit_it_had_reached(tmp_path, monkeypatch):
+    import types
+    b = builder
+    learning = {"task_id": "a_1", "repeat": 1}
+    run_dir, _ = build_setting(tmp_path, monkeypatch, b, [
+        {**learning, "condition": "small_alone", "model_key": "s", "success": False},
+        {**learning, "condition": "cloud_alone", "model_key": "t", "success": True}])
+    asked_at = []
+
+    def buy(spec, messages, budget, start_limit=None):
+        asked_at.append(start_limit)
+        if len(asked_at) == 1:
+            return types.SimpleNamespace(text=""), {**USAGE, "requests": 2, "cut_off_requests": 2, "cost_usd": 0.5,
+                                                    "stopped_by_cap": True, "next_limit": 32000}
+        return types.SimpleNamespace(text="REPLY"), dict(USAGE)
+
+    KilledOnce.deaths = 1
+    monkeypatch.setattr(b, "complete_uncut", buy)
+    monkeypatch.setattr(b, "PydanticAIChat", lambda spec: object())
+    monkeypatch.setattr(b, "run_task", lambda *args, **kwargs: types.SimpleNamespace(
+        stop_reason="completed", error=None, steps=[], totals=lambda: {"cost_usd": 0.1, "requests": 2}))
+    monkeypatch.setattr(b, "build_coach_prompt", lambda instruction, small, cloud: "PROMPT")
+    monkeypatch.setattr(b, "parse_coach_reply", lambda text: types.SimpleNamespace(
+        note="log in first", guidance=lambda: "NOTE: log in first", divergence_step=2, failure_kind="wrong_api"))
+    monkeypatch.setattr(sys, "argv", ["build_coach_checked.py", "--run-name", "r", "--small-model", "s",
+                                      "--cloud-model", "t", "--skills-dir", str(tmp_path / "skills"), "--config",
+                                      str(tmp_path / "config.json"), "--max-usd", "5"])
+    folder = tmp_path / "skills" / "a"
+    assert b.main() == 0 and teach_rows(run_dir) == []
+    pending, = folder.glob(b.PENDING_GLOB)
+    assert json.loads(pending.read_text(encoding="utf-8"))["resume_limit"] == 32000
+    assert b.main() == 0
+    row, = teach_rows(run_dir)
+    assert asked_at == [None, 32000]
+    assert (row["status"], row["requests"], row["cut_off_requests"], row["teacher_cost_usd"]) == ("built", 3, 2, 0.75)

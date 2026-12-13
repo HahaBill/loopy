@@ -90,7 +90,7 @@ python -m pytest -q
 Expected last line (the time varies):
 
 ```text
-642 passed, 6 skipped in 105.42s (0:01:45)
+653 passed, 6 skipped in 113.70s (0:01:53)
 ```
 
 The tests call no paid model and need no key. The 6 skipped tests are expected: 4 need AppWorld (part 10.2)

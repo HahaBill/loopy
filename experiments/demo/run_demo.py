@@ -196,6 +196,9 @@ def main() -> int:
             # the provider or the setup failed, not the model at the task: no verdict, and the run must be redone
             row["passed"], row["infrastructure_error"] = None, True
             broken.append(f"{result.task_id}, {result.model}, {result.arm}: {result.trace.error}")
+        if result.judge_error:  # the run is kept; its judged checks are undecided until a person reads them
+            print(f"the judge did not answer for {result.task_id}, {result.model}, {result.arm} "
+                  f"({result.judge_error}); its judged checks go to a person")
         with rows_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row) + "\n")
         if result.trace is not None:
@@ -205,6 +208,12 @@ def main() -> int:
             (out / "raw_large" / name).write_text(json.dumps(raw, indent=1, default=str), encoding="utf-8")
 
     words = {True: "pass", False: "fail", None: "ask a person"}
+
+    def word(result) -> str:
+        """The table's word for a run. A run the provider or the setup ended has no verdict to show."""
+        if result.trace is not None and result.trace.stop_reason in ("model_error", "preload_error"):
+            return "error, run again"
+        return words[result.passed]
     stopped = None
     broken: list[str] = []  # runs that ended in a provider or setup error
     try:
@@ -236,10 +245,10 @@ def main() -> int:
                                                budget=budget_for(key), max_steps=config["max_steps"])
                         record(with_fn, kind, version)
                         stop_if_capped(with_fn)
-                        helped = words[with_fn.passed]
+                        helped = word(with_fn)
                         print(f"\n--- {task.task_id}, {key} with the function\n{render(with_fn.verdicts)}")
                     print(f"\n--- {task.task_id}, {key} alone\n{render(alone.verdicts)}")
-                    table.append((kind, version, key, words[alone.passed], helped))
+                    table.append((kind, version, key, word(alone), helped))
     except CostCapReached as error:
         stopped = str(error)
         print(f"\nstopped by the spend cap: {error}")

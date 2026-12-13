@@ -287,3 +287,38 @@ def test_the_cut_off_share_counts_the_forecast_and_replies_that_never_became_ste
     assert problems == [] and facts["replies_counted"] == 9 and facts["replies_without_a_finish_reason"] == 3
     write({"steps": fine, "forecast": None})
     assert g3.projection(own, config, SCEN)[1]["replies_counted"] == 9  # a run without a forecast
+
+
+def test_a_result_is_refused_when_the_rows_on_file_no_longer_give_it():
+    """The reviewer's case: the same number of rows, one outcome changed. The result on file is computed again."""
+    from loopy.eval.runlog import read_jsonl
+    own, teach = read_jsonl(g3.RUN_DIR / "runs.jsonl"), read_jsonl(g3.RUN_DIR / "teach.jsonl")
+    scenarios = g3.scenario_ids()
+    solo, result = g3.solo_rows(scenarios), g3.RUN_DIR / "analysis_stage3.json"
+    assert g3.result_reasons(result, own) == [] and g3.result_differs(result, own, solo, teach, scenarios) == []
+    at = next(index for index, row in enumerate(own) if row["condition"] == "compile" and row["success"])
+    changed = own[:at] + [{**own[at], "success": False}] + own[at + 1:]
+    assert g3.result_reasons(result, changed) == []  # the quick checks cannot see it
+    assert "another result" in g3.result_differs(result, changed, solo, teach, scenarios)[0]
+    rebuilt = [{**row, "status": "failed_validation"} if row["kind"] == "compile" and row["status"] == "built"
+               else row for row in teach]  # a build record changed, the runs untouched
+    assert g3.result_differs(result, own, solo, rebuilt, scenarios) != []
+    assert "not complete" in g3.result_differs(result, own[:-1], solo, teach, scenarios)[0]
+
+
+def test_only_a_calibration_file_that_says_it_passed_lets_the_stage_go_on(tmp_path, monkeypatch, capsys):
+    import json as _json
+    monkeypatch.setattr(g3, "CALIBRATION_FILE", tmp_path / "calibration.json")
+    monkeypatch.setattr(g3, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["stage3.py", "project"])
+    passed = {"passed": True, "teacher_runs": g3.CALIBRATION_RUNS, "mean_cost_per_run_usd": 0.2}
+    for text in ("", "{", "[]", _json.dumps({"passed": False}), _json.dumps({"teacher_runs": 3}),
+                 _json.dumps({"passed": "yes", "teacher_runs": 3}), _json.dumps({**passed, "teacher_runs": 0})):
+        g3.CALIBRATION_FILE.write_text(text, encoding="utf-8")
+        assert g3.kept_calibration()[0] is False
+        assert g3.main() == 2 and "STOP" in capsys.readouterr().out  # the launcher stops: nothing is paid on it
+    g3.CALIBRATION_FILE.write_text(_json.dumps(passed), encoding="utf-8")
+    assert g3.kept_calibration()[0] is True and g3.main() == 0
+    for stage in ("stage3", "stage3b", "stage3c"):  # the three decisions on record are passed checks
+        monkeypatch.setattr(g3, "CALIBRATION_FILE", ROOT / "results" / "pilot" / stage / "calibration.json")
+        assert g3.kept_calibration()[0] is True

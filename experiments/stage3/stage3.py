@@ -12,8 +12,10 @@
     stage3.py project                             after those runs: stops if the projected OpenAI spend passes the
                                                   stop or the output limit cuts the teacher's replies; when it passes,
                                                   the decision is kept in results/pilot/stage3/calibration.json
-    stage3.py verify-result --out FILE            why an existing result file is not this run's result (whole, this
-                                                  teacher, this config, these rows); prints nothing when it is
+    stage3.py verify-result --out FILE            why an existing result file is not this run's result: it is
+                                                  computed again from the rows and builds on file and compared
+                                                  (after the quick checks: whole, this teacher, this config, this
+                                                  many rows); prints nothing when it is
     stage3.py check                               why stage 3 is not finished; prints nothing when it is
     stage3.py reference --out FILE                the stage 3 measures on the GLM-5.3-Flash runs, before stage 3 runs
     stage3.py analyze --out FILE                  writes the result without printing it; refuses while `check` prints
@@ -726,6 +728,38 @@ def result_reasons(path: Path, own: list[dict]) -> list[str]:
     return reasons
 
 
+def result_differs(path: Path, own: list[dict], solo: list[dict], teach: list[dict], scenarios: list[str]) -> list[str]:
+    """Why the result on file is not what the runs and builds on file give now; empty when it is exactly that.
+
+    The quick checks of `result_reasons` cannot see a changed outcome or a changed build: the number of rows stays the
+    same. So the result is computed again, the way `analyze` writes it, and compared with the file as a whole.
+    """
+    incomplete = incomplete_reasons(own, solo, teach, scenarios)
+    if incomplete:
+        return ["the runs on file are not complete (" + "; ".join(incomplete) + "), so they cannot have given it"]
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    now = json.loads(json.dumps({"status": "COMPLETE", **analyze(own, solo, teach, scenarios, config)}))
+    on_file = json.loads(path.read_text(encoding="utf-8"))
+    if now == on_file:
+        return []
+    changed = sorted(key for key in set(now) | set(on_file) if now.get(key) != on_file.get(key))
+    return [f"the runs and builds on file now give another result (it differs in: {', '.join(changed)})"]
+
+
+def kept_calibration() -> tuple[bool, str]:
+    """Whether calibration.json holds a passed check, and its text. Any other file there is not a decision.
+
+    The file is written once, when the projection passes, and the launcher then skips the calibration runs. An empty
+    file, a file that cannot be read, or one that does not say it passed must not open the way to the paid runs.
+    """
+    text = CALIBRATION_FILE.read_text(encoding="utf-8").strip()
+    try:
+        kept = json.loads(text)
+    except ValueError:
+        return False, text
+    return isinstance(kept, dict) and kept.get("passed") is True and kept.get("teacher_runs") == CALIBRATION_RUNS, text
+
+
 def calibration_tasks(scenarios: list[str]) -> list[str]:
     """The teacher's first 3 solo runs, fixed in advance: the first tasks in sorted order."""
     return sorted(all_tasks(scenarios))[:CALIBRATION_RUNS]
@@ -839,7 +873,7 @@ def main() -> int:
         print("; ".join(reasons))
         return 0
     if args.what == "verify-result":
-        reasons = result_reasons(Path(args.out), own)
+        reasons = result_reasons(Path(args.out), own) or result_differs(Path(args.out), own, solo, teach, scenarios)
         print("; ".join(reasons))
         return 0 if not reasons else 2
     if args.what == "calibration-retry":
@@ -847,8 +881,13 @@ def main() -> int:
         return 0
     if args.what == "project":
         if CALIBRATION_FILE.exists():
-            print(CALIBRATION_FILE.read_text(encoding="utf-8").strip())
-            return 0
+            passed, text = kept_calibration()
+            if passed:
+                print(text)
+                return 0
+            print(f"STOP: {CALIBRATION_FILE.relative_to(REPO_ROOT)} is on file and does not hold a passed check of "
+                  f"{CALIBRATION_RUNS} teacher runs; look at it, move it away, and run this again")
+            return 2
         problems, facts = projection(own, json.loads(CONFIG.read_text(encoding="utf-8")), scenarios)
         print(json.dumps(facts))
         for problem in problems:

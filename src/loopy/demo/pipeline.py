@@ -44,10 +44,12 @@ class RunResult:
     state: dict[str, Any]
     trace: RunTrace | None = None
     output: str = ""  # the validation's output (validation runs have no trace)
+    judge_error: str | None = None  # the judge's provider failed: its checks are undecided, the run is kept
 
     def summary(self) -> dict[str, Any]:
         trace = self.trace
         return {"task_id": self.task_id, "model": self.model, "arm": self.arm, "passed": self.passed,
+                **({"judge_error": self.judge_error} if self.judge_error else {}),
                 "checks": {v.check_id: v.passed for v in self.verdicts},
                 "decided_by": {v.check_id: v.decided_by for v in self.verdicts},
                 "steps": len(trace.steps) if trace else None,
@@ -66,6 +68,26 @@ class BuildResult:
     cost_usd: float = 0.0
 
 
+NO_VERDICT = ("cost_cap", "model_error", "preload_error")  # stops that say nothing about the model at the task
+
+
+def grade_kept(checks, state: dict[str, Any], judge: ChatModel | None) -> tuple[list[Verdict], str | None]:
+    """Grades a finished run; if the judge's provider fails, grades without the judge and says why.
+
+    The run is paid for and its final state is read by the time it is graded. An error from the judge must not lose
+    it: the checks code can decide are decided, the judged ones stay undecided for a person, and the error is kept
+    with the result. A spending stop is not handled here; the callers decide what a stop means for them.
+    """
+    try:
+        return grade(checks, state, judge=judge), None
+    except CostCapReached:
+        raise
+    except Exception as error:
+        if judge is None:
+            raise
+        return grade(checks, state, judge=None), f"{type(error).__name__}: {str(error)[:300]}"
+
+
 def run_once(make_env: MakeEnv, model: ChatModel, task: DemoTask, today: date, *, arm: str = "alone",
              guidance: str | None = None, preload_code: str | None = None, judge: ChatModel | None = None,
              budget: Budget | None = None, max_steps: int = 50, output_char_limit: int = 8000) -> RunResult:
@@ -80,12 +102,17 @@ def run_once(make_env: MakeEnv, model: ChatModel, task: DemoTask, today: date, *
         close(env)
     # A run the cap stopped is kept ungraded by the judge (whose request the cap would refuse too); if the cap is
     # reached while grading, the run is kept the same way. Either way its trace and state survive for the record.
+    judge_error = None
     try:
-        verdicts = grade(task.checks(today), state, judge=None if trace.stop_reason == "cost_cap" else judge)
+        verdicts, judge_error = grade_kept(task.checks(today), state,
+                                           None if trace.stop_reason in NO_VERDICT else judge)
     except CostCapReached as error:
         verdicts = grade(task.checks(today), state, judge=None)
         trace.stop_reason, trace.error = "cost_cap", f"during grading: {error}"
-    return RunResult(task.task_id, model.spec.key, arm, task_passed(verdicts), verdicts, state, trace)
+    # A run that a spending stop, the provider or the setup ended has no verdict, whatever its account looks like:
+    # nothing may be built from it or counted for it. The checks stay in the record for whoever reads the run.
+    passed = None if trace.stop_reason in NO_VERDICT else task_passed(verdicts)
+    return RunResult(task.task_id, model.spec.key, arm, passed, verdicts, state, trace, judge_error=judge_error)
 
 
 def build_function(make_env: MakeEnv, teacher: ModelSpec, task: DemoTask, teacher_run: RunResult, today: date, *,
@@ -139,9 +166,9 @@ def validate(make_env: MakeEnv, task: DemoTask, workflow: CompiledWorkflow, toda
         state = env.read_state()
     finally:
         close(env)
-    verdicts = grade(task.checks(today), state, judge=judge)
+    verdicts, judge_error = grade_kept(task.checks(today), state, judge)
     return RunResult(task.task_id, "function", "validation", task_passed(verdicts), verdicts, state,
-                     output=execution.output)
+                     output=execution.output, judge_error=judge_error)
 
 
 def use_function(make_env: MakeEnv, student: ChatModel, task: DemoTask, workflow: CompiledWorkflow, today: date, *,

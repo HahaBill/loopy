@@ -198,6 +198,7 @@ def main() -> int:
                     teacher_cached = state.get("teacher_cached_input_tokens", 0)
                     first = types.SimpleNamespace(**state["first"]) if state["first"] else None
                     pending_text = state.get("pending_reply")  # paid for, its check broke: checked again, not bought
+                    resume_limit = state.get("resume_limit")  # the output limit an interrupted reply had reached
                     print(f"{scenario_id}: resuming the build interrupted in {state['file']} after "
                           f"{len(attempts)} attempt(s) | already paid ${teacher_cost + student_cost:.4f}", flush=True)
                 else:
@@ -206,7 +207,7 @@ def main() -> int:
                         small_raw["instruction"], small_raw["steps"], cloud_raw["steps"])}]
                     teacher_cost = student_cost = 0.0
                     teacher_calls = student_requests = cut_off_requests = teacher_cached = 0
-                    attempts, broken_checks, first, pending_text = [], [], None, None
+                    attempts, broken_checks, first, pending_text, resume_limit = [], [], None, None, None
                 validated, note, stopped, pending_reply = False, None, None, None
                 untouched = False  # the spend limit came before this build's first request
                 interrupted = None  # why the validation could not run to its own end, if it could not
@@ -216,6 +217,7 @@ def main() -> int:
                     """Everything a restart needs to go on from here, with what was paid so far."""
                     return {"prompt": messages[0]["content"], "messages": messages, "attempts": attempts,
                             "interrupted": why, "interrupted_attempt": attempt, "pending_reply": reply_to_check,
+                            "resume_limit": resume_limit,
                             **identity, "broken_checks": broken_checks, "teacher_cost_usd": teacher_cost,
                             "student_cost_usd": student_cost, "teacher_calls": teacher_calls,
                             "student_requests": student_requests, "cut_off_requests": cut_off_requests,
@@ -229,7 +231,7 @@ def main() -> int:
                         text, pending_text = pending_text, None
                     else:
                         try:
-                            reply, usage = complete_uncut(teacher_spec, messages, budget)
+                            reply, usage = complete_uncut(teacher_spec, messages, budget, start_limit=resume_limit)
                         except CostCapReached as error:
                             # A spend limit before this attempt's first request. A build that has paid for nothing
                             # gets no record, so the next start builds it; one that has paid stays pending and resumes
@@ -244,6 +246,7 @@ def main() -> int:
                             teacher_cached += error.usage["cached_input_tokens"]
                             teacher_calls += error.usage["requests"]
                             cut_off_requests += error.usage["cut_off_requests"]
+                            resume_limit = error.usage.get("next_limit")
                             interrupted = f"teacher request failed: {error}"
                             break
                         except Exception as error:  # the provider failed after the client's own retries
@@ -254,8 +257,10 @@ def main() -> int:
                         teacher_calls += usage["requests"]
                         cut_off_requests += usage["cut_off_requests"]
                         if usage["stopped_by_cap"]:  # a spend limit between two parts of one reply
+                            resume_limit = usage.get("next_limit")  # the restart asks at the limit reached
                             interrupted = "spend limit reached during a reply"
                             break
+                        resume_limit = None  # a whole reply, or one that never fits: nothing to take up again
                         stopped = stop_status(usage)
                         if stopped:  # cut off even at the ceiling: the reply never fit
                             break

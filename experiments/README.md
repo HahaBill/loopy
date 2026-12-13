@@ -100,10 +100,14 @@ Read these limits first.
 
 1. **Keys.** Copy `.env.example` to `.env` and set `NEBIUS_API_KEY`. Stage 3 also needs `OPENAI_API_KEY`.
 2. **Spend caps are cumulative.** Every runner checks `results/spend_ledger.jsonl` against the cap in its
-   config (`ledger_caps_usd`). The committed ledger already holds $123.88 on Nebius, which is above every
-   stage's cap. A runner started from this repository stops at once with a message such as
-   `nebius.com: $123.88 already spent of the $5.00 cap. Stopping.` To spend more, raise the cap in a copy of
-   the config, or start from an empty ledger in a fresh clone.
+   config (`ledger_caps_usd`). The committed ledger holds $123.88 on Nebius and $16.16 on OpenAI. That is above
+   the Nebius cap of the pilot, stage 1, stage 2 and stage 3b configs, so those runners stop at once with a
+   message such as `nebius.com: $123.88 already spent of the $5.00 cap. Stopping.` **Two configs still have
+   room:** stage 3c's has about $19 left under its Nebius stop and stage 3's about $69 under its OpenAI stop.
+   With keys and the private inputs in place those two launchers would start, beginning with paid pings of
+   under a cent each. `python experiments/stage3/stage3.py preflight` (without `--ping`) prints what is left
+   under each stop and sends nothing. To spend more anywhere, raise the cap in a copy of the config, or start
+   from an empty ledger in a fresh clone.
 3. **Finished runs are skipped.** The runners resume from the rows on file. A clean replication needs a new
    run name or an empty results folder.
 4. **Private inputs.** Stages 2A, 2B, 3, 3b and 3c build on the trajectories and functions of earlier stages

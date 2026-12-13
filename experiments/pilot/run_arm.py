@@ -39,6 +39,7 @@ from loopy.skills.coach import generic_guidance, note_guidance
 from loopy.skills.compile import as_text_note
 from loopy.eval.runlog import (
     append_jsonl,
+    append_jsonl_if_new,
     completed_keys,
     environment_summary,
     git_state,
@@ -124,21 +125,24 @@ def write_trajectory(path: Path, payload: dict) -> None:
     temporary file and no trajectory, so the next start runs the task again. A file under the real name is therefore
     always a finished run's, and `restore_rows` can take the run's row from it.
     """
+    text = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
         with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2, ensure_ascii=False, default=str)
+            handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
         try:
             os.link(temporary, path)  # fails if the name exists, so a trajectory is never replaced
         except FileExistsError:
             raise
-        except OSError:  # a file system without hard links: the same promise, checked by hand
-            if path.exists():
-                raise FileExistsError(path) from None
-            os.replace(temporary, path)
+        except OSError:
+            # A file system without hard links. The file is created under its own name, and only if the name is
+            # free ("x"), so two writers can never replace each other. A stop in the middle of this write can leave
+            # a cut file there; `restore_rows` does not read such a file as a run, and it is left for a person.
+            with open(path, "x", encoding="utf-8") as handle:
+                handle.write(text)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -162,17 +166,25 @@ def restore_rows(runs_path: Path, raw_dir: Path, run_name: str, condition: str, 
     graded, and the trajectory holds the row, so the row is taken from there. A trajectory that cannot be read as
     this run's is left for a person, as before.
     """
-    done = completed_keys(runs_path)
     restored = []
-    for task_id in task_ids:
-        if (task_id, condition, model_key, repeat) in done:
-            continue
+    for task_id in dict.fromkeys(task_ids):  # each task once, in the order given
         expected = dict(zip(ROW_KEYS, (run_name, task_id, condition, model_key, repeat)))
         row = row_of_trajectory(trajectory_path(raw_dir, condition, model_key, task_id, repeat), expected)
-        if row is not None:
-            append_jsonl(runs_path, row)
+        # The look for an existing row and the append are one step under the file's lock, so a second start doing
+        # the same at the same moment cannot add the row again.
+        if row is not None and append_jsonl_if_new(runs_path, row):
             restored.append(task_id)
     return restored
+
+
+def paid_nothing(trace: RunTrace) -> bool:
+    """Whether a spending stop ended a run before its first request, so that nothing was asked and nothing was paid.
+
+    Such a run is not a run: it gets no trajectory and no row, and its task stays to do. With a row it would use up
+    one of the task's three repeats each time the launcher tried it against a stop that was already reached, and
+    after three such rows the task could never be run again, whatever was added to the budget.
+    """
+    return trace.stop_reason == "cost_cap" and int(trace.totals()["requests"]) == 0
 
 
 def grade(bridge, trace: RunTrace) -> dict:
@@ -224,6 +236,15 @@ def main() -> int:
     raw_dir = run_dir / "raw_large"
     done = completed_keys(runs_path)
     todo = [task_id for task_id in task_ids if (task_id, args.condition, args.model, args.repeat) not in done]
+    if not args.dry_run:
+        # Before any spending check: restoring a row costs nothing, and a stop that is already reached (the usual
+        # state after the request that used up the cap) must not keep a paid run without its row.
+        restored = restore_rows(runs_path, raw_dir, args.run_name, args.condition, args.model, args.repeat, todo)
+        for task_id in restored:
+            print(f"  {task_id}: an earlier start wrote this run's trajectory and stopped before its row. The row is "
+                  "restored from the trajectory; the task is not run again.", flush=True)
+        done = completed_keys(runs_path)
+        todo = [task_id for task_id in todo if (task_id, args.condition, args.model, args.repeat) not in done]
 
     provider = spec.provider
     max_usd = args.max_usd if args.max_usd is not None else config.get("max_usd_per_invocation")
@@ -243,13 +264,6 @@ def main() -> int:
     print(f"cap for this invocation: {'none' if max_usd is None else f'${max_usd:.2f}'}"
           f" | {provider} ledger so far: ${spent_before:.4f}")
     if args.dry_run or not todo:
-        return 0
-    restored = restore_rows(runs_path, raw_dir, args.run_name, args.condition, args.model, args.repeat, todo)
-    for task_id in restored:
-        print(f"  {task_id}: an earlier start wrote this run's trajectory and stopped before its row. The row is "
-              "restored from the trajectory; the task is not run again.", flush=True)
-    todo = [task_id for task_id in todo if task_id not in restored]
-    if not todo:
         return 0
 
     git = git_state()
@@ -312,6 +326,14 @@ def main() -> int:
                 max_steps=config["max_steps"], output_char_limit=config["output_char_limit"],
                 guidance=guidance, preload_code=preload, forecast=not args.no_forecast, budget=budget,
             )
+            if paid_nothing(trace):
+                try:
+                    bridge.close_task()
+                except Exception as error:
+                    print(f"  {task_id}: closing the task failed: {type(error).__name__}: {error}", flush=True)
+                print(f"  {task_id}: the spending stop came before this run's first request ({trace.error}). Nothing "
+                      "was paid, so no row is written and the task stays to do. Stopping this invocation.", flush=True)
+                break
             evaluation = grade(bridge, trace)
             try:
                 bridge.close_task()

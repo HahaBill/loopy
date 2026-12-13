@@ -8,7 +8,7 @@ Three commands check most of this page:
 
 ```bash
 python -m pip install -e ".[dev,research,browser,analysis]"
-python -m pytest -q                      # 642 passed, 6 skipped (4 need AppWorld installed)
+python -m pytest -q                      # 653 passed, 6 skipped (4 need AppWorld installed)
 python report/build/compute.py           # recounts every number in the report from the committed rows
 ```
 

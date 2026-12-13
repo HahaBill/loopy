@@ -2,6 +2,11 @@
 
 The first passage selection is staged. The hosted teacher supplies the hint and the
 hosted student makes the second selection. The example only uses the two passages below.
+
+Cost: this sends two short hosted requests (one teacher hint, one student retry), a fraction of a cent at list
+prices. Like the assistant itself, it is not one of the experiments: its requests are not written to
+results/spend_ledger.jsonl and the experiments' spending stops do not apply to it. Setting NEBIUS_API_KEY and
+running it is the consent to those two requests.
 """
 
 import asyncio

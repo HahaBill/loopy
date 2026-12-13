@@ -157,8 +157,8 @@ def main() -> int:
                 "round": build_round, "teach_max_tokens": args.teach_max_tokens, "cutoff_fix": True,
                 "cutoff_fix_version": 3}
 
-    def ask(messages: list[dict]) -> tuple[str, dict]:
-        reply, usage = complete_uncut(teacher_spec, messages, budget)
+    def ask(messages: list[dict], start_limit: int | None = None) -> tuple[str, dict]:
+        reply, usage = complete_uncut(teacher_spec, messages, budget, start_limit=start_limit)
         return reply.text, usage
 
     def total(usages: list[dict]) -> dict:
@@ -234,12 +234,13 @@ def main() -> int:
                         messages, attempts, usages = state["messages"], state["attempts"], state["usages"]
                         last_error = state["last_error"]
                         pending_text = state.get("pending_reply")  # paid for, its check broke: checked again, not bought
+                        resume_limit = state.get("resume_limit")  # the output limit an interrupted reply had reached
                         print(f"{scenario_id}: resuming the function build interrupted in {state['file']} after "
                               f"{len(attempts)} attempt(s) | already paid ${total(usages)['cost_usd']:.4f}")
                     else:
                         messages = [{"role": "user", "content": build_compile_prompt(cloud_raw["instruction"],
                                                                                      cloud_raw["steps"])}]
-                        usages, attempts, last_error, pending_text = [], [], None, None
+                        usages, attempts, last_error, pending_text, resume_limit = [], [], None, None, None
                     validated, status, pending_reply = False, "failed_validation", None
                     attempt = len(attempts) + 1
 
@@ -247,7 +248,7 @@ def main() -> int:
                         """Everything a restart needs to go on from here, with what was paid so far."""
                         return {"messages": messages, "attempts": attempts, "usages": usages,
                                 "last_error": last_error, "interrupted": why, "interrupted_attempt": attempt,
-                                "pending_reply": reply_to_check, **identity,
+                                "pending_reply": reply_to_check, "resume_limit": resume_limit, **identity,
                                 "resumed_from": state["file"] if state else None}
 
                     for attempt in range(len(attempts) + 1, args.max_repairs + 2):
@@ -255,7 +256,7 @@ def main() -> int:
                             text, pending_text = pending_text, None
                         else:
                             try:
-                                text, usage = ask(messages)
+                                text, usage = ask(messages, resume_limit)
                             except CostCapReached as error:
                                 # A spend limit before this attempt's first request. A build that has paid for
                                 # nothing gets no record, so the next start builds it; one that has paid stays
@@ -267,6 +268,7 @@ def main() -> int:
                                 break
                             except PaidRequestFailed as error:  # part of the reply was paid for, then it failed
                                 usages.append(error.usage)
+                                resume_limit = error.usage.get("next_limit")
                                 interrupted = f"teacher request failed: {error}"
                                 break
                             except Exception as error:  # the provider failed after the client's own retries
@@ -274,8 +276,10 @@ def main() -> int:
                                 break
                             usages.append(usage)
                             if usage["stopped_by_cap"]:  # a spend limit between two parts of one reply
+                                resume_limit = usage.get("next_limit")  # the restart asks at the limit reached
                                 interrupted = "spend limit reached during a reply"
                                 break
+                            resume_limit = None  # a whole reply, or one that never fits: nothing to take up again
                             if stop_status(usage):  # cut off even at the ceiling: the reply never fit
                                 status, last_error = stop_status(usage), f"no whole reply: {stop_status(usage)}"
                                 break

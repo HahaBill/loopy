@@ -40,7 +40,7 @@ source .venv/bin/activate                # Windows, Git Bash: source .venv/Scrip
 python -m pip install -e ".[dev,research,browser]"
 
 loopy                                    # the assistant, offline, in your terminal
-python -m pytest -q                      # 642 passed, 6 skipped, about 100 seconds
+python -m pytest -q                      # 653 passed, 6 skipped, about 110 seconds
 ```
 
 In the chat, type `Add a task to buy burger buns`, then `Show my tasks`, then `Research how MCP connects to Notion`. Ctrl+Q quits. For the same chat in a browser, run `loopy --browser` and open [Loopy on this computer](http://127.0.0.1:8000).
@@ -144,7 +144,7 @@ Model keys go in `.env` (copy `.env.example`). Every run appends a line to `resu
 
 Reproduction limits, in short:
 
-- **Spend caps are cumulative.** Each runner checks the committed ledger against the cap in its config. The ledger already holds $123.88 on Nebius, so a runner started from this repository stops at once until you raise `ledger_caps_usd` in a copy of the config.
+- **Spend caps are cumulative, and two configs still have room under them.** Each runner checks the committed ledger ($123.88 on Nebius, $16.16 on OpenAI) against the cap in its config. The pilot, stage 1, stage 2 and stage 3b configs are used up on Nebius, so their runners stop at once. Stage 3c's config has about $19 left under its Nebius stop, and stage 3's has about $69 under its OpenAI stop: with keys and the private files in place those two launchers would start, beginning with paid pings of under a cent each. `python experiments/stage3/stage3.py preflight` (without `--ping`) prints what is left under each stop and sends nothing. The assistant and `docs/examples/` are not experiments and are not under these caps.
 - **Finished runs are skipped.** A clean replication needs a new run name.
 - **Later stages need private files.** Stages 2A, 2B, 3, 3b and 3c build on trajectories and functions that AppWorld's license keeps out of the public repository. The pilots and stage 1 start from nothing.
 - **Models and prices move.** Ids, endpoints and prices are in each `config.json` with the date they were read. One stage 2A student was withdrawn by the provider on Nov 27.

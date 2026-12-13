@@ -135,12 +135,20 @@ def complete_uncut(
     budget: Budget,
     make_chat: Callable[[ModelSpec], ChatModel] = PydanticAIChat,
     ceiling: int = CEILING_TOKENS,
+    start_limit: int | None = None,
 ) -> tuple[Reply, dict[str, Any]]:
-    """Returns the last reply and the usage summed over every request it took."""
-    limit = min(spec.max_tokens, ceiling)
+    """Returns the last reply and the usage summed over every request it took.
+
+    `usage["next_limit"]` is the output limit the next request for this reply would use. When a spending stop or a
+    provider failure interrupts a reply that was being cut off, the caller keeps that number and passes it back as
+    `start_limit` on the restart. Without it the restart would begin at the first limit again and pay for the same
+    cut-off reply each time.
+    """
+    limit = min(max(spec.max_tokens, start_limit or 0), ceiling)
     usage: dict[str, Any] = {"requests": 0, "cut_off_requests": 0, "input_tokens": 0, "output_tokens": 0,
                              "cached_input_tokens": 0,
-                             "cost_usd": 0.0, "seconds": 0.0, "still_cut_off": False, "stopped_by_cap": False}
+                             "cost_usd": 0.0, "seconds": 0.0, "still_cut_off": False, "stopped_by_cap": False,
+                             "next_limit": limit}
     at_ceiling = 0
     reply: Reply | None = None
     while True:
@@ -176,3 +184,4 @@ def complete_uncut(
                 usage["still_cut_off"] = True
                 return reply, usage
         limit = min(limit * 2, ceiling)
+        usage["next_limit"] = limit

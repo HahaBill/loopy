@@ -90,6 +90,22 @@ def append_jsonl(path: Path | str, record: dict[str, Any]) -> None:
             handle.write(line)
 
 
+def append_jsonl_if_new(path: Path | str, record: dict[str, Any]) -> bool:
+    """Appends a run's row unless a row with the same key is already there; says whether it appended.
+
+    The look and the append happen under one lock, so two starts that restore the same run, or one start that names
+    a task twice, write its row once.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _locked(path):
+        if record_key(record) in {record_key(row) for row in read_jsonl(path)}:
+            return False
+        with open(path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+    return True
+
+
 def write_new_json(path: Path | str, payload: Any) -> None:
     """Create a JSON file, refusing to replace one that exists."""
     path = Path(path)
