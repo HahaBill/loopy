@@ -3,7 +3,17 @@
 import sys
 
 
+def _tolerant_output() -> None:
+    """A piped or redirected Windows console uses a legacy code page that cannot encode every character the
+    assistant prints. Print a "?" for those characters instead of stopping the whole command."""
+    for stream in (sys.stdout, sys.stderr):
+        encoding = (getattr(stream, "encoding", "") or "").lower().replace("-", "")
+        if encoding != "utf8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int | None:
+    _tolerant_output()
     args = sys.argv[1:] if argv is None else argv
     if args[:1] == ["notion"]:
         import argparse
