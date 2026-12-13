@@ -1,6 +1,7 @@
 # Data
 
-This folder holds AppWorld's data on your machine. Nothing in it is committed except this file.
+AppWorld's data goes into the folder `data/` at the repository root, on your machine only. Nothing in that folder is
+committed. (This page is in `docs/` and not in `data/` because AppWorld's download replaces the whole folder.)
 The experiments need the data. The assistant and the test suite do not.
 
 ## Get the data
@@ -100,4 +101,4 @@ What this means here:
 - The 23 functions GLM-5.3-Flash wrote in stage 1 are published encrypted. See
   [`results/pilot/functions_encrypted/README.md`](../results/pilot/functions_encrypted/README.md) for how to open them.
 
-`.gitignore` ignores everything under `data/` except this file. Please do not force-add anything else.
+`.gitignore` ignores everything under `data/`. Please do not force-add anything from it.

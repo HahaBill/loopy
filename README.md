@@ -40,7 +40,7 @@ source .venv/bin/activate                # Windows, Git Bash: source .venv/Scrip
 python -m pip install -e ".[dev,research,browser]"
 
 loopy                                    # the assistant, offline, in your terminal
-python -m pytest -q                      # 626 passed, 6 skipped, about 100 seconds
+python -m pytest -q                      # 627 passed, 6 skipped, about 100 seconds
 ```
 
 In the chat, type `Add a task to buy burger buns`, then `Show my tasks`, then `Research how MCP connects to Notion`. Ctrl+Q quits. For the same chat in a browser, run `loopy --browser` and open [Loopy on this computer](http://127.0.0.1:8000).
@@ -126,7 +126,7 @@ python -m pytest  # now includes the end-to-end bridge tests
 
 On Windows the Python is `.venv-appworld/Scripts/python.exe`. The check turns on Python's UTF-8 mode by itself there (the same as `PYTHONUTF8=1`), because without it three of AppWorld's own unit tests fail on a Windows code page. AppWorld's code-execution timeout also needs a small shim on Windows (`src/loopy/eval/appworld_win_compat.py`), applied automatically. The check runs AppWorld's own unit tests and reference solutions with the shim, so run it once per machine before trusting results.
 
-The four install lines download a package and the data. They were not run again for this README. The check itself was run on Dec 13, 2026 against an existing install and passed: 138 of 138 unit tests, 147 of 147 reference solutions, and 0 of 57 tasks passed by doing nothing. Earlier passing reports are in [`results/env_gate/`](results/env_gate/). Details on the data: [`data/README.md`](data/README.md).
+The four install lines download a package and the data. They were not run again for this README. The check itself was run on Dec 13, 2026 against an existing install and passed: 138 of 138 unit tests, 147 of 147 reference solutions, and 0 of 57 tasks passed by doing nothing. Earlier passing reports are in [`results/env_gate/`](results/env_gate/). Details on the data: [`docs/DATA.md`](docs/DATA.md).
 
 ### Run a stage (needs keys and money)
 
@@ -216,6 +216,7 @@ loopy/
   docs/
     TUTORIAL.md          step-by-step walkthrough
     notion-research-demo.md   the assistant: setup, four-minute script, how it works
+    DATA.md              how to get AppWorld's data, the splits, the license rule
     ta-feedback.md       the TA's feedback and what changed since the proposal
     rubric-map.md        where each rubric item is answered, and what is not done
     proposal-2026-10-26.pdf   the final proposal
@@ -224,7 +225,7 @@ loopy/
     lit/                 literature review, verified references, one note per paper read
     figures/ examples/   diagrams of the assistant, an example playbook
   tests/                 36 test files; no paid calls, no key needed
-  data/                  README.md only. AppWorld's data goes here after the download.
+  data/                  not in the repository: AppWorld's data goes here after the download (see docs/DATA.md)
 ```
 
 ## Configuration
@@ -287,7 +288,7 @@ The assistant:
 
 ## Data and license
 
-AppWorld's data is not in this repository. Download it with `appworld download data --root .` as shown above; [`data/README.md`](data/README.md) explains the splits and the scenario lists.
+AppWorld's data is not in this repository. Download it with `appworld download data --root .` as shown above; [`docs/DATA.md`](docs/DATA.md) explains the splits and the scenario lists.
 
 AppWorld's protected data is released under Apache 2.0 with one added requirement: a public copy of the data, or of anything derived from it, must be encrypted. Full trajectories, notes and functions therefore stay in `results/**/raw_large/` (gitignored). Only ids, counts, rates, tokens, dollars and timings are committed.
 

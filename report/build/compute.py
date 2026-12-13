@@ -50,6 +50,7 @@ DEEPSEEK, QWEN = "deepseek-v4.1-flash", "qwen3.8-27b"
 # Stages 3b and 3c repeat stage 3 with another teacher: same students, scenarios, prompts and analysis code.
 LATER_TEACHERS = {"deepseek": ("stage3b", DEEPSEEK), "qwen": ("stage3c", QWEN)}
 TEACHER_ORDER = ("glm", "deepseek", "qwen", "sol")  # by failed tasks their functions fixed
+STUDY_LAST_DAY = "2026-12-05"  # the day stage 3c, the last stage, ran; the spend total counts ledger rows up to it
 TEACHER_DISPLAY = {"glm": "GLM-5.3-Flash", "sol": "GPT-6.2 Sol", "deepseek": "DeepSeek-V4.1-Flash",
                    "qwen": "Qwen3.8-27B"}
 WEAK = ("gpt-oss-120b", "gemma-3-27b", "minimax-m3.1-flash")
@@ -543,6 +544,9 @@ def main() -> int:
     # only the solo trajectories). Recount only when every function run's trajectory is there.
     have_raw = have_raw and glm_errors["trajectories_missing"] == 0
     if have_raw:
+        if glm_errors["first_error_inside"] + glm_errors["first_error_outside"] != glm_errors["with_error"]:
+            raise Mismatch("GLM's error split does not add up to its runs with an error; the counts on record "
+                           "were left as they were")
         counts_path.write_text(json.dumps({
             "what": "Counts that need the private trajectories (AppWorld's license keeps them out of the repository). "
                     "compute.py rewrites the GLM entry whenever the trajectories are on the machine, and reads it "
@@ -748,7 +752,8 @@ def main() -> int:
     ledger = read_jsonl(ledger_path)
     by_provider = Counter()
     for row in ledger:
-        by_provider[row["provider"]] += row["usd"]
+        if row["time"][:10] <= STUDY_LAST_DAY:  # a later paid demo or replication is not part of the study's cost
+            by_provider[row["provider"]] += row["usd"]
 
     data = {
         "display": DISPLAY,

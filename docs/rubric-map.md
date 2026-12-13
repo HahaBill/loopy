@@ -8,7 +8,7 @@ Three commands check most of this page:
 
 ```bash
 python -m pip install -e ".[dev,research,browser,analysis]"
-python -m pytest -q                      # 626 passed, 6 skipped (4 need AppWorld installed)
+python -m pytest -q                      # 627 passed, 6 skipped (4 need AppWorld installed)
 python report/build/compute.py           # recounts every number in the report from the committed rows
 ```
 
@@ -35,7 +35,7 @@ python report/build/compute.py           # recounts every number in the report f
 | Rubric item | Where | Check |
 |---|---|---|
 | Reproducible experiments | Every stage has a config with model ids, prices and seeds, a runner, and the rows of every run and build in `results/pilot/<stage>/`. Rerunning a stage costs money and needs keys; recomputing every analysis does not. Limits are stated in [`README.md`](../README.md#run-a-stage-needs-keys-and-money). | The ten commands under "Recompute every analysis" in the README |
-| Well-documented experimental setup | A protocol per stage, written before its run (stage 3c's was a draft, as the report says): `experiments/*/PROTOCOL*.md`. The log of every command: [`LOG.md`](../LOG.md). Data access and splits: [`data/README.md`](../data/README.md) | |
+| Well-documented experimental setup | A protocol per stage, written before its run (stage 3c's was a draft, as the report says): `experiments/*/PROTOCOL*.md`. The log of every command: [`LOG.md`](../LOG.md). Data access and splits: [`docs/DATA.md`](DATA.md) | |
 | Clear presentation of results | [`README.md`](../README.md#results-at-a-glance), [`EXPERIMENTS.md`](../EXPERIMENTS.md), the report ([`report/main.pdf`](../report/main.pdf)), a result report per later stage (`results/pilot/stage3*/FINAL_REPORT.md`) | |
 | Analysis scripts and notebooks | Each stage's analysis code (`experiments/stage1/analyze_stage1.py`, `experiments/stage2/part_a_gate2.py`, `part_b.py`, `experiments/stage3/stage3.py`), independent recounts (`experiments/stage2/posthoc/`), the report's recount and figures (`report/build/`), and [`notebooks/results_walkthrough.ipynb`](../notebooks/results_walkthrough.ipynb) | `python report/build/compute.py` |
 

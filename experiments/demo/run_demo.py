@@ -192,6 +192,10 @@ def main() -> int:
                "env": args.env, **result.summary()}
         if result.trace is not None and result.trace.stop_reason == "cost_cap":
             row["passed"], row["stopped_by_cap"] = None, True  # interrupted, so not a pass or a fail
+        if result.trace is not None and result.trace.stop_reason in ("model_error", "preload_error"):
+            # the provider or the setup failed, not the model at the task: no verdict, and the run must be redone
+            row["passed"], row["infrastructure_error"] = None, True
+            broken.append(f"{result.task_id}, {result.model}, {result.arm}: {result.trace.error}")
         with rows_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row) + "\n")
         if result.trace is not None:
@@ -202,6 +206,7 @@ def main() -> int:
 
     words = {True: "pass", False: "fail", None: "ask a person"}
     stopped = None
+    broken: list[str] = []  # runs that ended in a provider or setup error
     try:
         for kind in kinds:
             v1 = BY_ID[f"{kind}_1"]
@@ -249,6 +254,11 @@ def main() -> int:
     if stopped:
         print("the run did not finish, so the table above is partial")
         return 2
+    if broken:
+        print(f"{len(broken)} run(s) ended in a provider or setup error and have no verdict; run them again:")
+        for line in broken:
+            print("  " + line)
+        return 3
     return 0
 
 

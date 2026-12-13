@@ -90,7 +90,7 @@ python -m pytest -q
 Expected last line (the time varies):
 
 ```text
-626 passed, 6 skipped in 103.85s (0:01:43)
+627 passed, 6 skipped in 103.85s (0:01:43)
 ```
 
 The tests call no paid model and need no key. The 6 skipped tests are expected: 4 need AppWorld (part 10.2)
@@ -294,7 +294,7 @@ MCP server, which takes searches without a key.
 1. Copy the settings file and add your key. Never commit `.env`; git ignores it.
 
    ```bash
-   cp .env.example .env
+   cp -n .env.example .env     # -n: an .env you already have is left as it is
    # edit .env: NEBIUS_API_KEY=<your Nebius Token Factory key>
    ```
 
@@ -507,7 +507,7 @@ ENV GATE PASSED
 
 The check also writes a JSON report with 90 of 90 `train` and 57 of 57 `dev` reference solutions passing and
 0 of 57 `dev` tasks passed by doing nothing. On Windows, read the two notes in
-[`data/README.md`](../data/README.md): the check runs itself in UTF-8 mode, and the process takes a few more
+[`docs/DATA.md`](DATA.md): the check runs itself in UTF-8 mode, and the process takes a few more
 minutes to exit after it prints the result.
 
 With AppWorld installed, `python -m pytest -q tests/test_appworld_bridge.py` runs the 4 bridge tests that
@@ -523,7 +523,8 @@ commands of [`experiments/pilot/README.md`](../experiments/pilot/README.md) with
 The pilot uses 3 `dev` scenarios with 3 versions each: 9 tasks. The student is Qwen3-30B-A3B and the teacher
 is GLM-5.3-Flash.
 
-1. Put your key in `.env` (`cp .env.example .env`, then set `NEBIUS_API_KEY`).
+1. Put your key in `.env`. If you have no `.env` yet, make one with `cp -n .env.example .env` (the `-n` keeps an
+   existing file as it is), then set `NEBIUS_API_KEY`.
 
 2. Make a config copy with room under the spend cap. Every runner adds its spend to
    `results/spend_ledger.jsonl` and stops at the cap in its config. The committed ledger already holds

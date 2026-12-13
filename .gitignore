@@ -10,8 +10,7 @@ dist/
 .env
 
 # AppWorld's own data and scratch output (downloaded with `appworld download data`; never commit)
-/data/*
-!/data/README.md
+/data/
 /experiments/outputs/
 
 # Large raw run artifacts stay local; the per-run JSONL and summaries in results/ are committed

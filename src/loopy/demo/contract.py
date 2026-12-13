@@ -116,8 +116,17 @@ def differences(expected: dict[str, Any], actual: dict[str, Any], limit: int = 1
     """What `actual` has or lacks compared with `expected` (seed parts only), as plain lines."""
     a, b = normalized(expected), normalized(actual)
     lines: list[str] = []
+    def beyond(items: list, other: list) -> list:
+        """The items that `other` does not account for, one for one, so a second copy of an item counts."""
+        left, out = list(other), []
+        for item in items:
+            if item in left:
+                left.remove(item)
+            else:
+                out.append(item)
+        return out
+
     for name in SEED_KEYS:
-        missing = [item for item in a[name] if item not in b[name]]
-        extra = [item for item in b[name] if item not in a[name]]
+        missing, extra = beyond(a[name], b[name]), beyond(b[name], a[name])
         lines += [f"{name}: missing {item}" for item in missing] + [f"{name}: unexpected {item}" for item in extra]
     return lines[:limit]

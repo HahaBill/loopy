@@ -4,7 +4,7 @@ One row per stage. Each stage has a protocol written before its run, a runner, a
 analysis that can be recomputed from the committed rows. The narrative is in [`EXPERIMENTS.md`](../EXPERIMENTS.md).
 Every command that was run is a row in [`LOG.md`](../LOG.md).
 
-All stages use AppWorld. See [`data/README.md`](../data/README.md) for the data and
+All stages use AppWorld. See [`docs/DATA.md`](../docs/DATA.md) for the data and
 [`docs/TUTORIAL.md`](../docs/TUTORIAL.md) for a walkthrough.
 
 ## What a stage measures

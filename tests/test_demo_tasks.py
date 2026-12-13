@@ -249,3 +249,13 @@ def test_doing_nothing_leaves_the_structure_alone_in_every_kind():
     for task_id in ("reschedule_1", "section_1", "digest_1"):
         seed = BY_ID[task_id].seed(TODAY) | {"meta": {"today": TODAY.isoformat()}}
         assert code_verdicts(task_id, seed)["rest_unchanged"] is True, task_id
+
+
+def test_a_second_copy_of_a_task_is_a_difference():
+    """A reset that leaves one task twice must not pass for a clean account."""
+    seed = BY_ID["reschedule_1"].seed(date(2026, 12, 7))
+    doubled = copy.deepcopy(seed)
+    doubled["tasks"].append(copy.deepcopy(doubled["tasks"][0]))
+    assert differences(seed, seed) == []
+    assert len(differences(seed, doubled)) == 1 and "unexpected" in differences(seed, doubled)[0]
+    assert len(differences(doubled, seed)) == 1 and "missing" in differences(doubled, seed)[0]
