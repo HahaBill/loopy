@@ -1,0 +1,92 @@
+{
+  "command": "experiments/pilot/run_arm.py --config experiments/stage3/config.json --run-name stage3 --label STAGE 3 OPENAI TEACHER --condition coach_checked --model gemma-3-27b --tasks 166f4ff_2,166f4ff_3,3b8fb7a_2,3b8fb7a_3,552869a_2,552869a_3,59fae45_2,59fae45_3,7847649_2,7847649_3,8749218_2,8749218_3,986aa4e_2,986aa4e_3,a30375d_2,a30375d_3,dac78d9_2,dac78d9_3 --repeat 1 --max-usd 1.5 --skills-dir results/pilot/stage3/raw_large/skills/gemma-3-27b",
+  "condition": "coach_checked",
+  "environment": {
+    "platform": "macOS-26.6-arm64-arm-64bit",
+    "pydantic_ai": "2.71.0",
+    "python": "3.11.18"
+  },
+  "git": {
+    "branch": "codex/stage3-teacher-results",
+    "commit": "9185127743bfdf6c84d8ee23b70a917fe434c08a",
+    "dirty_files": [
+      "M LOG.md",
+      " M experiments/stage3/README.md",
+      " M experiments/stage3/config.json",
+      " M results/pilot/stage3/runs.jsonl",
+      " M results/spend_ledger.jsonl",
+      "?? results/pilot/stage3/meta_20261202_152219_coach_checked_nemotron-3-super-120b.json",
+      "?? results/pilot/stage3/meta_20261202_152219_coach_checked_nemotron-3-super-120b_finish.json",
+      "?? results/pilot/stage3/meta_20261202_154211_compile_nemotron-3-super-120b.json",
+      "?? results/pilot/stage3/meta_20261202_154211_compile_nemotron-3-super-120b_finish.json",
+      "?? results/pilot/stage3/meta_20261202_154512_coach_checked_minimax-m3.1-flash.json",
+      "?? results/pilot/stage3/meta_20261202_154512_coach_checked_minimax-m3.1-flash_finish.json",
+      "?? results/pilot/stage3/meta_20261202_160607_compile_nemotron-3-super-120b.json",
+      "?? results/pilot/stage3/meta_20261202_160607_compile_nemotron-3-super-120b_finish.json",
+      "?? results/pilot/stage3/meta_20261202_160623_coach_checked_gpt-oss-120b.json",
+      "?? results/pilot/stage3/meta_20261202_160623_coach_checked_gpt-oss-120b_finish.json",
+      "?? results/pilot/stage3/meta_20261202_160756_generic_note_nemotron-3-super-120b.json",
+      "?? results/pilot/stage3/meta_20261202_160756_generic_note_nemotron-3-super-120b_finish.json",
+      "?? results/pilot/stage3/meta_20261202_161122_compile_minimax-m3.1-flash.json",
+      "?? results/pilot/stage3/meta_20261202_161226_compile_gpt-oss-120b.json",
+      "?? results/pilot/stage3/meta_20261202_161226_compile_gpt-oss-120b_finish.json",
+      "?? results/pilot/stage3/meta_20261202_162853_generic_note_gpt-oss-120b.json",
+      "?? results/pilot/stage3/teach.jsonl"
+    ]
+  },
+  "label": "STAGE 3 OPENAI TEACHER",
+  "max_usd": 1.5,
+  "model": {
+    "api_key_env": "NEBIUS_API_KEY",
+    "base_url": "https://api.tokenfactory.nebius.com/v1",
+    "context_budget_tokens": 90000,
+    "extra_body": null,
+    "key": "gemma-3-27b",
+    "max_tokens": 1500,
+    "name": "google/gemma-3-27b-it",
+    "request_timeout": 180.0,
+    "role": "small",
+    "seed": 123,
+    "temperature": 0.0,
+    "usd_per_mtok_cached_in": null,
+    "usd_per_mtok_in": 0.1,
+    "usd_per_mtok_out": 0.3
+  },
+  "model_key": "gemma-3-27b",
+  "provider": "nebius.com",
+  "repeat": 1,
+  "run_name": "stage3",
+  "settings": {
+    "appworld_timeout_seconds": 100,
+    "max_steps": 50,
+    "output_char_limit": 8000
+  },
+  "sha256": {
+    "config": "f90db928307b235bc44ef030f0a186044c299ae984d5a2f51a8f8d781971f3c3",
+    "prompt": "5e72480bd4c033ea4c3d65e092ffb3ff16401fda255c8649eb8ac848ed219147",
+    "react.py": "07e3c421813c4d4127d68c5c95e776533762401468820247e3be00191cde2878",
+    "run_arm.py": "455bd45ecec0cab658acf19ecbee9b99d2acd511c67537148b9235898ec5635f",
+    "scenarios": "1cee923b140cb5c7504ae2ef5d8298a1067144c118e1144938450acc9c8709ed"
+  },
+  "started": "2026-12-02T16:56:48-05:00",
+  "task_ids": [
+    "166f4ff_2",
+    "166f4ff_3",
+    "3b8fb7a_2",
+    "3b8fb7a_3",
+    "552869a_2",
+    "552869a_3",
+    "59fae45_2",
+    "59fae45_3",
+    "7847649_2",
+    "7847649_3",
+    "8749218_2",
+    "8749218_3",
+    "986aa4e_2",
+    "986aa4e_3",
+    "a30375d_2",
+    "a30375d_3",
+    "dac78d9_2",
+    "dac78d9_3"
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "command": "experiments/pilot/run_arm.py --config experiments/stage3/config.json --run-name stage3 --label STAGE 3 OPENAI TEACHER --condition cloud_alone --model gpt-6.2-sol --repeat 1 --tasks 042a9fc_1,042a9fc_2,042a9fc_3 --max-usd 300",
+  "condition": "cloud_alone",
+  "environment": {
+    "platform": "macOS-26.6-arm64-arm-64bit",
+    "pydantic_ai": "2.71.0",
+    "python": "3.11.18"
+  },
+  "git": {
+    "branch": "codex/stage3-local",
+    "commit": "4cf6e955df1d3a3e4b90eef2bfd7a91d61c1017d",
+    "dirty_files": [
+      "M LOG.md",
+      " M experiments/stage3/config.json",
+      " M results/spend_ledger.jsonl",
+      "?? results/env_gate/20261202_110244.json"
+    ]
+  },
+  "label": "STAGE 3 OPENAI TEACHER",
+  "max_usd": 299.999936,
+  "model": {
+    "api_key_env": "OPENAI_API_KEY",
+    "base_url": "https://api.openai.com/v1",
+    "context_budget_tokens": 400000,
+    "extra_body": null,
+    "key": "gpt-6.2-sol",
+    "max_tokens": 16000,
+    "name": "gpt-6.2-sol",
+    "request_timeout": 180.0,
+    "role": "cloud",
+    "seed": 123,
+    "temperature": null,
+    "usd_per_mtok_cached_in": 0.1,
+    "usd_per_mtok_in": 2.0,
+    "usd_per_mtok_out": 10.0
+  },
+  "model_key": "gpt-6.2-sol",
+  "provider": "openai.com",
+  "repeat": 1,
+  "run_name": "stage3",
+  "settings": {
+    "appworld_timeout_seconds": 100,
+    "max_steps": 50,
+    "output_char_limit": 8000
+  },
+  "sha256": {
+    "config": "1d64ffa98e536c212df3bf525cc97b4f07aaa30db77289afb18d94a37ac720a4",
+    "prompt": "5e72480bd4c033ea4c3d65e092ffb3ff16401fda255c8649eb8ac848ed219147",
+    "react.py": "07e3c421813c4d4127d68c5c95e776533762401468820247e3be00191cde2878",
+    "run_arm.py": "455bd45ecec0cab658acf19ecbee9b99d2acd511c67537148b9235898ec5635f",
+    "scenarios": "1cee923b140cb5c7504ae2ef5d8298a1067144c118e1144938450acc9c8709ed"
+  },
+  "started": "2026-12-02T13:45:33-05:00",
+  "task_ids": [
+    "042a9fc_1",
+    "042a9fc_2",
+    "042a9fc_3"
+  ]
+}

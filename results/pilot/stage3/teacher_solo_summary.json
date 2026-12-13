@@ -1,0 +1,133 @@
+{
+  "overall": {
+    "tasks": 69,
+    "sol_passed": 68,
+    "glm_passed": 65,
+    "both_passed": 64,
+    "neither_passed": 0,
+    "sol_only": 4,
+    "glm_only": 1,
+    "sol_minus_glm_percentage_points": 4.348,
+    "sol_only_task_ids": [
+      "0de03ea_2",
+      "0de03ea_3",
+      "2c544f9_3",
+      "986aa4e_3"
+    ],
+    "glm_only_task_ids": [
+      "90adc3f_2"
+    ]
+  },
+  "held_out_versions_2_and_3": {
+    "tasks": 46,
+    "sol_passed": 45,
+    "glm_passed": 42,
+    "both_passed": 41,
+    "neither_passed": 0,
+    "sol_only": 4,
+    "glm_only": 1,
+    "sol_minus_glm_percentage_points": 6.522
+  },
+  "by_version": {
+    "1": {
+      "tasks": 23,
+      "sol_passed": 23,
+      "glm_passed": 23,
+      "both_passed": 23,
+      "neither_passed": 0,
+      "sol_only": 0,
+      "glm_only": 0,
+      "sol_minus_glm_percentage_points": 0.0
+    },
+    "2": {
+      "tasks": 23,
+      "sol_passed": 22,
+      "glm_passed": 22,
+      "both_passed": 21,
+      "neither_passed": 0,
+      "sol_only": 1,
+      "glm_only": 1,
+      "sol_minus_glm_percentage_points": 0.0
+    },
+    "3": {
+      "tasks": 23,
+      "sol_passed": 23,
+      "glm_passed": 20,
+      "both_passed": 20,
+      "neither_passed": 0,
+      "sol_only": 3,
+      "glm_only": 0,
+      "sol_minus_glm_percentage_points": 13.043
+    }
+  },
+  "by_difficulty": {
+    "1": {
+      "tasks": 27,
+      "sol_passed": 27,
+      "glm_passed": 27,
+      "both_passed": 27,
+      "neither_passed": 0,
+      "sol_only": 0,
+      "glm_only": 0,
+      "sol_minus_glm_percentage_points": 0.0
+    },
+    "2": {
+      "tasks": 18,
+      "sol_passed": 18,
+      "glm_passed": 18,
+      "both_passed": 18,
+      "neither_passed": 0,
+      "sol_only": 0,
+      "glm_only": 0,
+      "sol_minus_glm_percentage_points": 0.0
+    },
+    "3": {
+      "tasks": 24,
+      "sol_passed": 23,
+      "glm_passed": 20,
+      "both_passed": 19,
+      "neither_passed": 0,
+      "sol_only": 4,
+      "glm_only": 1,
+      "sol_minus_glm_percentage_points": 12.5
+    }
+  },
+  "resources_all_attempts": {
+    "gpt-6.2-sol": {
+      "tasks": 69,
+      "attempts": 69,
+      "requests": 838,
+      "input_tokens": 5021006,
+      "output_tokens": 61993,
+      "list_price_usd_from_rows": 10.661942,
+      "mean_list_price_usd_per_task": 0.154521,
+      "steps": 769,
+      "mean_steps_per_task": 11.14,
+      "wall_seconds": 1837.39,
+      "mean_wall_seconds_per_task": 26.63,
+      "model_seconds": 1770.13,
+      "mean_model_seconds_per_task": 25.65,
+      "attempts_with_cached_usage": 69,
+      "estimated_usd_with_cached_input": 2.406738,
+      "cached_input_tokens": 4344844
+    },
+    "glm-5.3-flash": {
+      "tasks": 69,
+      "attempts": 70,
+      "requests": 1283,
+      "input_tokens": 9532515,
+      "output_tokens": 195055,
+      "list_price_usd_from_rows": 1.527405,
+      "mean_list_price_usd_per_task": 0.022136,
+      "steps": 1213,
+      "mean_steps_per_task": 17.58,
+      "wall_seconds": 4429.78,
+      "mean_wall_seconds_per_task": 64.2,
+      "model_seconds": 4268.77,
+      "mean_model_seconds_per_task": 61.87,
+      "list_price_usd_from_ledger": 1.5285,
+      "mean_list_price_usd_per_task_from_ledger": 0.022152
+    }
+  },
+  "glm_cost_note": "The Stage 1 cost audit found that the first attempt on 0d01c76_3 omitted a paid reply from its run row. The ledger totals include that reply and the retry. The request, token and time totals come from the run rows."
+}
