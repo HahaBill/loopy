@@ -484,6 +484,41 @@ def main() -> int:
     for a, b in (("glm", "deepseek"), ("glm", "qwen"), ("glm", "sol"), ("deepseek", "sol"), ("qwen", "sol"),
                  ("deepseek", "qwen")):
         four_teachers["pairs"][f"{a}_{b}"] = {form: against(a, b, form) for form in FORMS}
+
+    # A teacher's function count is lower for two reasons: scenarios with no function from it (it failed version 1,
+    # or its build failed), and functions the students use less well. Separate them (after the data): compare each
+    # teacher with GLM only on the units where that teacher has a function, and on the scenarios all four share.
+    shared_units = [u for u in common if u["scenario"] in set(shared_function_scenarios)]
+    four_teachers["shared_units"] = len(shared_units)
+    for name in TEACHER_ORDER:
+        mine = [u for u in common if u["scenario"] in functions_by[name]]
+        entry = four_teachers["teachers"][name]
+        entry["units_with_function"] = len(mine)
+        entry["units_without_function"] = len(common) - len(mine)
+        entry["glm_fixed_where_no_function"] = sum(u["glm_function"] for u in common
+                                                   if u["scenario"] not in functions_by[name])
+        entry["function_where_built"] = rate_interval(mine, a_scen, f"{name}_function")
+        entry["function_shared"] = rate_interval(shared_units, a_scen, f"{name}_function")
+        if name != "glm":
+            entry["minus_glm_where_built"] = difference_interval(mine, a_scen, f"{name}_function", "glm_function")
+            entry["minus_glm_shared"] = difference_interval(shared_units, a_scen, f"{name}_function", "glm_function")
+            entry["glm_function_where_built"] = rate_interval(mine, a_scen, "glm_function")
+
+    # everything the four students passed on the 184 test tasks: alone, and with GLM's functions (the proposal's
+    # yardstick: close to the teacher's own pass rate at a fraction of its cost)
+    latest_glm = {(r["condition"], r["model_key"], r["task_id"]): r for r in latest_repeats(runs_a)}
+    test_tasks = [(st, f"{sc}_{v}") for st in FOUR for sc in a_scen for v in TEST_VERSIONS]
+    four_teachers["all_test_tasks"] = {
+        "tasks": len(test_tasks),
+        "passed_alone": sum(bool(latest_glm[("small_alone", st, t)]["success"]) for st, t in test_tasks),
+        "passed_with_glm_function": sum(bool(latest_glm[("compile", st, t)]["success"]) for st, t in test_tasks)}
+
+    # note builds of the weak students on the 23 scenarios (stage 1's build rows)
+    note_builds_23 = {}
+    for st in WEAK:
+        final = {sc: b["status"] for sc, b in s1.final_builds(s1_teach, "coach_checked", st).items() if sc in a_scen}
+        note_builds_23[st] = {"built": sum(v == "built" for v in final.values()),
+                              "attempted": sum(v in ("built", "failed_validation", "cut_off") for v in final.values())}
     # run-to-run noise: the generic note's text is the same in every stage, so its reruns differ only by the day
     reruns = [name for name in TEACHER_ORDER]
     flips = {}
@@ -754,6 +789,7 @@ def main() -> int:
                    "paired": paired, "harm": harm, "accuracy": rec_3["list_price"]["accuracy"],
                    "notes_built": rec_3["notes"], "functions_built": rec_3["functions"]["built"]},
         "four_teachers": four_teachers,
+        "note_builds_23": note_builds_23,
         "teacher_prices": teacher_prices,
         "errors": errors,
         "teachers": teachers,

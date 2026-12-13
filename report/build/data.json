@@ -1747,6 +1747,11 @@
   "within_student_auroc": 0.5085287846481876
  },
  "four_teachers": {
+  "all_test_tasks": {
+   "passed_alone": 45,
+   "passed_with_glm_function": 155,
+   "tasks": 184
+  },
   "display": {
    "deepseek": "DeepSeek-V4.1-Flash",
    "glm": "GLM-5.3-Flash",
@@ -2154,6 +2159,7 @@
    }
   },
   "shared_function_scenarios": 15,
+  "shared_units": 82,
   "teachers": {
    "deepseek": {
     "accuracy": {
@@ -2249,13 +2255,50 @@
      "with_error": 48,
      "within_three_steps": 63
     },
+    "function_shared": {
+     "high": 0.9036202502316959,
+     "k": 63,
+     "low": 0.6262310606060607,
+     "n": 82,
+     "rate": 0.7682926829268293,
+     "undefined": 0
+    },
+    "function_where_built": {
+     "high": 0.8777845528455284,
+     "k": 74,
+     "low": 0.631578947368421,
+     "n": 98,
+     "rate": 0.7551020408163265,
+     "undefined": 0
+    },
     "functions_built": 18,
+    "glm_fixed_where_no_function": 15,
+    "glm_function_where_built": {
+     "high": 0.9636418400876231,
+     "k": 84,
+     "low": 0.7340425531914894,
+     "n": 98,
+     "rate": 0.8571428571428571,
+     "undefined": 0
+    },
     "harm": {
      "broken_by_function": 6,
      "broken_by_note": 2,
      "passed_alone": 45,
      "with_a_function": 29,
      "with_a_note": 6
+    },
+    "minus_glm_shared": {
+     "high": 0.0,
+     "low": -0.26436781609195403,
+     "point": -0.12195121951219512,
+     "undefined": 0
+    },
+    "minus_glm_where_built": {
+     "high": 0.010638297872340425,
+     "low": -0.23001923076923075,
+     "point": -0.10204081632653061,
+     "undefined": 0
     },
     "model_key": "deepseek-v4.1-flash",
     "notes": {
@@ -2369,7 +2412,9 @@
       }
      }
     },
-    "units_taught": 108
+    "units_taught": 108,
+    "units_with_function": 98,
+    "units_without_function": 24
    },
    "glm": {
     "common": {
@@ -2418,7 +2463,24 @@
      "with_error": 28,
      "within_three_steps": 87
     },
+    "function_shared": {
+     "high": 0.9746835443037974,
+     "k": 73,
+     "low": 0.7777777777777778,
+     "n": 82,
+     "rate": 0.8902439024390244,
+     "undefined": 0
+    },
+    "function_where_built": {
+     "high": 0.9212718247175623,
+     "k": 99,
+     "low": 0.6890756302521008,
+     "n": 122,
+     "rate": 0.8114754098360656,
+     "undefined": 0
+    },
     "functions_built": 23,
+    "glm_fixed_where_no_function": 0,
     "model_key": "glm-5.3-flash",
     "own": {
      "control": {
@@ -2504,7 +2566,9 @@
       }
      }
     },
-    "units_taught": 122
+    "units_taught": 122,
+    "units_with_function": 122,
+    "units_without_function": 0
    },
    "qwen": {
     "accuracy": {
@@ -2600,13 +2664,50 @@
      "with_error": 41,
      "within_three_steps": 73
     },
+    "function_shared": {
+     "high": 0.8899132977114628,
+     "k": 63,
+     "low": 0.6470588235294118,
+     "n": 82,
+     "rate": 0.7682926829268293,
+     "undefined": 0
+    },
+    "function_where_built": {
+     "high": 0.8571428571428571,
+     "k": 72,
+     "low": 0.6052631578947368,
+     "n": 98,
+     "rate": 0.7346938775510204,
+     "undefined": 0
+    },
     "functions_built": 18,
+    "glm_fixed_where_no_function": 17,
+    "glm_function_where_built": {
+     "high": 0.945054945054945,
+     "k": 82,
+     "low": 0.6990291262135923,
+     "n": 98,
+     "rate": 0.8367346938775511,
+     "undefined": 0
+    },
     "harm": {
      "broken_by_function": 5,
      "broken_by_note": 6,
      "passed_alone": 45,
      "with_a_function": 32,
      "with_a_note": 10
+    },
+    "minus_glm_shared": {
+     "high": 0.0,
+     "low": -0.2530200803212851,
+     "point": -0.12195121951219512,
+     "undefined": 0
+    },
+    "minus_glm_where_built": {
+     "high": 0.06756756756756757,
+     "low": -0.26666666666666666,
+     "point": -0.10204081632653061,
+     "undefined": 0
     },
     "model_key": "qwen3.8-27b",
     "notes": {
@@ -2717,7 +2818,9 @@
       }
      }
     },
-    "units_taught": 109
+    "units_taught": 109,
+    "units_with_function": 98,
+    "units_without_function": 24
    },
    "sol": {
     "accuracy": {
@@ -2813,13 +2916,50 @@
      "with_error": 56,
      "within_three_steps": 54
     },
+    "function_shared": {
+     "high": 0.7608695652173914,
+     "k": 50,
+     "low": 0.4482758620689655,
+     "n": 82,
+     "rate": 0.6097560975609756,
+     "undefined": 0
+    },
+    "function_where_built": {
+     "high": 0.6542107614073666,
+     "k": 63,
+     "low": 0.3798395779500431,
+     "n": 122,
+     "rate": 0.5163934426229508,
+     "undefined": 0
+    },
     "functions_built": 23,
+    "glm_fixed_where_no_function": 0,
+    "glm_function_where_built": {
+     "high": 0.9212718247175623,
+     "k": 99,
+     "low": 0.6890756302521008,
+     "n": 122,
+     "rate": 0.8114754098360656,
+     "undefined": 0
+    },
     "harm": {
      "broken_by_function": 12,
      "broken_by_note": 4,
      "passed_alone": 45,
      "with_a_function": 45,
      "with_a_note": 10
+    },
+    "minus_glm_shared": {
+     "high": -0.1511627906976744,
+     "low": -0.40540540540540543,
+     "point": -0.2804878048780488,
+     "undefined": 0
+    },
+    "minus_glm_where_built": {
+     "high": -0.17592592592592593,
+     "low": -0.4117647058823529,
+     "point": -0.29508196721311475,
+     "undefined": 0
     },
     "model_key": "gpt-6.2-sol",
     "notes": {
@@ -2928,18 +3068,20 @@
       }
      }
     },
-    "units_taught": 122
+    "units_taught": 122,
+    "units_with_function": 122,
+    "units_without_function": 0
    }
   },
   "units": 122
  },
- "generated": "2026-12-13T11:40:48-05:00",
+ "generated": "2026-12-13T12:13:21-05:00",
  "ledger": {
   "by_provider": {
    "nebius.com": 123.87715500000012,
    "openai.com": 16.164007999999978
   },
-  "file": "results\\spend_ledger.jsonl"
+  "file": "results/spend_ledger.jsonl"
  },
  "mid_by_level": {
   "1": {
@@ -3048,6 +3190,20 @@
    "out": 3.0,
    "provider": "Nebius",
    "temperature": 0.0
+  }
+ },
+ "note_builds_23": {
+  "gemma-3-27b": {
+   "attempted": 18,
+   "built": 14
+  },
+  "gpt-oss-120b": {
+   "attempted": 22,
+   "built": 6
+  },
+  "minimax-m3.1-flash": {
+   "attempted": 18,
+   "built": 14
   }
  },
  "partA": {

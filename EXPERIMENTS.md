@@ -8,8 +8,7 @@ When a small model fails an AppWorld task, a teacher can write it a note, give i
 or do the task directly. We measure which form of help works for each student and how many repeats it takes to
 recover the cost of teaching. Stages 1 and 2 used GLM-5.3-Flash on Nebius with temperature 0 as the teacher. Stage 3
 used GPT-6.2 Sol on OpenAI at its default temperature, stage 3b DeepSeek-V4.1-Flash and stage 3c Qwen3.8-27B, both on
-Nebius with temperature 0. Every run used a 50-step limit and one scored run per task, and every model except Sol
-used seed 123.
+Nebius with temperature 0. Every run used seed 123, a 50-step limit and one scored run per task.
 
 | When | What | Runs | Result | Files |
 |---|---|---|---|---|

@@ -36,6 +36,8 @@
 \newcommand{\QwAloneCost}{\$0.092}
 \newcommand{\QwAloneVone}{20}
 \newcommand{\QwAloneBilled}{\$0.037}  % at Nebius's cached-input price
+\newcommand{\DsAloneStudent}{66}  % the same 69 tasks in stage 1, when DeepSeek ran as a student at the same settings
+\newcommand{\QwAloneStudent}{62}
 \newcommand{\QwCachedShare}{89\%}
 \newcommand{\TeacherCostMin}{\$0.022}
 \newcommand{\TeacherCostMax}{\$0.155}
@@ -385,6 +387,84 @@
 \newcommand{\QwBrokeFn}{5}
 \newcommand{\QwWithFn}{32}
 \newcommand{\SolWithFn}{45}
+\newcommand{\SharedUnits}{82}  % units in the scenarios where all four teachers built a function
+\newcommand{\GlmSharedFix}{73}  % glm: shared-scenario units its functions fixed
+\newcommand{\GlmSharedFixPct}{89\%}
+\newcommand{\DsSharedFix}{63}  % deepseek: shared-scenario units its functions fixed
+\newcommand{\DsSharedFixPct}{77\%}
+\newcommand{\QwSharedFix}{63}  % qwen: shared-scenario units its functions fixed
+\newcommand{\QwSharedFixPct}{77\%}
+\newcommand{\SolSharedFix}{50}  % sol: shared-scenario units its functions fixed
+\newcommand{\SolSharedFixPct}{61\%}
+\newcommand{\FnFewerSharedDs}{12}  % points fewer than GLM on the shared units, deepseek
+\newcommand{\FnFewerSharedDsCI}{[0, 26]}
+\newcommand{\FnFewerDs}{20}  % points fewer than GLM on all 122 units, deepseek
+\newcommand{\FnFewerDsCI}{[7, 35]}
+\newcommand{\NoteFewerDs}{9}  % notes: points fewer than GLM on all 122 units, deepseek
+\newcommand{\NoteFewerDsCI}{[\ensuremath{-}1, 19]}
+\newcommand{\FnScenGlmMoreDs}{11}
+\newcommand{\FnScenOtherMoreDs}{3}
+\newcommand{\FnSignDs}{0.06}
+\newcommand{\DsFnMidDiff}{\ensuremath{-}0.21}  % function fix rate, middle student minus weak students
+\newcommand{\DsFnMidDiffCI}{[\ensuremath{-}0.58, 0.12]}
+\newcommand{\FnFewerSharedQw}{12}  % points fewer than GLM on the shared units, qwen
+\newcommand{\FnFewerSharedQwCI}{[0, 25]}
+\newcommand{\FnFewerQw}{22}  % points fewer than GLM on all 122 units, qwen
+\newcommand{\FnFewerQwCI}{[6, 39]}
+\newcommand{\NoteFewerQw}{\ensuremath{-}1}  % notes: points fewer than GLM on all 122 units, qwen
+\newcommand{\NoteFewerQwCI}{[\ensuremath{-}8, 6]}
+\newcommand{\FnScenGlmMoreQw}{11}
+\newcommand{\FnScenOtherMoreQw}{4}
+\newcommand{\FnSignQw}{0.12}
+\newcommand{\QwFnMidDiff}{\ensuremath{-}0.43}  % function fix rate, middle student minus weak students
+\newcommand{\QwFnMidDiffCI}{[\ensuremath{-}0.68, \ensuremath{-}0.18]}
+\newcommand{\FnFewerSharedSol}{28}  % points fewer than GLM on the shared units, sol
+\newcommand{\FnFewerSharedSolCI}{[15, 41]}
+\newcommand{\FnFewerSol}{30}  % points fewer than GLM on all 122 units, sol
+\newcommand{\FnFewerSolCI}{[18, 41]}
+\newcommand{\NoteFewerSol}{7}  % notes: points fewer than GLM on all 122 units, sol
+\newcommand{\NoteFewerSolCI}{[2, 12]}
+\newcommand{\FnScenGlmMoreSol}{15}
+\newcommand{\FnScenOtherMoreSol}{1}
+\newcommand{\FnSignSol}{\ensuremath{5.2\times 10^{-4}}}
+\newcommand{\SolFnMidDiff}{\ensuremath{-}0.18}  % function fix rate, middle student minus weak students
+\newcommand{\SolFnMidDiffCI}{[\ensuremath{-}0.48, 0.12]}
+\newcommand{\DsNoFn}{24}  % units in scenarios where it built no function
+\newcommand{\DsNoFnScen}{5}
+\newcommand{\DsNoFnGlmFixed}{15}  % of those units, fixed by GLM's function
+\newcommand{\DsWithFnUnits}{98}
+\newcommand{\DsWhereBuilt}{74}
+\newcommand{\DsWhereBuiltGlm}{84}
+\newcommand{\FnFewerBuiltDs}{10}  % points fewer than GLM where deepseek had a function
+\newcommand{\FnFewerBuiltDsCI}{[\ensuremath{-}1, 23]}
+\newcommand{\QwNoFn}{24}  % units in scenarios where it built no function
+\newcommand{\QwNoFnScen}{5}
+\newcommand{\QwNoFnGlmFixed}{17}  % of those units, fixed by GLM's function
+\newcommand{\QwWithFnUnits}{98}
+\newcommand{\QwWhereBuilt}{72}
+\newcommand{\QwWhereBuiltGlm}{82}
+\newcommand{\FnFewerBuiltQw}{10}  % points fewer than GLM where qwen had a function
+\newcommand{\FnFewerBuiltQwCI}{[\ensuremath{-}7, 27]}
+\newcommand{\NemGlmFn}{12}
+\newcommand{\NemGlmNote}{10}
+\newcommand{\NemDsFn}{7}
+\newcommand{\NemDsNote}{7}
+\newcommand{\NemQwFn}{4}
+\newcommand{\NemQwNote}{7}
+\newcommand{\NemSolFn}{5}
+\newcommand{\NemSolNote}{6}
+\newcommand{\NemUnits}{14}
+\newcommand{\AllTestTasks}{184}  % the four students' test tasks (versions 2 and 3 of 23 scenarios)
+\newcommand{\AllTestAlone}{45}
+\newcommand{\AllTestGlmFn}{155}
+\newcommand{\AllTestAlonePct}{24\%}
+\newcommand{\AllTestGlmFnPct}{84\%}
+\newcommand{\GlmAloneTest}{42}  % GLM alone on the 46 test tasks
+\newcommand{\GlmAloneTestPct}{91\%}
+\newcommand{\NoteWeakBuiltA}{34}  % weak students' note builds, 23 scenarios
+\newcommand{\NoteWeakAttemptedA}{58}
+\newcommand{\NoteGptOssBuiltA}{6}
+\newcommand{\NoteGptOssAttemptedA}{22}
 \newcommand{\FnDiffGlmDs}{\ensuremath{-}20}  % deepseek minus glm, function, percentage points
 \newcommand{\FnDiffGlmDsCI}{[\ensuremath{-}35, \ensuremath{-}7]}
 \newcommand{\FnOnlyGlmDsFirst}{29}

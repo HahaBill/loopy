@@ -124,6 +124,7 @@ def fig_ablation(d: dict) -> None:
     ps.percent_axis(b.yaxis, (0, 50, 100))
     ps.hgrid(b)
     b.set_xlabel("AppWorld difficulty")
+    b.set_ylabel("Failed tasks fixed", labelpad=1)
     b.set_title(r"(b) By difficulty", loc="left", fontsize=7.5)
     b.legend(loc="lower left", fontsize=6.5, handlelength=1.6)
     fig.savefig(OUT / "ablation.pdf")
@@ -142,7 +143,7 @@ def fig_teachers(d: dict) -> None:
     F, T = d["four_teachers"], d["teachers"]
     order = F["order"]
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(ps.TEXT, 1.72),
-                                  gridspec_kw={"width_ratios": [1.45, 0.9, 1.0], "wspace": 0.5})
+                                  gridspec_kw={"width_ratios": [1.3, 1.1, 0.95], "wspace": 0.5})
 
     # (a) fix rates per teacher
     dy = {"function": -0.25, "note": 0.0, "control": 0.25}
@@ -168,22 +169,25 @@ def fig_teachers(d: dict) -> None:
 
     # (b) solving against teaching
     color = ps.FORM["function"][0]
-    nudge = {"glm": (0.5, 0.0, "left"), "deepseek": (0.5, 0.0, "left"), "qwen": (0.0, -5.5, "center"),
-             "sol": (-0.5, 0.0, "right")}
+    # DeepSeek's label sits above its interval, clear of the other teachers' intervals
+    nudge = {"glm": (0.45, 0.0, "left"), "deepseek": (0.35, 23.0, "right"), "qwen": (-0.45, 0.0, "right"),
+             "sol": (0.45, 0.0, "left")}
     for key in order:
-        x, y = T[key]["passed"], F["teachers"][key]["common"]["function"]["k"]
-        b.plot([x], [y], "o", color=color, ms=4.2, mew=0.8, zorder=3)
+        blk = F["teachers"][key]["common"]["function"]
+        x, y, n = T[key]["passed"], blk["k"], blk["n"]
+        b.errorbar([x], [y], yerr=[[y - n * blk["low"]], [n * blk["high"] - y]], fmt="o", color=color, ms=4.2,
+                   mew=0.8, elinewidth=0.8, zorder=3)
         dx, dyy, ha = nudge[key]
         b.text(x + dx, y + dyy, TEACHER_TINY[key], ha=ha, va="center", fontsize=6.8, color=ps.INK)
-    b.set_xlim(59, 70)
-    b.set_ylim(48, 108)
+    b.set_xlim(58.2, 71.3)
+    b.set_ylim(40, 116)
     b.set_xticks([60, 63, 66, 69])
     b.set_yticks([50, 75, 100])
     ps.hgrid(b)
     ps.vgrid(b)
     b.set_xlabel(r"Tasks passed alone (of 69)")
     b.set_ylabel(rf"Fixed by its functions (of {F['units']})")
-    b.set_title(r"(b) Solving is not teaching", loc="left", fontsize=7.5)
+    b.set_title(r"(b) Solving against teaching", loc="left", fontsize=7.5)
 
     # (c) the students' function runs where all four teachers built a function
     runs = F["teachers"]["glm"]["function_runs_shared"]["runs"]
@@ -246,7 +250,7 @@ def fig_cost(d: dict) -> None:
         ax.set_title(title, loc="left", fontsize=7.5, pad=11)
         rent = rf"renting: \${T[key]['mean_cost_list']:.3f} a task"
         if key in billed:
-            rent += rf" (\${T[key]['mean_cost_billed']:.3f} billed)"
+            rent += rf" (\${T[key]['mean_cost_billed']:.3f} cached)"
         ax.text(0.0, 1.02, rent, transform=ax.transAxes, fontsize=6.3, color=ps.INK_SOFT, va="bottom", ha="left")
         ps.hgrid(ax)
     axes[0].set_ylim(min(lows) * 0.88, max(highs) * 1.12)
@@ -258,7 +262,7 @@ def fig_cost(d: dict) -> None:
     handles = [Line2D([], [], color=ps.FORM[f][0], marker=ps.FORM[f][1], ms=3.4, lw=0.9, label=ps.FORM[f][2])
                for f in ("function", "note")]
     handles.append(Line2D([], [], color=ps.INK_SOFT, marker="o", ms=3.2, mfc="white", lw=0.8, ls=(0, (2.2, 1.6)),
-                          label="at the billed price, with cached input (Qwen, Sol)"))
+                          label="at the cached-input price (Qwen, Sol)"))
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1.13), ncol=3)
     fig.savefig(OUT / "cost.pdf")
     plt.close(fig)

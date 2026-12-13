@@ -37,6 +37,12 @@ def points_interval(low: float, high: float) -> str:
     return f"[{points(low)}, {points(high)}]"
 
 
+def fewer(block: dict) -> tuple[str, str]:
+    """A difference block {point, low, high} of (other minus reference), restated as how many points FEWER the other
+    has: the sign is flipped and the interval's ends are swapped."""
+    return points(-block["point"]), points_interval(-block["high"], -block["low"])
+
+
 def usd(x: float, digits: int = 2) -> str:
     return f"\\${half_up(x, digits)}"
 
@@ -125,6 +131,9 @@ def numbers(d: dict) -> str:
         m.add(f"{nm}AloneCost", usd(t["mean_cost_list"], 3))
         m.add(f"{nm}AloneVone", count(t["v1_passed"]))
     m.add("QwAloneBilled", usd(d["teachers"]["qwen"]["mean_cost_billed"], 3), "at Nebius's cached-input price")
+    m.add("DsAloneStudent", count(d["strength"]["deepseek-v4.1-flash"]["all_passed"]),
+          "the same 69 tasks in stage 1, when DeepSeek ran as a student at the same settings")
+    m.add("QwAloneStudent", count(d["strength"]["qwen3.8-27b"]["all_passed"]))
     m.add("QwCachedShare", pct(d["teachers"]["qwen"]["cached_share"]))
     costs = [d["teachers"][k]["mean_cost_list"] for k in ("glm", "deepseek", "qwen", "sol")]
     m.add("TeacherCostMin", usd(min(costs), 3))
@@ -361,6 +370,63 @@ def numbers(d: dict) -> str:
         m.add(f"{nm}BrokeFn", count(t["harm"]["broken_by_function"]))
         m.add(f"{nm}WithFn", count(t["harm"]["with_a_function"]))
     m.add("SolWithFn", count(F["teachers"]["sol"]["harm"]["with_a_function"]))
+
+    # coverage against use (after the data): scenarios with no function, and the units where both teachers had one
+    m.add("SharedUnits", count(F["shared_units"]), "units in the scenarios where all four teachers built a function")
+    for key in F["order"]:
+        t, nm = F["teachers"][key], pref[key]
+        m.add(f"{nm}SharedFix", count(t["function_shared"]["k"]), f"{key}: shared-scenario units its functions fixed")
+        m.add(f"{nm}SharedFixPct", pct(t["function_shared"]["rate"]))
+    for key in ("deepseek", "qwen", "sol"):
+        t, nm = F["teachers"][key], pref[key]
+        value, iv = fewer(t["minus_glm_shared"])
+        m.add(f"FnFewerShared{nm}", value, f"points fewer than GLM on the shared units, {key}")
+        m.add(f"FnFewerShared{nm}CI", iv)
+        value, iv = fewer(F["pairs"][f"glm_{key}"]["function"]["second_minus_first"])
+        m.add(f"FnFewer{nm}", value, f"points fewer than GLM on all 122 units, {key}")
+        m.add(f"FnFewer{nm}CI", iv)
+        value, iv = fewer(F["pairs"][f"glm_{key}"]["note"]["second_minus_first"])
+        m.add(f"NoteFewer{nm}", value, f"notes: points fewer than GLM on all 122 units, {key}")
+        m.add(f"NoteFewer{nm}CI", iv)
+        sc = F["pairs"][f"glm_{key}"]["function"]["scenarios"]
+        m.add(f"FnScenGlmMore{nm}", count(sc["first_more"]))
+        m.add(f"FnScenOtherMore{nm}", count(sc["second_more"]))
+        m.add(f"FnSign{nm}", p_value(sc["sign_p"]))
+        acc = t["accuracy"]
+        m.add(f"{nm}FnMidDiff", dec(acc["point"]["F_diff"]), "function fix rate, middle student minus weak students")
+        m.add(f"{nm}FnMidDiffCI", interval(acc["bootstrap"]["intervals_95"]["F_diff"]["low"],
+                                           acc["bootstrap"]["intervals_95"]["F_diff"]["high"]))
+    for key in ("deepseek", "qwen"):
+        t, nm = F["teachers"][key], pref[key]
+        m.add(f"{nm}NoFn", count(t["units_without_function"]), "units in scenarios where it built no function")
+        m.add(f"{nm}NoFnScen", count(23 - t["functions_built"]))
+        m.add(f"{nm}NoFnGlmFixed", count(t["glm_fixed_where_no_function"]), "of those units, fixed by GLM's function")
+        m.add(f"{nm}WithFnUnits", count(t["units_with_function"]))
+        m.add(f"{nm}WhereBuilt", count(t["function_where_built"]["k"]))
+        m.add(f"{nm}WhereBuiltGlm", count(t["glm_function_where_built"]["k"]))
+        value, iv = fewer(t["minus_glm_where_built"])
+        m.add(f"FnFewerBuilt{nm}", value, f"points fewer than GLM where {key} had a function")
+        m.add(f"FnFewerBuilt{nm}CI", iv)
+    nem = "nemotron-3-super-120b"
+    for key in F["order"]:
+        per = F["teachers"][key]["per_student"][nem]
+        m.add(f"Nem{pref[key]}Fn", count(per["function"]["k"]))
+        m.add(f"Nem{pref[key]}Note", count(per["note"]["k"]))
+    m.add("NemUnits", count(F["teachers"]["glm"]["per_student"][nem]["function"]["n"]))
+    allt = F["all_test_tasks"]
+    m.add("AllTestTasks", count(allt["tasks"]), "the four students' test tasks (versions 2 and 3 of 23 scenarios)")
+    m.add("AllTestAlone", count(allt["passed_alone"]))
+    m.add("AllTestGlmFn", count(allt["passed_with_glm_function"]))
+    m.add("AllTestAlonePct", pct(allt["passed_alone"] / allt["tasks"]))
+    m.add("AllTestGlmFnPct", pct(allt["passed_with_glm_function"] / allt["tasks"]))
+    g_alone = d["teachers"]["glm"]
+    m.add("GlmAloneTest", count(g_alone["passed"] - g_alone["v1_passed"]), "GLM alone on the 46 test tasks")
+    m.add("GlmAloneTestPct", pct((g_alone["passed"] - g_alone["v1_passed"]) / 46))
+    nb23 = d["note_builds_23"]
+    m.add("NoteWeakBuiltA", count(sum(v["built"] for v in nb23.values())), "weak students' note builds, 23 scenarios")
+    m.add("NoteWeakAttemptedA", count(sum(v["attempted"] for v in nb23.values())))
+    m.add("NoteGptOssBuiltA", count(nb23["gpt-oss-120b"]["built"]))
+    m.add("NoteGptOssAttemptedA", count(nb23["gpt-oss-120b"]["attempted"]))
     for a, b, nm in (("glm", "deepseek", "GlmDs"), ("glm", "qwen", "GlmQw"), ("deepseek", "sol", "DsSol"),
                      ("qwen", "sol", "QwSol"), ("deepseek", "qwen", "DsQw")):
         for form, fm in (("function", "Fn"), ("note", "Note")):
@@ -477,7 +543,7 @@ def prereg_table(d: dict) -> str:
     iv = A["intervals"]
     est = lambda point, low, high: f"{dec(point)} {interval(low, high)}"
     function_low = pct(s1r["function_lower"], 1)
-    names = (("sol", "Sol"), ("deepseek", "DeepSeek"), ("qwen", "Qwen"))
+    names = (("deepseek", "DeepSeek"), ("qwen", "Qwen"), ("sol", "Sol"))
 
     def cost_cell(key: str) -> str:
         c = C[f"{key}_list"]["all_four"]
@@ -506,7 +572,7 @@ def prereg_table(d: dict) -> str:
          est(B["R"], B["R_interval"]["low"], B["R_interval"]["high"]), "\\textsc{mixed}"),
         ("3, 3b, 3c", "Which form is the better buy, with each teacher?",
          "Share of student-scenario pairs where the note's cost over 10 uses is below the function's, at list price",
-         "interval below 0.5: \\textsc{function is the better buy}; above 0.5: the note",
+         "interval below 0.5: \\textsc{function is the better buy} (of the two forms); above 0.5: the note",
          "GLM " + cost_cell("glm") + "\\newline " + "\\newline ".join(f"{nm} {cost_cell(k)}" for k, nm in names),
          "\\textsc{function is the better buy}, all four"),
         ("3, 3b, 3c", "Does stage 2A replicate with another teacher?",
@@ -618,7 +684,7 @@ def model_ids_table(d: dict) -> str:
              "deepseek-v4.1-flash", "qwen3.8-27b", "glm-5.3-flash", "gpt-6.2-sol")
     out = ["% Written by report/build/compute.py from the experiment configs. One column wide: identifiers only.",
            "\\begin{tabular}{@{}l r r@{}}", "\\toprule",
-           "Provider identifier & Reply limit & Temperature \\\\", "\\midrule"]
+           "Provider identifier & Reply limit (tokens) & Temperature \\\\", "\\midrule"]
     for key in order:
         mo = d["models"][key]
         temp = "default" if mo["temperature"] is None else f"{mo['temperature']:g}"
