@@ -1,4 +1,9 @@
-# Stage 3b: how to run it (for Harsh)
+# Stage 3b: how to run it
+
+> **Status.** Harsh Kumar ran this stage on Dec 3, 2026. The results are in
+> [`results/pilot/stage3b/`](../../results/pilot/stage3b/FINAL_REPORT.md). This page is the hand-over note Alfredo
+> wrote for him before the run, kept as it was. Stage 3c (Qwen3.8-27B as the teacher) was run the same way with
+> `experiments/stage3c/config.json`.
 
 I set this up so you can run it on your own machine with one command. It's stage 3 (the one Bill is running) with
 DeepSeek-V4.1-Flash as the teacher instead of GPT-6.2 Sol. The design and the rules are in `PROTOCOL.md` next to this

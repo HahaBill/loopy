@@ -1,4 +1,10 @@
-# The real-app demo (Mon Dec 7)
+# The real-app demo harness
+
+> **Status, Dec 13, 2026.** Everything on our side of this harness is built and tested (tasks, checks, sandbox,
+> grader, runner), and it has run only on the in-memory Todoist below. The real Todoist backend was not built, so no
+> paid run of it is on file. The live demonstration on Dec 7 used the assistant instead
+> ([`docs/notion-research-demo.md`](../../docs/notion-research-demo.md)), and no result in the report comes from this
+> harness. The rest of this page is the design and the hand-over note as written on Dec 4, before that decision.
 
 Loopy on a real to-do app. A strong model (the teacher) does a chore once on a real Todoist account, turns its run
 into one Python function, and a weak model (the student) then does new versions of the chore with that function.

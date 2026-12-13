@@ -1,0 +1,63 @@
+{
+  "about": "Sample inputs for the Loopy assistant, each with a one-line expected result. Type them into the chat that `loopy` (terminal) or `loopy --browser` (http://127.0.0.1:8000) opens. The code is in src/loopy; see demo/README.md.",
+  "verified": "The offline and rehearsal entries were run on 2026-12-13 on Windows 11 with Python 3.11.9 and no API key. The hosted entries need a Nebius key and were not run for this file; their expected results come from docs/notion-research-demo.md.",
+  "offline_todo": {
+    "launch": "loopy",
+    "needs": "nothing",
+    "note": "These commands run locally with no model call. The list is a SQLite file in your user data folder, so it survives restarts. Set LOOPY_TASKS_PATH to keep a demo list somewhere else. Task numbers start at 1 on a new list.",
+    "inputs": [
+      {"input": "Add a task to buy burger buns", "expected": "Loopy confirms the new task with its number and title (task #1 on a new list)."},
+      {"input": "Show my tasks", "expected": "#1 [ ] buy burger buns"},
+      {"input": "Mark task 1 done", "expected": "Loopy confirms that task #1 is completed and repeats its title."},
+      {"input": "Show all my tasks", "expected": "#1 [x] buy burger buns"},
+      {"input": "help", "expected": "A short list of what the offline assistant can do: the to-do commands and the recorded research example."},
+      {"input": "Hello there", "expected": "The offline assistant says it is the built-in offline model and that open-ended chat needs a configured model."}
+    ]
+  },
+  "offline_research_rehearsal": {
+    "launch": "loopy",
+    "needs": "nothing",
+    "note": "The scripted worker uses recorded Notion and MCP documentation excerpts and temporary simulated pages. Page links start with memory://notion/ and last for the chat.",
+    "inputs": [
+      {"input": "Research how MCP connects to Notion", "expected": "A brief with the sections Findings, Supporting detail and Sources, citing two pages of developers.notion.com. Activity details lists one search and three returned sources."},
+      {"input": "Save that to Notion as Release notes", "expected": "Activity details shows 'Notion MCP · create page · Release notes' and a read-back. The reply ends with a Page link that starts with memory://notion/."},
+      {"input": "Find Release notes in Notion", "expected": "A numbered list with one page, Release notes, and its memory://notion/ link."},
+      {"input": "/context", "expected": "A memory report: estimated tokens stored, turns kept word for word, turns folded, and the context budget (16,000 tokens offline)."},
+      {"input": "/compact", "expected": "All completed turns are folded into summary notes. The report shows the token counts before and after and prints the notes."}
+    ]
+  },
+  "offline_formatted_page": {
+    "launch": "loopy",
+    "needs": "nothing",
+    "note": "Paste the whole input as one message and press Enter once.",
+    "inputs": [
+      {
+        "input": "Create a Notion page titled \"Our picnic packing list\" with this Markdown:\n## Lunch for two\n\n| Ingredient | Quantity |\n| --- | --- |\n| Sandwiches | 2 |\n| Apples | 2 |\n| Drinking water | 2 bottles |\n\n- [x] Wash the apples\n- [ ] Chill the water overnight\n- [ ] Pack the sandwiches with an ice pack before leaving",
+        "expected": "One page is created and read back. The reply repeats the table and the three checkboxes and ends with a memory://notion/ Page link."
+      },
+      {"input": "Can you show the notes here?", "expected": "Loopy reads the page again and shows its full contents in chat."}
+    ]
+  },
+  "research_cli_rehearsal": {
+    "launch": "loopy research --mode rehearsal \"How does MCP connect to Notion?\"",
+    "needs": "nothing",
+    "note": "A one-shot command, no chat window. Add --interactive to keep asking, and --show-playbook to print the teacher's saved playbook.",
+    "inputs": [
+      {"input": "(the question is on the command line)", "expected": "The terminal prints the mode, the scripted teacher and student, one search with three sources, the brief, and a last line 'Verified page  memory://notion/<id>'. It finishes in a few seconds."}
+    ]
+  },
+  "hosted_burger_recipe_to_notion": {
+    "launch": "loopy            (live mode: NEBIUS_API_KEY and NOTION_PARENT_PAGE_ID in .env, after `loopy notion login`)\nloopy --mode preview   (NEBIUS_API_KEY only; pages are temporary)",
+    "needs": "A Nebius Token Factory key. Live mode also needs a Notion account and a parent page. Each message is a paid model call.",
+    "note": "This is the four-minute conversation shown in class on Dec 7, 2026. Use a parent page with no child named Saturday burgers. Answers from a hosted model differ from run to run, so the expected results describe what to look for.",
+    "inputs": [
+      {"input": "I'm having someone over for dinner on Saturday. Can you help me write a casual invitation?", "expected": "GLM-5.3 drafts a short invitation itself, with no tool call."},
+      {"input": "Find a burger recipe for two first-time cooks. Give me a shopping list and steps I can follow at the stove.", "expected": "A recipe with quantities, steps and cited web sources. Activity details shows GLM handing the search to MiniMax-M3.1-Flash and the Exa searches it ran."},
+      {"input": "Write the recipe to Notion as Saturday burgers", "expected": "A page named Saturday burgers is created from the recipe of the previous turn and read back. The chat shows Saved to Notion with the page link (a real Notion URL in live mode)."},
+      {"input": "/context", "expected": "The memory report, with the earlier turns still kept word for word."},
+      {"input": "/compact", "expected": "The turns are folded into rolling notes. The report shows the token counts before and after and keeps the saved page reference."},
+      {"input": "What does the Saturday burgers page say about the ingredients?", "expected": "The trace shows a Notion read. The answer lists the ingredient quantities that are on the saved page."}
+    ],
+    "one_turn_version": {"input": "Find me a great burger recipe for two, save that to my Notion page.", "expected": "Loopy searches, creates a child page under the configured parent, reads it back and shows the link."}
+  }
+}
