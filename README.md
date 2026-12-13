@@ -40,7 +40,7 @@ source .venv/bin/activate                # Windows, Git Bash: source .venv/Scrip
 python -m pip install -e ".[dev,research,browser]"
 
 loopy                                    # the assistant, offline, in your terminal
-python -m pytest -q                      # 662 passed, 6 skipped, about 110 seconds
+python -m pytest -q                      # 665 passed, 6 skipped, about 110 seconds
 ```
 
 In the chat, type `Add a task to buy burger buns`, then `Show my tasks`, then `Research how MCP connects to Notion`. Ctrl+Q quits. For the same chat in a browser, run `loopy --browser` and open [Loopy on this computer](http://127.0.0.1:8000).
@@ -170,7 +170,7 @@ python experiments/stage1/ledger_vs_rows.py --out build/recheck/ledger_vs_rows.j
 python experiments/pilot/analyze.py --run-name standin1 --small-model qwen3-30b-a3b --cloud-model glm-5.3-flash --no-write
 ```
 
-Each `--out` file is byte for byte equal to the committed analysis file of its stage, for example `cmp build/recheck/stage3.json results/pilot/stage3/analysis_stage3.json` prints nothing. `build/` is ignored by git. The scripts refuse to overwrite a result, so delete `build/recheck/` before a second pass.
+On Python 3.11, the version the stages ran on, each `--out` file is byte for byte equal to the committed analysis file of its stage: `cmp build/recheck/stage3.json results/pilot/stage3/analysis_stage3.json` prints nothing. From Python 3.12 on, sums of floats are rounded differently and some numbers differ in their last digits (below 1e-14; checked on 3.12), so `cmp` reports a difference there. `python experiments/stage3/stage3.py verify-result --out results/pilot/stage3/analysis_stage3.json` computes the result again and compares it to nine significant digits on any version; it prints nothing when the file is the result of the rows. `build/` is ignored by git. The scripts refuse to overwrite a result, so delete `build/recheck/` before a second pass.
 
 The report has its own recount of every number, `report/build/compute.py`, and [`notebooks/results_walkthrough.ipynb`](notebooks/results_walkthrough.ipynb) runs it and shows the main tables and figures. See [`report/README.md`](report/README.md).
 

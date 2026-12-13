@@ -253,7 +253,8 @@ def main() -> int:
                     helped = "no function"
                     if built.workflow is not None:
                         with_fn = use_function(make_env, student, task, built.workflow, today, judge=judge,
-                                               budget=budget_for(key), max_steps=config["max_steps"])
+                                               budget=budget_for(key), max_steps=config["max_steps"],
+                                               output_char_limit=config["output_char_limit"])
                         record(with_fn, kind, version)
                         stop_if_capped(with_fn)
                         helped = word(with_fn)

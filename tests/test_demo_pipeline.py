@@ -267,3 +267,20 @@ def test_the_demo_holds_a_provider_stop_from_the_config_before_the_request(tmp_p
     with pytest.raises(CostCapReached):
         cap(ledger_cap=9.0, next_request_usd=0.0).check()  # a stop that is already reached authorizes nothing
     cap(next_request_usd=1.5).check()  # a config without provider stops: only --max-usd applies, as before
+
+
+def test_the_student_with_the_function_gets_the_same_output_limit_as_alone(monkeypatch):
+    import loopy.demo.pipeline as pipeline
+    seen = {}
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return "result"
+
+    monkeypatch.setattr(pipeline, "run_once", spy)
+    workflow = parse_compile_reply(compile_reply("<"))
+    assert use_function(make_env, None, BY_ID["reschedule_2"], workflow, TODAY, output_char_limit=200) == "result"
+    assert seen["output_char_limit"] == 200 and seen["arm"] == "function"
+    source = (__import__("pathlib").Path(__file__).resolve().parents[1] / "experiments/demo/run_demo.py").read_text(
+        encoding="utf-8")
+    assert source.count('output_char_limit=config["output_char_limit"]') == 3  # the teacher, alone, with the function

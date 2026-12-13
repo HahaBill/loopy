@@ -90,7 +90,7 @@ python -m pytest -q
 Expected last line (the time varies):
 
 ```text
-662 passed, 6 skipped in 113.45s (0:01:53)
+665 passed, 6 skipped in 116.46s (0:01:56)
 ```
 
 The tests call no paid model and need no key. The terminal UI tests (`tests/test_tui.py`) wait on screen updates;
@@ -419,7 +419,10 @@ part B rows on file: 138; tasks: 46; scenarios: 23
 
 The first line is expected. The function sources are private; only one extra breakdown needs them.
 
-The full stage 3 analysis, written to a new file and compared with the committed one byte for byte:
+The full stage 3 analysis, written to a new file and compared with the committed one byte for byte. This holds on
+Python 3.11, the version the stages ran on. On 3.12 and later the last digits of some numbers differ (below 1e-14)
+and `cmp` says so; `python experiments/stage3/stage3.py verify-result --out results/pilot/stage3/analysis_stage3.json`
+compares to nine significant digits on any version and prints nothing when the file is the result of the rows.
 
 ```bash
 python experiments/stage3/stage3.py analyze --out build/recheck/stage3.json

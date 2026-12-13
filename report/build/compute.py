@@ -228,9 +228,11 @@ def function_run_errors(runs: list[dict], students: tuple[str, ...], scenarios: 
             missing += 1
             continue
         steps = json.loads(path.read_text(encoding="utf-8")).get("steps")
-        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
-            # Not a whole trajectory. Counting it would read as "the function was never called" and could pass
-            # the checks below, so it counts as missing and the recorded counts are kept.
+        if (not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps)
+                or ("n_steps" in r and len(steps) != r["n_steps"])):
+            # Not this run's whole trajectory (no steps, or not as many as its row counts). Counting it would read
+            # as "the function was never called" and could pass the checks below, so it counts as missing and the
+            # recorded counts are kept.
             missing += 1
             continue
         calls = [i for i, step in enumerate(steps) if "workflow(" in (step.get("code") or "")]

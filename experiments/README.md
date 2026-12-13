@@ -73,8 +73,10 @@ Notes on these commands:
 
 - `build/` is ignored by git, so `build/recheck/` is a safe place for the copies. An `--out` file must not
   exist yet: the scripts refuse to overwrite a result, so delete `build/recheck/` before a second pass.
-- "The file equals" was checked byte for byte, for example
-  `cmp build/recheck/stage3.json results/pilot/stage3/analysis_stage3.json` prints nothing.
+- "The file equals" was checked byte for byte on Python 3.11, the version the stages ran on, for example
+  `cmp build/recheck/stage3.json results/pilot/stage3/analysis_stage3.json` prints nothing. From Python 3.12 on
+  some numbers differ in their last digits (below 1e-14); `stage3.py verify-result --out <file>` compares to
+  nine significant digits on any version.
 - `stage3.py privacy` checks the publishable files of a stage for local home paths. It prints nothing when
   they are clean.
 - The stage 1 posthoc scripts use relative paths, so run them from the repository root.

@@ -36,6 +36,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import random
 import re
@@ -742,10 +743,27 @@ def result_differs(path: Path, own: list[dict], solo: list[dict], teach: list[di
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
     now = json.loads(json.dumps({"status": "COMPLETE", **analyze(own, solo, teach, scenarios, config)}))
     on_file = json.loads(path.read_text(encoding="utf-8"))
-    if now == on_file:
+    if same_result(now, on_file):
         return []
-    changed = sorted(key for key in set(now) | set(on_file) if now.get(key) != on_file.get(key))
+    changed = sorted(key for key in set(now) | set(on_file) if not same_result(now.get(key), on_file.get(key)))
     return [f"the runs and builds on file now give another result (it differs in: {', '.join(changed)})"]
+
+
+def same_result(one, other) -> bool:
+    """Whether two results are the same, with numbers equal to nine significant digits.
+
+    The results on file were computed on Python 3.11. From Python 3.12 on, sums of floats are rounded differently,
+    and the same rows give numbers that differ in their last digits (by less than 1e-14 on the stage 3 files; checked
+    on 3.12). That is the same result. A changed outcome moves a count or a share by far more.
+    """
+    if isinstance(one, dict) and isinstance(other, dict):
+        return set(one) == set(other) and all(same_result(one[key], other[key]) for key in one)
+    if isinstance(one, list) and isinstance(other, list):
+        return len(one) == len(other) and all(same_result(a, b) for a, b in zip(one, other))
+    number = lambda value: isinstance(value, (int, float)) and not isinstance(value, bool)  # noqa: E731
+    if number(one) and number(other):
+        return math.isclose(one, other, rel_tol=1e-9, abs_tol=1e-12)
+    return type(one) is type(other) and one == other
 
 
 def kept_calibration(own: list[dict], scenarios: list[str]) -> tuple[bool, str]:
@@ -801,8 +819,10 @@ def calibration_replies(trajectory: dict) -> list[dict]:
 def projection(own: list[dict], config: dict, scenarios: list[str]) -> tuple[list[str], dict]:
     """From the teacher's 3 calibration runs: the projected OpenAI spend of the stage, and how often replies were cut.
 
-    A reply counts when its finish reason was recorded. Trajectories written before Dec 13, 2026 hold none for the
-    forecast, so those forecasts are left out of the share and reported in `replies_without_a_finish_reason`.
+    A reply counts when its finish reason is known. A reply whose provider gave none, and a forecast in a trajectory
+    written before Dec 13, 2026 (which kept none), is left out of the share and reported in
+    `replies_without_a_finish_reason`: counting it as "not cut" would lower the share the 20% rule is about. If no
+    reply has a finish reason the rule cannot be checked, and that stops the stage too.
     """
     latest = latest_of(own)
     runs = [latest.get(("cloud_alone", TEACHER, task)) for task in calibration_tasks(scenarios)]
@@ -813,7 +833,7 @@ def projection(own: list[dict], config: dict, scenarios: list[str]) -> tuple[lis
         return ["a calibration run has no trajectory file"], {}
     mean = statistics.mean(row["cost_usd"] for row in runs)
     replies = [reply for path in paths for reply in calibration_replies(json.loads(path.read_text(encoding="utf-8")))]
-    known = [reply for reply in replies if "finish_reason" in reply]
+    known = [reply for reply in replies if reply.get("finish_reason") is not None]
     cut = sum(reply["finish_reason"] == "length" for reply in known) / len(known) if known else 0.0
     from loopy.agent.llm import ModelSpec
     provider = ModelSpec.from_dict(TEACHER, config["models"][TEACHER]).provider
@@ -831,6 +851,9 @@ def projection(own: list[dict], config: dict, scenarios: list[str]) -> tuple[lis
                         f"{provider} and ${left:.0f} is left under the stop")
     if cut > MAX_CUT_OFF_SHARE:
         problems.append(f"{cut:.0%} of the teacher's replies were cut by the output limit")
+    if not known:
+        problems.append("no reply of the calibration runs has a finish reason, so the share of replies cut by the "
+                        "output limit cannot be checked")
     return problems, facts
 
 

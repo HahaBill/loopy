@@ -1,14 +1,15 @@
 # Stages 3, 3b and 3c: review findings (Dec 13, 2026)
 
-An automated code review runs before each push. On the push that put all stages on one branch it raised, in four
+An automated code review runs before each push. On the push that put all stages on one branch it raised, in five
 rounds, the findings below about the stage 3 runner, which stages 3b and 3c also use, about the demo harness and
-about one example. Items 1 to 7 were first written up here as open and then fixed the same day. The later rounds
-reviewed those fixes and raised items 9 to 25, fixed the same day too. Nothing in this file is open any more.
+about one example. Each round reviewed the fixes of the round before and raised about eight new findings, none of
+them twice. Items 1 to 29 are fixed. **Items 30 to 33, from the fifth round, are open.**
 
 The fixes came after the experiments. No run and no build was made again, and no result file changed: each stage's
-`analysis_stage3.json` still rebuilds byte for byte from its rows (the commands are in `README.md`, "Recompute every
-analysis"). The code each run used is still in the history: every row names its commit (`git_commit`), and every
-run's meta file holds the hashes of the scripts it ran.
+`analysis_stage3.json` still rebuilds byte for byte from its rows on Python 3.11, the version the stages ran on
+(the commands are in `README.md`, "Recompute every analysis"; item 26 says what differs on later versions). The
+code each run used is still in the history: every row names its commit (`git_commit`), and every run's meta file
+holds the hashes of the scripts it ran.
 
 ## Fixed on Dec 13, 2026: the runner
 
@@ -71,6 +72,26 @@ after at least one paid request still gets its `cost_cap` row, as before, and co
 | 25 | `stage3.py write_once` | A calibration decision or an analysis could not be saved on a disk without hard links, after its runs were paid for. | One writer for both this and the trajectories (`write_text_once` in `src/loopy/eval/runlog.py`): where the disk cannot link, the file is created under its own name, only if that name is free. | `test_a_result_is_saved_even_where_the_disk_cannot_link` |
 
 Item 25 also moved the fallback of item 13 into that shared writer.
+
+## The fifth round: four fixed, four open
+
+Fixed on Dec 13, 2026:
+
+| # | Where | Finding | What changed | Test |
+|---|---|---|---|---|
+| 26 | `stage3.py verify-result` (item 9) | The new comparison asked for exact equality. From Python 3.12 on, the same rows give numbers that differ in their last digits, so a finished stage was reported as not finished there. | Numbers are compared to nine significant digits (`same_result`). Checked on Python 3.12: the three results on file differ from a rebuild by less than 1e-14 and pass. The documents now say that "byte for byte" holds on Python 3.11. | `test_the_same_result_on_a_newer_python_is_still_the_same_result` |
+| 27 | `stage3.py`, calibration (item 7) | A reply with no finish reason was counted as a reply that was not cut, which lowers the share the 20% rule is about. With no finish reason at all the check passed. | Only replies with a known finish reason are counted, and a calibration with none stops the stage. | `test_a_reply_without_a_finish_reason_is_not_counted_as_not_cut` |
+| 28 | `report/build/compute.py` (item 22) | A trajectory with an empty list of steps still passed as whole. | A trajectory must hold as many steps as its row counts, or it counts as missing. | Checked by hand: the recount with the private files still matches. |
+| 29 | `src/loopy/demo/pipeline.py`, `run_demo.py` | The student's run with the function did not get the configured limit on tool output, so it saw more than its run alone. | The same limit is passed to both. | `test_the_student_with_the_function_gets_the_same_output_limit_as_alone` |
+
+Open:
+
+| # | Where | Finding | Effect on the results on file |
+|---|---|---|---|
+| 30 | `run_stage3.sh` | Two launchers started on the same results folder at the same time can both run the same task. One then fails to save its trajectory, and that request was paid twice. There is no lock on the folder. | Each stage was run by one launcher. To do before a new run: a lock on the results folder. |
+| 31 | `build_skills.py`, `build_coach_checked.py`, `teach.py` (item 15) | A restart takes up a cut-off reply at the limit it had reached, but counts its tries at the ceiling from zero again. A build interrupted there can make up to five requests at the ceiling instead of three. | No build on file was interrupted inside a cut-off reply. |
+| 32 | `experiments/demo/run_demo.py` | A model on an endpoint that is neither OpenAI nor Nebius is charged to the Nebius budget, so a spending stop set for that other provider would not apply. | The demo's config has only Nebius and OpenAI models. |
+| 33 | `experiments/demo/run_demo.py` | When the check of a new function needs a person (a judged check with no judge), the candidate function and the state it left are not saved for that person. | The demo harness has not been run against the real app (see `experiments/demo/README.md`). |
 
 ## Fixed on Dec 13, 2026: outside the runner
 

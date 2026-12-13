@@ -377,3 +377,37 @@ def test_a_ping_is_sent_only_if_its_dearest_reply_fits_under_the_stop(tmp_path, 
     ledger_add(g3.LEDGER, "openai.com", 0.10, "stage3")  # 10 cents under: the dearest ping would pass it
     with _pytest.raises(CostCapReached):
         g3.ping_budget(sol, config).check()
+
+
+def test_the_same_result_on_a_newer_python_is_still_the_same_result():
+    """From Python 3.12 on the same rows give floats that differ in their last digits. Checked on 3.12: below 1e-14."""
+    on_file = {"share": 0.5163934426229508, "n": 63, "label": "UNDECIDED", "interval": [0.41, 0.62], "none": None}
+    assert g3.same_result(on_file, {**on_file, "share": 0.5163934426229508 + 2.3e-15})
+    assert g3.same_result(on_file, {**on_file, "interval": [0.41 + 1e-15, 0.62]})
+    assert not g3.same_result(on_file, {**on_file, "share": 62 / 122})  # one outcome fewer: 0.508, not 0.516
+    assert not g3.same_result(on_file, {**on_file, "n": 62})
+    assert not g3.same_result(on_file, {**on_file, "label": "CATCHES UP"})
+    assert not g3.same_result(on_file, {**on_file, "interval": [0.41]})
+    assert not g3.same_result(on_file, {key: value for key, value in on_file.items() if key != "none"})
+    assert not g3.same_result({"flag": True}, {"flag": 1}) and not g3.same_result({"n": None}, {"n": 0})
+
+
+def test_a_reply_without_a_finish_reason_is_not_counted_as_not_cut(tmp_path, monkeypatch):
+    import json as _json
+    monkeypatch.setattr(g3, "RUN_DIR", tmp_path)
+    monkeypatch.setattr(g3, "LEDGER", tmp_path / "ledger.jsonl")
+    config = {"ledger_caps_usd": {"openai.com": 90.0},
+              "models": {T: {"role": "cloud", "name": T, "base_url": "https://api.openai.com/v1"}}}
+    (tmp_path / "raw_large").mkdir()
+    own = [run("cloud_alone", T, f"a_{v}", True, cost=0.01) for v in (1, 2, 3)]
+
+    def write(steps):
+        for v in (1, 2, 3):
+            (tmp_path / "raw_large" / f"cloud_alone__{T}__a_{v}__r1.json").write_text(_json.dumps({"steps": steps}))
+
+    write([{"finish_reason": "length"}] + [{"finish_reason": "stop"}] * 3 + [{"finish_reason": None}] * 2)
+    problems, facts = g3.projection(own, config, SCEN)  # 1 of the 4 known: 25%, not 1 of 6
+    assert facts["replies_cut_by_the_output_limit"] == 0.25 and facts["replies_without_a_finish_reason"] == 6
+    assert any("cut by the output limit" in p for p in problems)
+    write([{"finish_reason": None}] * 4)
+    assert any("cannot be checked" in p for p in g3.projection(own, config, SCEN)[0])  # nothing known: no pass

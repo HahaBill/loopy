@@ -172,6 +172,9 @@ def validate(make_env: MakeEnv, task: DemoTask, workflow: CompiledWorkflow, toda
 
 
 def use_function(make_env: MakeEnv, student: ChatModel, task: DemoTask, workflow: CompiledWorkflow, today: date, *,
-                 judge: ChatModel | None = None, budget: Budget | None = None, max_steps: int = 50) -> RunResult:
+                 judge: ChatModel | None = None, budget: Budget | None = None, max_steps: int = 50,
+                 output_char_limit: int = 8000) -> RunResult:
+    """The student's run with the function. Same limits as its run alone, so the two can be compared."""
     return run_once(make_env, student, task, today, arm="function", guidance=workflow.guidance(),
-                    preload_code=workflow.source, judge=judge, budget=budget, max_steps=max_steps)
+                    preload_code=workflow.source, judge=judge, budget=budget, max_steps=max_steps,
+                    output_char_limit=output_char_limit)
