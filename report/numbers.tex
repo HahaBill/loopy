@@ -1,0 +1,588 @@
+% Written by report/build/compute.py from the committed result rows. Do not edit by hand.
+
+% ---- scale and spend
+\newcommand{\nRunsAll}{2{,}751}  % scored AppWorld runs, pilots included
+\newcommand{\nRunsPilots}{84}
+\newcommand{\nRunsStageOne}{993}
+\newcommand{\nRunsPartA}{319}
+\newcommand{\nRunsPartB}{138}
+\newcommand{\nRunsStageThree}{442}
+\newcommand{\nRunsStageThreeB}{385}
+\newcommand{\nRunsStageThreeC}{390}
+\newcommand{\nRunsMain}{2{,}667}
+\newcommand{\nBuildsAll}{615}  % teacher build rows (notes and functions)
+\newcommand{\SpendAll}{\$140.04}  % the spend ledger of record, list prices
+\newcommand{\SpendNebius}{\$123.88}
+\newcommand{\SpendOpenAI}{\$16.16}
+
+% ---- teachers alone, 69 tasks of the 23 scenarios
+\newcommand{\GlmAlone}{65}
+\newcommand{\SolAlone}{68}
+\newcommand{\TasksA}{69}
+\newcommand{\GlmAloneCost}{\$0.022}
+\newcommand{\SolAloneCost}{\$0.155}
+\newcommand{\SolAloneBilled}{\$0.035}  % at OpenAI's cached-input price
+\newcommand{\SolCachedShare}{87\%}
+\newcommand{\SolOverGlmList}{7.0}
+\newcommand{\DsOverGlmList}{2.0}
+\newcommand{\QwOverGlmList}{4.2}
+\newcommand{\SolOverGlmBilled}{1.6}
+\newcommand{\GlmAloneSteps}{13}
+\newcommand{\SolAloneSteps}{10}
+\newcommand{\DsAlone}{64}
+\newcommand{\DsAloneCost}{\$0.045}
+\newcommand{\DsAloneVone}{20}
+\newcommand{\QwAlone}{61}
+\newcommand{\QwAloneCost}{\$0.092}
+\newcommand{\QwAloneVone}{20}
+\newcommand{\QwAloneBilled}{\$0.037}  % at Nebius's cached-input price
+\newcommand{\QwCachedShare}{89\%}
+\newcommand{\TeacherCostMin}{\$0.022}
+\newcommand{\TeacherCostMax}{\$0.155}
+\newcommand{\TeacherAloneMin}{61}
+\newcommand{\TeacherAloneMax}{68}
+
+% ---- strength: passed alone, version 1 of the 23 scenarios
+\newcommand{\AloneGptOss}{1}
+\newcommand{\AlonePctGptOss}{4\%}
+\newcommand{\AloneGemma}{5}
+\newcommand{\AlonePctGemma}{22\%}
+\newcommand{\AloneMinimax}{5}
+\newcommand{\AlonePctMinimax}{22\%}
+\newcommand{\AloneNemotron}{13}
+\newcommand{\AlonePctNemotron}{57\%}
+\newcommand{\AloneQwenBig}{13}
+\newcommand{\AlonePctQwenBig}{57\%}
+\newcommand{\AloneDeepseek}{21}
+\newcommand{\AlonePctDeepseek}{91\%}
+\newcommand{\AloneQwenSmall}{21}
+\newcommand{\AlonePctQwenSmall}{91\%}
+
+% ---- stage 1: 30 scenarios, note-eligible units
+\newcommand{\SoneLowN}{126}
+\newcommand{\SoneLowNote}{34}  % checked note, weak tier
+\newcommand{\SoneLowNotePct}{27\%}
+\newcommand{\SoneLowNoteCI}{[18\%, 37\%]}
+\newcommand{\SoneLowFn}{87}  % function, weak tier
+\newcommand{\SoneLowFnPct}{69\%}
+\newcommand{\SoneLowFnCI}{[52\%, 84\%]}
+\newcommand{\SoneLowCtrl}{14}  % generic note, weak tier
+\newcommand{\SoneLowCtrlPct}{11\%}
+\newcommand{\SoneLowCtrlCI}{[6\%, 17\%]}
+\newcommand{\SoneUpN}{5}
+\newcommand{\SoneUpNote}{5}
+\newcommand{\SoneUpFn}{3}
+\newcommand{\SoneD}{0.73}
+\newcommand{\SoneDCI}{[0.63, 0.82]}
+\newcommand{\SoneDnet}{0.44}
+\newcommand{\SoneDnetCI}{[\ensuremath{-}0.18, 0.85]}
+\newcommand{\SoneLabel}{\textsc{inconclusive}}
+\newcommand{\FnBuilt}{23}
+\newcommand{\FnAttempted}{26}
+\newcommand{\FnSkipped}{4}
+\newcommand{\FnFailedBuild}{3}
+\newcommand{\FnBuildCost}{\$1.73}
+\newcommand{\NoteWeakAttempted}{67}
+\newcommand{\NoteWeakBuilt}{38}
+\newcommand{\NoteGptOssAttempted}{25}
+\newcommand{\NoteGptOssBuilt}{6}
+\newcommand{\NoteMidAttempted}{20}
+\newcommand{\NoteMidBuilt}{19}
+
+% ---- part A: 23 scenarios, GLM-5.3-Flash as the teacher
+\newcommand{\WeakN}{108}
+\newcommand{\WeakNote}{27}  % checked note, weak
+\newcommand{\WeakNotePct}{25\%}
+\newcommand{\WeakNoteCI}{[15\%, 37\%]}
+\newcommand{\WeakFn}{87}  % function, weak
+\newcommand{\WeakFnPct}{81\%}
+\newcommand{\WeakFnCI}{[68\%, 92\%]}
+\newcommand{\WeakCtrl}{12}  % generic note, weak
+\newcommand{\WeakCtrlPct}{11\%}
+\newcommand{\WeakCtrlCI}{[6\%, 17\%]}
+\newcommand{\MidN}{26}
+\newcommand{\MidNote}{18}  % checked note, middle
+\newcommand{\MidNotePct}{69\%}
+\newcommand{\MidNoteCI}{[44\%, 95\%]}
+\newcommand{\MidFn}{22}  % function, middle
+\newcommand{\MidFnPct}{85\%}
+\newcommand{\MidFnCI}{[64\%, 100\%]}
+\newcommand{\MidCtrl}{5}  % generic note, middle
+\newcommand{\MidCtrlPct}{19\%}
+\newcommand{\MidCtrlCI}{[6\%, 35\%]}
+\newcommand{\GapWeak}{56}  % function minus note, percentage points
+\newcommand{\GapMid}{15}  % function minus note, percentage points
+\newcommand{\WeakNoNote}{45}  % weak units whose scenario has no built note
+\newcommand{\SoneLowFnPctOne}{69.0\%}
+\newcommand{\DA}{0.44}
+\newcommand{\DACI}{[0.18, 0.69]}
+\newcommand{\DAnet}{0.36}
+\newcommand{\DAnetCI}{[0.13, 0.62]}
+\newcommand{\GapDiff}{\ensuremath{-}0.40}
+\newcommand{\GapDiffCI}{[\ensuremath{-}0.74, \ensuremath{-}0.10]}
+\newcommand{\Fdiff}{0.04}
+\newcommand{\FdiffCI}{[\ensuremath{-}0.14, 0.18]}
+\newcommand{\PartALabel}{\textsc{catches up}}
+\newcommand{\MinimaxFn}{30}  % MiniMax's failed tasks fixed by GLM's functions
+\newcommand{\MinimaxN}{34}
+\newcommand{\MidPassedAlone}{48}
+\newcommand{\MidBrokenFn}{5}
+\newcommand{\MidBrokenNote}{2}
+\newcommand{\MidWithNote}{12}
+\newcommand{\MidFnBreakEven}{1.5}
+\newcommand{\MidNoteNever}{10}
+\newcommand{\MidNoteRows}{13}
+\newcommand{\MidFnNever}{2}
+\newcommand{\MidFnRows}{24}
+\newcommand{\ScreenTasks}{12}
+
+% ---- part B: the function as text, three weak students
+\newcommand{\PbN}{63}
+\newcommand{\PbNote}{27}  % checked note
+\newcommand{\PbNotePct}{43\%}
+\newcommand{\PbNoteCI}{[30\%, 56\%]}
+\newcommand{\PbText}{40}  % the function's code as text
+\newcommand{\PbTextPct}{63\%}
+\newcommand{\PbTextCI}{[47\%, 80\%]}
+\newcommand{\PbFn}{48}  % the loaded function
+\newcommand{\PbFnPct}{76\%}
+\newcommand{\PbFnCI}{[62\%, 90\%]}
+\newcommand{\PbR}{0.62}
+\newcommand{\PbRCI}{[0.19, 1.18]}
+\newcommand{\PbAllN}{119}
+\newcommand{\PbAllFn}{96}  % loaded function, all units
+\newcommand{\PbAllFnPct}{81\%}
+\newcommand{\PbAllFnCI}{[69\%, 91\%]}
+\newcommand{\PbAllText}{67}  % text, all units
+\newcommand{\PbAllTextPct}{56\%}
+\newcommand{\PbAllTextCI}{[44\%, 69\%]}
+\newcommand{\PbFmT}{0.24}
+\newcommand{\PbFmTCI}{[0.09, 0.39]}
+\newcommand{\PbLevelOneN}{41}
+\newcommand{\PbLevelOneFn}{34}
+\newcommand{\PbLevelOneText}{34}
+\newcommand{\PbLevelOneFnPct}{83\%}
+\newcommand{\PbLevelOneTextPct}{83\%}
+\newcommand{\PbLevelTwoN}{33}
+\newcommand{\PbLevelTwoFn}{26}
+\newcommand{\PbLevelTwoText}{19}
+\newcommand{\PbLevelTwoFnPct}{79\%}
+\newcommand{\PbLevelTwoTextPct}{58\%}
+\newcommand{\PbLevelThreeN}{45}
+\newcommand{\PbLevelThreeFn}{36}
+\newcommand{\PbLevelThreeText}{14}
+\newcommand{\PbLevelThreeFnPct}{80\%}
+\newcommand{\PbLevelThreeTextPct}{31\%}
+\newcommand{\PbPasted}{6}
+\newcommand{\PbRuns}{138}
+
+% ---- stage 3: GPT-6.2 Sol against GLM-5.3-Flash, the same 122 units
+\newcommand{\TN}{122}
+\newcommand{\GlmNoteT}{37}  % glm note
+\newcommand{\GlmNoteTPct}{30\%}
+\newcommand{\GlmNoteTCI}{[22\%, 41\%]}
+\newcommand{\GlmFnT}{99}  % glm function
+\newcommand{\GlmFnTPct}{81\%}
+\newcommand{\GlmFnTCI}{[69\%, 92\%]}
+\newcommand{\GlmCtrlT}{15}  % glm control
+\newcommand{\GlmCtrlTPct}{12\%}
+\newcommand{\GlmCtrlTCI}{[8\%, 17\%]}
+\newcommand{\SolNoteT}{29}  % sol note
+\newcommand{\SolNoteTPct}{24\%}
+\newcommand{\SolNoteTCI}{[14\%, 35\%]}
+\newcommand{\SolFnT}{63}  % sol function
+\newcommand{\SolFnTPct}{52\%}
+\newcommand{\SolFnTCI}{[38\%, 65\%]}
+\newcommand{\SolCtrlT}{19}  % sol control
+\newcommand{\SolCtrlTPct}{16\%}
+\newcommand{\SolCtrlTCI}{[9\%, 24\%]}
+\newcommand{\NoteBoth}{22}
+\newcommand{\NoteOnlyGlm}{15}
+\newcommand{\NoteOnlySol}{7}
+\newcommand{\NoteNeither}{78}
+\newcommand{\NoteFlips}{22}
+\newcommand{\NoteDiff}{\ensuremath{-}7}  % Sol minus GLM, percentage points
+\newcommand{\NoteDiffCI}{[\ensuremath{-}12, \ensuremath{-}2]}
+\newcommand{\NoteMcNemar}{0.13}
+\newcommand{\FnBoth}{61}
+\newcommand{\FnOnlyGlm}{38}
+\newcommand{\FnOnlySol}{2}
+\newcommand{\FnNeither}{21}
+\newcommand{\FnFlips}{40}
+\newcommand{\FnDiff}{\ensuremath{-}30}  % Sol minus GLM, percentage points
+\newcommand{\FnDiffCI}{[\ensuremath{-}41, \ensuremath{-}18]}
+\newcommand{\FnMcNemar}{\ensuremath{1.5\times 10^{-9}}}
+\newcommand{\CtrlBoth}{6}
+\newcommand{\CtrlOnlyGlm}{9}
+\newcommand{\CtrlOnlySol}{13}
+\newcommand{\CtrlNeither}{94}
+\newcommand{\CtrlFlips}{22}
+\newcommand{\CtrlDiff}{3}  % Sol minus GLM, percentage points
+\newcommand{\CtrlDiffCI}{[\ensuremath{-}4, 10]}
+\newcommand{\CtrlMcNemar}{0.52}
+\newcommand{\TPassedAlone}{45}
+\newcommand{\GlmBrokeFn}{4}
+\newcommand{\SolBrokeFn}{12}
+\newcommand{\SolNotesBuilt}{33}
+\newcommand{\SolNotesAttempted}{68}
+\newcommand{\SolDA}{0.22}
+\newcommand{\SolDACI}{[\ensuremath{-}0.08, 0.50]}
+\newcommand{\SolDAnet}{0.39}
+\newcommand{\SolDAnetCI}{[0.09, 0.68]}
+\newcommand{\SolMidNote}{6}
+\newcommand{\SolMidN}{14}
+\newcommand{\SolWeakNote}{23}
+
+% ---- errors in the function runs (four students, 46 test tasks each)
+\newcommand{\GlmFnRuns}{184}
+\newcommand{\GlmFnPassed}{155}
+\newcommand{\GlmFnErr}{53}
+\newcommand{\GlmFnInside}{14}
+\newcommand{\GlmFnOutside}{39}
+\newcommand{\SolFnRuns}{184}
+\newcommand{\SolFnPassed}{109}
+\newcommand{\SolFnErr}{104}
+\newcommand{\SolFnInside}{13}
+\newcommand{\SolFnOutside}{91}
+\newcommand{\GlmFnSteps}{2}
+\newcommand{\SolFnSteps}{10}
+\newcommand{\GlmFnMaxSteps}{3}
+\newcommand{\SolFnMaxSteps}{12}
+\newcommand{\GlmStepOne}{150}
+\newcommand{\GlmStepOnePassed}{128}
+\newcommand{\GlmNeverCalled}{7}
+
+% ---- dollars, seconds and steps per run: four students, test tasks of the 23 scenarios
+\newcommand{\RunCostGlmAlone}{\$0.037}
+\newcommand{\RunSecGlmAlone}{43}
+\newcommand{\RunCostGlmNote}{\$0.036}
+\newcommand{\RunSecGlmNote}{43}
+\newcommand{\RunCostSolNote}{\$0.044}
+\newcommand{\RunSecSolNote}{77}
+\newcommand{\RunCostGlmFn}{\$0.009}
+\newcommand{\RunSecGlmFn}{11}
+\newcommand{\RunCostSolFn}{\$0.027}
+\newcommand{\RunSecSolFn}{39}
+\newcommand{\RunCostGlmCtrl}{\$0.038}
+\newcommand{\RunSecGlmCtrl}{44}
+\newcommand{\RunCostSolCtrl}{\$0.040}
+\newcommand{\RunSecSolCtrl}{60}
+\newcommand{\RunCostDsFn}{\$0.024}
+\newcommand{\RunCostDsNote}{\$0.034}
+\newcommand{\RunCostQwFn}{\$0.017}
+\newcommand{\RunCostQwNote}{\$0.031}
+\newcommand{\RunSecTeacherGlm}{66}
+\newcommand{\RunSecTeacherSol}{27}
+\newcommand{\RunCostTeacherGlm}{\$0.023}
+\newcommand{\RunCostTeacherSol}{\$0.162}
+
+% ---- cost relative to renting with 95% intervals (scenario bootstrap; after the data)
+\newcommand{\RelGlmListFnOneCI}{[1.87, 3.88]}
+\newcommand{\RelGlmListFnTenCI}{[0.55, 1.04]}
+\newcommand{\RelGlmListFnThirtyCI}{[0.40, 0.91]}
+\newcommand{\RelGlmListNoteOneCI}{[4.23, 6.19]}
+\newcommand{\RelGlmListNoteTenCI}{[1.64, 2.57]}
+\newcommand{\RelGlmListNoteThirtyCI}{[1.43, 2.34]}
+\newcommand{\RelSolListFnOneCI}{[0.69, 0.99]}
+\newcommand{\RelSolListFnTenCI}{[0.49, 0.81]}
+\newcommand{\RelSolListFnThirtyCI}{[0.47, 0.80]}
+\newcommand{\RelSolListNoteOneCI}{[1.40, 2.01]}
+\newcommand{\RelSolListNoteTenCI}{[0.87, 1.14]}
+\newcommand{\RelSolListNoteThirtyCI}{[0.83, 1.07]}
+\newcommand{\RelSolBilledFnOneCI}{[1.65, 2.30]}
+\newcommand{\RelSolBilledFnTenCI}{[0.96, 1.58]}
+\newcommand{\RelSolBilledFnThirtyCI}{[0.90, 1.53]}
+\newcommand{\RelSolBilledNoteOneCI}{[3.69, 4.97]}
+\newcommand{\RelSolBilledNoteTenCI}{[1.29, 1.95]}
+\newcommand{\RelSolBilledNoteThirtyCI}{[1.10, 1.75]}
+\newcommand{\RelDsListFnOneCI}{[0.94, 2.27]}
+\newcommand{\RelDsListFnTenCI}{[0.51, 1.22]}
+\newcommand{\RelDsListFnThirtyCI}{[0.47, 1.17]}
+\newcommand{\RelDsListNoteOneCI}{[2.26, 3.83]}
+\newcommand{\RelDsListNoteTenCI}{[1.22, 1.46]}
+\newcommand{\RelDsListNoteThirtyCI}{[1.12, 1.31]}
+\newcommand{\RelQwListFnOneCI}{[1.71, 2.81]}
+\newcommand{\RelQwListFnTenCI}{[0.57, 0.91]}
+\newcommand{\RelQwListFnThirtyCI}{[0.46, 0.79]}
+\newcommand{\RelQwListNoteOneCI}{[1.69, 2.68]}
+\newcommand{\RelQwListNoteTenCI}{[0.86, 1.12]}
+\newcommand{\RelQwListNoteThirtyCI}{[0.78, 1.03]}
+\newcommand{\RelQwBilledFnOneCI}{[3.94, 6.13]}
+\newcommand{\RelQwBilledFnTenCI}{[1.10, 1.45]}
+\newcommand{\RelQwBilledFnThirtyCI}{[0.82, 1.19]}
+\newcommand{\RelQwBilledNoteOneCI}{[3.22, 5.28]}
+\newcommand{\RelQwBilledNoteTenCI}{[1.21, 1.57]}
+\newcommand{\RelQwBilledNoteThirtyCI}{[1.03, 1.34]}
+
+% ---- the students' own forecast of failure (after the data)
+\newcommand{\ForecastAUROC}{0.51}
+\newcommand{\ForecastCI}{[0.43, 0.59]}
+\newcommand{\ForecastRuns}{483}
+\newcommand{\ForecastAUROCMin}{0.43}
+\newcommand{\ForecastAUROCMax}{0.67}
+\newcommand{\ForecastGptOss}{8\%}
+\newcommand{\FailGptOss}{94\%}
+\newcommand{\ForecastGemma}{22\%}
+\newcommand{\FailGemma}{86\%}
+
+% ---- teacher comparison with scenarios as the unit (after the data)
+\newcommand{\NoteScenGlm}{7}
+\newcommand{\NoteScenSol}{1}
+\newcommand{\NoteScenTied}{15}
+\newcommand{\NoteSignP}{0.07}
+\newcommand{\FnScenGlm}{15}
+\newcommand{\FnScenSol}{1}
+\newcommand{\FnScenTied}{7}
+\newcommand{\FnSignP}{\ensuremath{5.2\times 10^{-4}}}
+\newcommand{\CtrlScenGlm}{4}
+\newcommand{\CtrlScenSol}{8}
+\newcommand{\CtrlScenTied}{11}
+\newcommand{\CtrlSignP}{0.39}
+
+% ---- all four teachers on the same 122 units (stages 3, 3b, 3c; pairwise comparisons after the data)
+\newcommand{\DsNoteT}{26}  % deepseek note, of the 122 units
+\newcommand{\DsNoteTPct}{21\%}
+\newcommand{\DsNoteTCI}{[13\%, 30\%]}
+\newcommand{\DsFnT}{74}  % deepseek function, of the 122 units
+\newcommand{\DsFnTPct}{61\%}
+\newcommand{\DsFnTCI}{[45\%, 76\%]}
+\newcommand{\DsCtrlT}{17}  % deepseek control, of the 122 units
+\newcommand{\DsCtrlTPct}{14\%}
+\newcommand{\DsCtrlTCI}{[8\%, 21\%]}
+\newcommand{\DsTaught}{108}  % units in scenarios whose version 1 the teacher passed
+\newcommand{\DsUntaught}{14}
+\newcommand{\DsFnOwnPct}{69\%}  % on the units it could teach
+\newcommand{\DsNoteOwnPct}{24\%}
+\newcommand{\DsFnBuilt}{18}
+\newcommand{\DsNotesBuilt}{32}
+\newcommand{\DsNotesAttempted}{59}
+\newcommand{\DsDA}{0.30}
+\newcommand{\DsDACI}{[\ensuremath{-}0.06, 0.61]}
+\newcommand{\DsDAnet}{0.31}
+\newcommand{\DsDAnetCI}{[\ensuremath{-}0.15, 0.75]}
+\newcommand{\DsBrokeFn}{6}
+\newcommand{\DsWithFn}{29}
+\newcommand{\QwNoteT}{38}  % qwen note, of the 122 units
+\newcommand{\QwNoteTPct}{31\%}
+\newcommand{\QwNoteTCI}{[22\%, 41\%]}
+\newcommand{\QwFnT}{72}  % qwen function, of the 122 units
+\newcommand{\QwFnTPct}{59\%}
+\newcommand{\QwFnTCI}{[43\%, 74\%]}
+\newcommand{\QwCtrlT}{18}  % qwen control, of the 122 units
+\newcommand{\QwCtrlTPct}{15\%}
+\newcommand{\QwCtrlTCI}{[8\%, 22\%]}
+\newcommand{\QwTaught}{109}  % units in scenarios whose version 1 the teacher passed
+\newcommand{\QwUntaught}{13}
+\newcommand{\QwFnOwnPct}{66\%}  % on the units it could teach
+\newcommand{\QwNoteOwnPct}{35\%}
+\newcommand{\QwFnBuilt}{18}
+\newcommand{\QwNotesBuilt}{34}
+\newcommand{\QwNotesAttempted}{61}
+\newcommand{\QwDA}{0.17}
+\newcommand{\QwDACI}{[\ensuremath{-}0.18, 0.47]}
+\newcommand{\QwDAnet}{0.12}
+\newcommand{\QwDAnetCI}{[\ensuremath{-}0.36, 0.49]}
+\newcommand{\QwBrokeFn}{5}
+\newcommand{\QwWithFn}{32}
+\newcommand{\SolWithFn}{45}
+\newcommand{\FnDiffGlmDs}{\ensuremath{-}20}  % deepseek minus glm, function, percentage points
+\newcommand{\FnDiffGlmDsCI}{[\ensuremath{-}35, \ensuremath{-}7]}
+\newcommand{\FnOnlyGlmDsFirst}{29}
+\newcommand{\FnOnlyGlmDsSecond}{4}
+\newcommand{\FnMcNemarGlmDs}{\ensuremath{1.1\times 10^{-5}}}
+\newcommand{\NoteDiffGlmDs}{\ensuremath{-}9}  % deepseek minus glm, note, percentage points
+\newcommand{\NoteDiffGlmDsCI}{[\ensuremath{-}19, 1]}
+\newcommand{\NoteOnlyGlmDsFirst}{20}
+\newcommand{\NoteOnlyGlmDsSecond}{9}
+\newcommand{\NoteMcNemarGlmDs}{0.06}
+\newcommand{\FnDiffGlmQw}{\ensuremath{-}22}  % qwen minus glm, function, percentage points
+\newcommand{\FnDiffGlmQwCI}{[\ensuremath{-}39, \ensuremath{-}6]}
+\newcommand{\FnOnlyGlmQwFirst}{37}
+\newcommand{\FnOnlyGlmQwSecond}{10}
+\newcommand{\FnMcNemarGlmQw}{\ensuremath{9.8\times 10^{-5}}}
+\newcommand{\NoteDiffGlmQw}{1}  % qwen minus glm, note, percentage points
+\newcommand{\NoteDiffGlmQwCI}{[\ensuremath{-}6, 8]}
+\newcommand{\NoteOnlyGlmQwFirst}{13}
+\newcommand{\NoteOnlyGlmQwSecond}{14}
+\newcommand{\NoteMcNemarGlmQw}{1.00}
+\newcommand{\FnDiffDsSol}{\ensuremath{-}9}  % sol minus deepseek, function, percentage points
+\newcommand{\FnDiffDsSolCI}{[\ensuremath{-}24, 6]}
+\newcommand{\FnOnlyDsSolFirst}{25}
+\newcommand{\FnOnlyDsSolSecond}{14}
+\newcommand{\FnMcNemarDsSol}{0.11}
+\newcommand{\NoteDiffDsSol}{2}  % sol minus deepseek, note, percentage points
+\newcommand{\NoteDiffDsSolCI}{[\ensuremath{-}8, 13]}
+\newcommand{\NoteOnlyDsSolFirst}{11}
+\newcommand{\NoteOnlyDsSolSecond}{14}
+\newcommand{\NoteMcNemarDsSol}{0.69}
+\newcommand{\FnDiffQwSol}{\ensuremath{-}7}  % sol minus qwen, function, percentage points
+\newcommand{\FnDiffQwSolCI}{[\ensuremath{-}20, 6]}
+\newcommand{\FnOnlyQwSolFirst}{23}
+\newcommand{\FnOnlyQwSolSecond}{14}
+\newcommand{\FnMcNemarQwSol}{0.19}
+\newcommand{\NoteDiffQwSol}{\ensuremath{-}7}  % sol minus qwen, note, percentage points
+\newcommand{\NoteDiffQwSolCI}{[\ensuremath{-}16, 1]}
+\newcommand{\NoteOnlyQwSolFirst}{18}
+\newcommand{\NoteOnlyQwSolSecond}{9}
+\newcommand{\NoteMcNemarQwSol}{0.12}
+\newcommand{\FnDiffDsQw}{\ensuremath{-}2}  % qwen minus deepseek, function, percentage points
+\newcommand{\FnDiffDsQwCI}{[\ensuremath{-}16, 14]}
+\newcommand{\FnOnlyDsQwFirst}{18}
+\newcommand{\FnOnlyDsQwSecond}{16}
+\newcommand{\FnMcNemarDsQw}{0.86}
+\newcommand{\NoteDiffDsQw}{10}  % qwen minus deepseek, note, percentage points
+\newcommand{\NoteDiffDsQwCI}{[\ensuremath{-}1, 20]}
+\newcommand{\NoteOnlyDsQwFirst}{8}
+\newcommand{\NoteOnlyDsQwSecond}{20}
+\newcommand{\NoteMcNemarDsQw}{0.04}
+\newcommand{\FnMinPct}{52\%}  % lowest function fix rate among the four teachers
+\newcommand{\FnMaxPct}{81\%}
+\newcommand{\NoteMinPct}{21\%}  % lowest note fix rate among the four teachers
+\newcommand{\NoteMaxPct}{31\%}
+\newcommand{\CtrlMinPct}{12\%}  % lowest control fix rate among the four teachers
+\newcommand{\CtrlMaxPct}{17\%}
+\newcommand{\FnOtherMin}{63}
+\newcommand{\FnOtherMax}{74}
+\newcommand{\CtrlFlipsMin}{14}  % units whose outcome changed between two runs of the same generic note
+\newcommand{\CtrlFlipsMax}{24}
+\newcommand{\SharedScen}{15}  % scenarios where all four teachers built a function
+\newcommand{\GlmSharedPassed}{106}
+\newcommand{\GlmSharedErr}{28}
+\newcommand{\GlmSharedQuick}{87}
+\newcommand{\GlmSharedSteps}{2}
+\newcommand{\DsSharedPassed}{92}
+\newcommand{\DsSharedErr}{48}
+\newcommand{\DsSharedQuick}{63}
+\newcommand{\DsSharedSteps}{3}
+\newcommand{\QwSharedPassed}{96}
+\newcommand{\QwSharedErr}{41}
+\newcommand{\QwSharedQuick}{73}
+\newcommand{\QwSharedSteps}{2}
+\newcommand{\SolSharedPassed}{80}
+\newcommand{\SolSharedErr}{56}
+\newcommand{\SolSharedQuick}{54}
+\newcommand{\SolSharedSteps}{5.5}
+\newcommand{\SharedRuns}{120}
+
+% ---- more splits
+\newcommand{\MidLevelThreeN}{12}
+\newcommand{\MidLevelThreeFn}{12}
+\newcommand{\MidLevelThreeNote}{8}
+\newcommand{\PbTmN}{0.21}
+\newcommand{\PbTmNCI}{[0.06, 0.36]}
+\newcommand{\PbFmTPrimary}{0.13}
+\newcommand{\PbFmTPrimaryCI}{[\ensuremath{-}0.04, 0.31]}
+\newcommand{\WeakPassedAlone}{19}
+\newcommand{\WeakBrokenFn}{2}
+\newcommand{\WeakWithNote}{5}
+\newcommand{\WeakBrokenNote}{2}
+\newcommand{\SavedSolListNoteMid}{45\%}
+\newcommand{\PairsSolListMid}{7}
+\newcommand{\CheaperSolListMid}{71\%}
+\newcommand{\SolNotesFailed}{35}
+
+% ---- the cost question: share of student-scenarios where the note is cheaper over 10 uses
+\newcommand{\CheaperGlmList}{9.8\%}
+\newcommand{\CheaperGlmListCI}{[3.4\%, 17.2\%]}
+\newcommand{\RelGlmListFnOne}{2.84}  % function cost over renting cost
+\newcommand{\RelGlmListNoteOne}{5.03}  % note cost over renting cost
+\newcommand{\RelGlmListFnTen}{0.79}  % function cost over renting cost
+\newcommand{\RelGlmListNoteTen}{1.99}  % note cost over renting cost
+\newcommand{\RelGlmListFnThirty}{0.64}  % function cost over renting cost
+\newcommand{\RelGlmListNoteThirty}{1.77}  % note cost over renting cost
+\newcommand{\PairsGlmList}{61}
+\newcommand{\SavedGlmListFn}{21\%}
+\newcommand{\SavedGlmListNote}{\ensuremath{-}99\%}
+\newcommand{\SavedGlmListFnOne}{\ensuremath{-}184\%}
+\newcommand{\SavedGlmListFnThirty}{36\%}
+\newcommand{\PayBackGlmListFn}{44}
+\newcommand{\PayBackGlmListNote}{9}
+\newcommand{\BreakEvenGlmListFn}{1.8}
+\newcommand{\BreakEvenGlmListNote}{6.4}
+\newcommand{\CheaperSolList}{33.8\%}
+\newcommand{\CheaperSolListCI}{[23.3\%, 44.9\%]}
+\newcommand{\RelSolListFnOne}{0.82}  % function cost over renting cost
+\newcommand{\RelSolListNoteOne}{1.67}  % note cost over renting cost
+\newcommand{\RelSolListFnTen}{0.65}  % function cost over renting cost
+\newcommand{\RelSolListNoteTen}{0.99}  % note cost over renting cost
+\newcommand{\RelSolListFnThirty}{0.64}  % function cost over renting cost
+\newcommand{\RelSolListNoteThirty}{0.93}  % note cost over renting cost
+\newcommand{\PairsSolList}{65}
+\newcommand{\SavedSolListFn}{35\%}
+\newcommand{\SavedSolListNote}{1\%}
+\newcommand{\SavedSolListFnOne}{18\%}
+\newcommand{\SavedSolListFnThirty}{36\%}
+\newcommand{\PayBackSolListFn}{40}
+\newcommand{\PayBackSolListNote}{21}
+\newcommand{\BreakEvenSolListFn}{0.3}
+\newcommand{\BreakEvenSolListNote}{0.8}
+\newcommand{\CheaperSolBilled}{32.3\%}
+\newcommand{\CheaperSolBilledCI}{[20.9\%, 44.1\%]}
+\newcommand{\RelSolBilledFnOne}{1.95}  % function cost over renting cost
+\newcommand{\RelSolBilledNoteOne}{4.27}  % note cost over renting cost
+\newcommand{\RelSolBilledFnTen}{1.24}  % function cost over renting cost
+\newcommand{\RelSolBilledNoteTen}{1.55}  % note cost over renting cost
+\newcommand{\RelSolBilledFnThirty}{1.19}  % function cost over renting cost
+\newcommand{\RelSolBilledNoteThirty}{1.35}  % note cost over renting cost
+\newcommand{\PairsSolBilled}{65}
+\newcommand{\SavedSolBilledFn}{\ensuremath{-}24\%}
+\newcommand{\SavedSolBilledNote}{\ensuremath{-}55\%}
+\newcommand{\SavedSolBilledFnOne}{\ensuremath{-}95\%}
+\newcommand{\SavedSolBilledFnThirty}{\ensuremath{-}19\%}
+\newcommand{\PayBackSolBilledFn}{36}
+\newcommand{\PayBackSolBilledNote}{15}
+\newcommand{\BreakEvenSolBilledFn}{1.1}
+\newcommand{\BreakEvenSolBilledNote}{3.6}
+\newcommand{\CheaperDsList}{24.1\%}
+\newcommand{\CheaperDsListCI}{[11.8\%, 37.7\%]}
+\newcommand{\RelDsListFnOne}{1.47}  % function cost over renting cost
+\newcommand{\RelDsListNoteOne}{2.79}  % note cost over renting cost
+\newcommand{\RelDsListFnTen}{0.90}  % function cost over renting cost
+\newcommand{\RelDsListNoteTen}{1.31}  % note cost over renting cost
+\newcommand{\RelDsListFnThirty}{0.86}  % function cost over renting cost
+\newcommand{\RelDsListNoteThirty}{1.20}  % note cost over renting cost
+\newcommand{\PairsDsList}{58}
+\newcommand{\SavedDsListFn}{10\%}
+\newcommand{\SavedDsListNote}{\ensuremath{-}31\%}
+\newcommand{\SavedDsListFnOne}{\ensuremath{-}47\%}
+\newcommand{\SavedDsListFnThirty}{14\%}
+\newcommand{\PayBackDsListFn}{36}
+\newcommand{\PayBackDsListNote}{9}
+\newcommand{\BreakEvenDsListFn}{0.4}
+\newcommand{\BreakEvenDsListNote}{4.6}
+\newcommand{\CheaperQwList}{37.9\%}
+\newcommand{\CheaperQwListCI}{[32.7\%, 43.9\%]}
+\newcommand{\RelQwListFnOne}{2.15}  % function cost over renting cost
+\newcommand{\RelQwListNoteOne}{2.05}  % note cost over renting cost
+\newcommand{\RelQwListFnTen}{0.73}  % function cost over renting cost
+\newcommand{\RelQwListNoteTen}{1.00}  % note cost over renting cost
+\newcommand{\RelQwListFnThirty}{0.62}  % function cost over renting cost
+\newcommand{\RelQwListNoteThirty}{0.92}  % note cost over renting cost
+\newcommand{\PairsQwList}{58}
+\newcommand{\SavedQwListFn}{27\%}
+\newcommand{\SavedQwListNote}{0\%}
+\newcommand{\SavedQwListFnOne}{\ensuremath{-}115\%}
+\newcommand{\SavedQwListFnThirty}{38\%}
+\newcommand{\PayBackQwListFn}{41}
+\newcommand{\PayBackQwListNote}{21}
+\newcommand{\BreakEvenQwListFn}{2.5}
+\newcommand{\BreakEvenQwListNote}{1.5}
+\newcommand{\CheaperQwBilled}{36.2\%}
+\newcommand{\CheaperQwBilledCI}{[30.4\%, 42.4\%]}
+\newcommand{\RelQwBilledFnOne}{4.89}  % function cost over renting cost
+\newcommand{\RelQwBilledNoteOne}{3.97}  % note cost over renting cost
+\newcommand{\RelQwBilledFnTen}{1.28}  % function cost over renting cost
+\newcommand{\RelQwBilledNoteTen}{1.39}  % note cost over renting cost
+\newcommand{\RelQwBilledFnThirty}{1.01}  % function cost over renting cost
+\newcommand{\RelQwBilledNoteThirty}{1.19}  % note cost over renting cost
+\newcommand{\PairsQwBilled}{58}
+\newcommand{\SavedQwBilledFn}{\ensuremath{-}28\%}
+\newcommand{\SavedQwBilledNote}{\ensuremath{-}39\%}
+\newcommand{\SavedQwBilledFnOne}{\ensuremath{-}389\%}
+\newcommand{\SavedQwBilledFnThirty}{\ensuremath{-}1\%}
+\newcommand{\PayBackQwBilledFn}{37}
+\newcommand{\PayBackQwBilledNote}{17}
+\newcommand{\BreakEvenQwBilledFn}{5.5}
+\newcommand{\BreakEvenQwBilledNote}{5.4}
+\newcommand{\CheaperMin}{10\%}  % note cheaper than the function over 10 uses: lowest share among teachers
+\newcommand{\CheaperMax}{38\%}

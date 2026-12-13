@@ -1,0 +1,56 @@
+% Figure 1: how Loopy builds and tests help. Drawn in TikZ so it uses the paper's own fonts.
+% Colors match the data figures (report/build/paperstyle.py): function blue, note vermillion, controls gray.
+% Boxes in a column are stacked with `below=... of`, so a longer text pushes the next box down instead of overlapping.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    node distance=5pt,
+    card/.style={draw=#1, rounded corners=2.5pt, line width=0.7pt, fill=white, align=left,
+                 inner xsep=4pt, inner ysep=3.5pt, anchor=north west},
+    card/.default=lineGray,
+    head/.style={font=\footnotesize\bfseries, text=inkSoft, anchor=south west, inner sep=0pt},
+    arr/.style={-{Stealth[length=4.2pt,width=3.4pt]}, line width=0.65pt, draw=inkSoft},
+  ]
+  % ---- column 1: version 1
+  \node[head] (h1) at (0, 0) {1. Version 1: help is built};
+  \node[card, text width=2.75cm] (sa) at (0, -0.18)
+    {\textbf{Student alone}\\fails version~1 \textcolor{failRed}{\ding{55}}};
+  \node[card, text width=2.75cm, below=10pt of sa.south west, anchor=north west] (ta)
+    {\textbf{Teacher alone}\\passes version~1 \textcolor{passGreen}{\ding{51}}};
+
+  % ---- column 2: the teacher builds help once
+  \node[head] (h2) at (3.85, 0) {2. The teacher builds each form of help once};
+  \node[card=noteRed, text width=5.95cm] (note) at (3.85, -0.18)
+    {\textbf{\textcolor{noteRed}{Checked note}}, at most 12 lines, written from both runs.
+     Kept only if the student then passes version~1 with it (up to 2 revisions).};
+  \node[card=fnBlue, text width=5.95cm, below=of note.south west, anchor=north west] (fn)
+    {\textbf{\textcolor{fnBlue}{Function}} \texttt{workflow(apis, ...)}, written from the teacher's run.
+     Kept only if it passes version~1 in a fresh copy of the apps (up to 2 repairs).
+     The student sees only its signature and docstring.};
+  \node[card, dashed, text width=5.95cm, below=of fn.south west, anchor=north west] (ctl)
+    {\textbf{\textcolor{inkSoft}{Control}}: a \emph{generic note} written without seeing any task.
+     \textbf{\textcolor{inkSoft}{Ablation}} (stage~2B): the function's code handed over \emph{as text}, not loaded.};
+
+  % ---- column 3: versions 2 and 3
+  \node[head] (h3) at (11.0, 0) {3. Versions 2 and 3: help is tested};
+  \node[card, text width=4.75cm] (test) at (11.0, -0.62)
+    {\textbf{Student with help} on each version 2 and~3 task it failed alone (a \emph{unit}).};
+  \node[card, text width=4.75cm, below=10pt of test.south west, anchor=north west] (check)
+    {\textbf{AppWorld's checker} reads the final app state: \emph{fixed} or not. A task the student passed
+     alone and failed with help counts as \emph{broken}.};
+
+  % ---- arrows
+  \draw[arr] (sa.east) -- ++(0.32,0) |- ([yshift=3pt]note.west);
+  \draw[arr] (ta.east) -- ++(0.52,0) |- ([yshift=-5pt]note.west);
+  \draw[arr] (ta.east) -- ++(0.52,0) |- (fn.west);
+  \coordinate (join) at ($(test.west)+(-0.42,0)$);
+  \draw[arr] (note.east) -| (join) -- (test.west);
+  \draw[line width=0.65pt, draw=inkSoft] (fn.east) -| (join);
+  \draw[line width=0.65pt, draw=inkSoft] (ctl.east) -| (join);
+  \draw[arr] (test.south) -- (check.north);
+
+  % ---- renting, the baseline every form is priced against
+  \coordinate (floor) at ($(ctl.south)+(0,-0.34)$);
+  \draw[arr, dashed] (ta.south) -- (ta.south |- floor) -- node[below=2pt, font=\scriptsize, text=inkSoft]
+    {renting: the teacher does every use, and each form of help is priced against it over $N$ uses}
+    (check.south |- floor) -- (check.south);
+\end{tikzpicture}

@@ -1,14 +1,15 @@
 # Experiments
 
-Everything I ran for Loopy so far, in order. For each experiment the rules were written down and committed before it
-ran. Every command is a row in `LOG.md`, and the result files are in `results/`. Full trajectories, notes and functions
+Everything we ran for Loopy, in order. For each experiment the rules were written down before it ran (stage 3c's
+protocol was drafted before its run and committed with its results). Every command is a row in `LOG.md`, and the result files are in `results/`. Full trajectories, notes and functions
 stay out of git, because AppWorld asks that its task data not be republished.
 
 When a small model fails an AppWorld task, a teacher can write it a note, give it a working Python function to call,
 or do the task directly. We measure which form of help works for each student and how many repeats it takes to
-recover the cost of teaching. Stages 1 and 2 used GLM-5.3-Flash on Nebius with temperature 0. Stage 3 uses GPT-6.2
-Sol on OpenAI at its default temperature. Both teacher baselines used seed 123, a 50-step limit and one scored run
-per task.
+recover the cost of teaching. Stages 1 and 2 used GLM-5.3-Flash on Nebius with temperature 0 as the teacher. Stage 3
+used GPT-6.2 Sol on OpenAI at its default temperature, stage 3b DeepSeek-V4.1-Flash and stage 3c Qwen3.8-27B, both on
+Nebius with temperature 0. Every run used a 50-step limit and one scored run per task, and every model except Sol
+used seed 123.
 
 | When | What | Runs | Result | Files |
 |---|---|---|---|---|
@@ -22,6 +23,8 @@ per task.
 | Nov 25 | Stage 2, part A: the two kept models through the stage 1 arms | 271 | their failed tasks: note 69%, function 85%, generic note 19%, against 25%, 81% and 11% for the weak models on the same scenarios. CATCHES UP | `experiments/stage2/PROTOCOL_PART_A.md`, `results/pilot/stage2a/analysis_part_a_2026-11-25.json` |
 | Dec 2 | Stage 3, OpenAI teacher alone on the 23 part A scenarios | 69 | Sol passed 68/69, GLM passed 65/69 on the same tasks. On versions 2 and 3 the counts were 45/46 and 42/46. | [Teacher comparison and costs](results/pilot/stage3/README.md) |
 | Dec 2 | Stage 3, four students with Sol’s teaching and a generic-note control | 372 scored student trials | Sol’s notes fixed 29/122 eligible failures and its functions fixed 63/122. At list prices, functions cost less than notes over ten uses in 43/65 eligible student–scenario pairs. | [Final report](results/pilot/stage3/FINAL_REPORT.md) · [Analysis](results/pilot/stage3/analysis_stage3.json) |
+| Dec 3 | Stage 3b: the same four students with DeepSeek-V4.1-Flash as the teacher (run by Harsh) | 385 | DeepSeek passed 64/69 alone and built 18 functions (it failed version 1 of 3 scenarios). Its functions fixed 74/122 of the same failures and its notes 26/122. FUNCTION IS THE BETTER BUY (the note cheaper in 24% of pairs over ten uses) | `experiments/stage3b/PROTOCOL.md`, [Final report](results/pilot/stage3b/FINAL_REPORT.md) · [Analysis](results/pilot/stage3b/analysis_stage3.json) |
+| Dec 5 | Stage 3c: the same four students with Qwen3.8-27B as the teacher (run by Harsh) | 390 | Qwen passed 61/69 alone and built 18 functions. Its functions fixed 72/122 and its notes 38/122. FUNCTION IS THE BETTER BUY (the note cheaper in 38% of pairs) | `experiments/stage3c/PROTOCOL.md`, [Final report](results/pilot/stage3c/FINAL_REPORT.md) · [Analysis](results/pilot/stage3c/analysis_stage3.json) |
 
 ## Stage 3 results
 
@@ -36,6 +39,24 @@ and the generic-note control. The GLM reference uses the same students, tasks an
 cached-input rate, direct Sol rental was the cheapest strategy in aggregate over ten uses.
 [Final report](results/pilot/stage3/FINAL_REPORT.md) · [Build records](results/pilot/stage3/teach.jsonl)
 
+## Stages 3b and 3c: two more teachers
+
+Stage 3b (designed by Alfredo on Dec 2, run by Harsh on Dec 3) and stage 3c (drafted and run by Harsh on Dec 5) are
+stage 3 with only the teacher changed, so all four teachers are scored on the same 122 failed tasks of the same four
+students. Bill wrote the result reports of stages 3, 3b and 3c.
+
+| Teacher | Passed alone (of 69) | List price per task | Failures its functions fixed (of 122) | Its checked notes fixed |
+|---|---|---|---|---|
+| GLM-5.3-Flash | 65 | $0.022 | 99 (81%) | 37 (30%) |
+| DeepSeek-V4.1-Flash | 64 | $0.045 | 74 (61%) | 26 (21%) |
+| Qwen3.8-27B | 61 | $0.092 | 72 (59%) | 38 (31%) |
+| GPT-6.2 Sol | 68 | $0.155 | 63 (52%) | 29 (24%) |
+
+A scenario whose version 1 a teacher failed has no help from that teacher, so its units count as not fixed. The
+identical generic note, rerun in every stage, changed outcome on 14 to 24 tasks between any two of its runs: that is
+the run-to-run noise, and the gaps between the teachers' notes are about that size. The numbers in this table are
+recounted from the rows by `report/build/compute.py`.
+
 ## What it says so far
 
 - For weak models the function is the help that works: on the 23 scenarios that have a function, it fixed 81% of
@@ -43,8 +64,14 @@ cached-input rate, direct Sol rental was the cheapest strategy in aggregate over
 - For models of middle strength the note catches up (69%), and that holds after taking out what a generic note does.
   The function still fixes a bit more (85%) and is much cheaper per use: it pays back in about 1.5 uses, while the note
   mostly never beats paying the teacher, because this teacher costs about $0.02 a run.
-- Those GLM findings come from two middle-strength students on one benchmark. With Sol as teacher and Nemotron as
-  the single middle-strength student, the stronger-student note advantage was inconclusive under the preset rule.
+- Those GLM findings come from two middle-strength students on one benchmark. With Sol, DeepSeek or Qwen as the
+  teacher and Nemotron as the single middle-strength student, the stronger-student note advantage was undecided under
+  the preset rule each time.
+- With all four teachers the function fixed more failures than the note and was the better buy over ten uses. The
+  teacher that solved the most tasks itself (Sol) wrote the functions students used worst, and the cheapest (GLM) wrote
+  the ones they used best.
+- At billed prices with cached input, renting Sol or Qwen directly was cheaper than either form of their help.
+- The final report is in `report/` ([PDF](report/main.pdf)).
 
 ## Reading behind it
 
@@ -55,6 +82,9 @@ compiling, so we cite it.
 ## Check it yourself
 
 - `pytest` runs the harness tests locally without paid model calls.
+- `python report/build/compute.py` recounts every number of the final report from the committed rows of all stages and
+  stops if any differs from a stage's analysis file. `notebooks/results_walkthrough.ipynb` runs it and shows the
+  headline tables and figures.
 - `python experiments/stage2/posthoc/recount_part_a.py` and `recount_part_b.py` recount the stage 2 results from the
   committed rows. They are separate from the analysis code and call no model.
 - `python3 experiments/stage3/posthoc/teacher_solo.py` reproduces the matched teacher comparison from public files.

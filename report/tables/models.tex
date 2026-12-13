@@ -1,0 +1,21 @@
+% Written by report/build/compute.py. Prices: the experiment configs; alone: the committed rows.
+\begin{tabular}{@{}l l r r@{}}
+\toprule
+Model & Stages & \$/M tokens in, out & Alone \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Students (Nebius); alone: version-1 tasks passed, of 23}} \\
+gpt-oss-120b \cite{openai2025gpt} & 1, 2B, 3, 3b, 3c & 0.15, 0.60 & 1 \\
+Gemma 3 27B \cite{team2025gemma} & 1, 2B, 3, 3b, 3c & 0.10, 0.30 & 5 \\
+MiniMax-M3.1-Flash & 1, 2B, 3, 3b, 3c & 0.15, 0.60 & 5 \\
+Nemotron-3-Super-120B & 2A, 3, 3b, 3c & 0.30, 0.90 & 13 \\
+Qwen3-235B-A22B \cite{yang2025qwen} & 2A & 0.20, 0.60 & 13 \\
+DeepSeek-V4.1-Flash & 1 & 0.30, 1.20 & 21 \\
+Qwen3.8-27B & 1 & 0.45, 3.00 & 21 \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Teachers; alone: tasks passed, of 69}} \\
+GLM-5.3-Flash (Nebius) & 1, 2A, 2B & 0.15, 0.50 & 65 \\
+DeepSeek-V4.1-Flash (Nebius) & 3b & 0.30, 1.20 & 64 \\
+Qwen3.8-27B (Nebius) & 3c & 0.45, 3.00$^{*}$ & 61 \\
+GPT-6.2 Sol (OpenAI) & 3 & 2.00, 10.00$^{*}$ & 68 \\
+\bottomrule
+\end{tabular}

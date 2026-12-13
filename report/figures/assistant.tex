@@ -1,0 +1,51 @@
+% Figure: the assistant shown in the demonstration (src/loopy/app, src/loopy/agent, src/loopy/research).
+% Drawn in TikZ so it uses the paper's own fonts; one column wide. Boxes are stacked with `below=... of`, so a longer
+% text pushes the next box down instead of overlapping.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    card/.style={draw=#1, rounded corners=2.5pt, line width=0.7pt, fill=white, align=left,
+                 inner xsep=4pt, inner ysep=3.5pt, anchor=north west},
+    card/.default=lineGray,
+    arr/.style={-{Stealth[length=4.2pt,width=3.4pt]}, line width=0.65pt, draw=inkSoft},
+    both/.style={{Stealth[length=4.2pt,width=3.4pt]}-{Stealth[length=4.2pt,width=3.4pt]}, line width=0.65pt,
+                 draw=inkSoft},
+    lab/.style={font=\scriptsize, text=inkSoft, inner sep=1.5pt},
+  ]
+  % ---- row 1: the user and the orchestrator
+  \node[card, text width=1.25cm] (you) at (0, 0) {\textbf{You}\\terminal or browser};
+  \node[card=inkSoft, text width=5.55cm] (glm) at (2.25, 0)
+    {\textbf{Orchestrator: GLM-5.3.} Answers directly, or delegates a step and checks what comes back.};
+
+  % ---- row 2: the two specialists, one smaller model
+  \node[card, text width=2.55cm, below=19pt of glm.south west, anchor=north west] (research)
+    {\textbf{Research specialist}\\MiniMax-M3.1-Flash\\returns a cited draft};
+  \node[card, text width=2.55cm, anchor=north east] (notion) at (glm.east |- research.north)
+    {\textbf{Notion specialist}\\MiniMax-M3.1-Flash\\writes, then reads back};
+
+  % ---- row 3: the hosted tool servers
+  \node[card, dashed, text width=2.55cm, below=15pt of research.south west, anchor=north west] (exa)
+    {\textbf{Exa}, hosted MCP\\web search};
+  \node[card, dashed, text width=2.55cm, anchor=north east] (pages) at (notion.east |- exa.north)
+    {\textbf{Notion}, hosted MCP\\create, find, read, edit};
+
+  % ---- the local to-do list, reached without a model call
+  \node[card, text width=1.25cm, anchor=north west] (todo) at (you.west |- research.north)
+    {\textbf{To-do list}\\local SQLite};
+
+  % ---- arrows
+  \draw[both] (you.east) -- (you.east -| glm.west);
+  \draw[arr] (you.south) -- node[lab, right] {no model} (todo.north);
+  \coordinate (r-in) at ($(research.north west)+(0.42,0)$);
+  \coordinate (n-in) at ($(notion.north east)+(-0.42,0)$);
+  \draw[arr] (glm.south -| r-in) -- (r-in);
+  \draw[arr] (glm.south -| n-in) -- (n-in);
+  \node[lab, anchor=center] at ($(glm.south)!0.5!(glm.south |- research.north)$)
+    {teaches: a playbook, one hint per failed call};
+  \draw[both] (research.south) -- node[lab, right] {MCP} (exa.north);
+  \draw[both] (notion.south) -- node[lab, right] {MCP} (pages.north);
+
+  % ---- what Loopy itself checks
+  \node[lab, anchor=north west, text width=8.15cm, align=left, inner sep=0pt] at ($(you.west |- exa.south)+(0,-7pt)$)
+    {Loopy checks citations against the sources, each call against the server's schema, and each model's token
+     budget before a request; old turns fold into rolling notes.};
+\end{tikzpicture}
