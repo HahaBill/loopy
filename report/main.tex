@@ -1,6 +1,7 @@
 % Loopy: final report, COMS E6998-007 (Introduction to LLM Based Generative AI Systems), Columbia, fall 2026.
-% Due Tue Dec 15, 2026. Rubric: structure and format, depth of research, methodology, results and analysis, writing.
-% Template: the ACM Master Article Template (acmart, sigconf), kept at its default layout, fonts and citation style.
+% Due Wed Dec 16, 2026. Rubric: structure and format, depth of research, methodology, results and analysis, writing.
+% Template: the IEEE conference template (IEEEtran, conference), as the course staff asked on Dec 16, 2026, kept at its
+% default layout, fonts and citation style.
 %
 % How this document is built (see report/README.md):
 %   * Every number in the text is a macro from numbers.tex, and every table in tables/ is generated. Both come from
@@ -9,12 +10,15 @@
 %   * Figures in figures/*.pdf come from report/build/figures.py; figures/method.tex is drawn in TikZ.
 %   * AppWorld's license: no task text, note, function or trajectory may appear in this document.
 %   * \todo{...} marks a decision or a piece of text that still needs a teammate. Set \draftfalse to hide them all.
-\documentclass[sigconf,nonacm]{acmart}
-\settopmatter{printacmref=false}
-\setcopyright{none}
-\renewcommand\footnotetextcopyrightpermission[1]{}
-\pagestyle{plain}
-
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage[varqu]{zi4}
+\usepackage{xcolor}
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{float}
@@ -42,26 +46,50 @@
 \lstset{basicstyle=\ttfamily\scriptsize, breaklines=true, columns=fullflexible, keepspaces=true,
         frame=none, xleftmargin=0pt, aboveskip=2pt, belowskip=2pt}
 
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Loopy: Should a Small Agent Get a Note or a Function from a Bigger One?},
+            pdfauthor={Alfredo F. Frontera Del Valle, Harsh Kumar, Ton Hoang Nguyen}}
+
+% Run-in headings without IEEEtran's letter: the titles in the text end with their own period.
+\renewcommand{\paragraph}[1]{\par\smallskip\noindent\textit{#1}\hspace{0.4em}}
+% The figures' text descriptions stay in the source.
+\newcommand{\Description}[1]{}
+% A second row in the author block.
+\makeatletter
+\newcommand{\linebreakand}{\end{@IEEEauthorhalign}\hfill\mbox{}\par\mbox{}\hfill\begin{@IEEEauthorhalign}}
+\makeatother
+
 \input{numbers}
 
 \begin{document}
 
 % Authors in alphabetical order by family name.
-\title{Loopy: Should a Small Agent Get a Note or a Function from a Bigger One?}
-\titlenote{Final project report for COMS E6998-007, Introduction to LLM Based Generative AI Systems, Columbia
-University, fall 2026. Code, data and tutorial: \url{https://github.com/HahaBill/loopy}}
-\subtitle{A Controlled Study on Repeating AppWorld Tasks}
+\title{Loopy: Should a Small Agent Get a Note or a Function from a Bigger One?\\
+{\large A Controlled Study on Repeating AppWorld Tasks}%
+\thanks{Final project report for COMS E6998-007, Introduction to LLM Based Generative AI Systems, Columbia
+University, fall 2026.}}
 
-\author{Alfredo F. Frontera Del Valle}
-\email{aff2128@columbia.edu}
-\affiliation{\institution{Columbia University}\city{New York}\state{NY}\country{USA}}
-\author{Harsh Kumar}
-\email{hk3510@columbia.edu}
-\affiliation{\institution{Columbia University}\city{New York}\state{NY}\country{USA}}
-\author{Ton Hoang Nguyen}
-\email{tn2621@columbia.edu}
-\affiliation{\institution{Columbia University}\city{New York}\state{NY}\country{USA}}
-\renewcommand{\shortauthors}{Frontera Del Valle, Kumar and Nguyen}
+\author{%
+\IEEEauthorblockN{Alfredo F. Frontera Del Valle}
+\IEEEauthorblockA{Columbia University\\
+UNI: aff2128\\
+aff2128@columbia.edu}
+\and
+\IEEEauthorblockN{Harsh Kumar}
+\IEEEauthorblockA{Columbia University\\
+UNI: hk3510\\
+hk3510@columbia.edu}
+\and
+\IEEEauthorblockN{Ton Hoang Nguyen}
+\IEEEauthorblockA{Columbia University\\
+UNI: tn2621\\
+tn2621@columbia.edu}
+\linebreakand
+\IEEEauthorblockN{\rule{0pt}{3ex}Public GitHub repository (code, data and tutorial):
+\href{https://github.com/HahaBill/loopy}{\texttt{https://github.com/HahaBill/loopy}}}
+}
+
+\maketitle
 
 \begin{abstract}
 Small open models are cheap and can run on a user's own machine, but they fail many everyday agent tasks, and the
@@ -69,7 +97,7 @@ same kinds of tasks keep coming back. When a small model (the student) fails suc
 teacher) can solve it and leave help behind, so that later versions of the task do not need the teacher. We compare
 two forms of help on AppWorld: a short note that the teacher writes and keeps only if the student then passes the task
 with it, and a Python function that the teacher writes, checks and loads into the student's environment. Across
-\nRunsMain{} runs with seven students and four teachers, with each stage's main analysis fixed in advance, the
+\nRunsMain{} runs (not counting \nRunsPilots{} pilot runs) with seven students and four teachers, with each stage's main analysis fixed before any student ran, the
 function fixed \WeakFnPct{} of weak students' failures on new versions of a task, the note \WeakNotePct{} and a generic note
 \WeakCtrlPct{}. For students of middle strength the note fixed \MidNotePct{} and the function \MidFnPct{}; the note's
 gain over weak students held after subtracting the same gain for the generic note. Handed over as text instead of loaded, the same
@@ -80,9 +108,9 @@ dearest, GPT-6.2 Sol, fixed the fewest failures, and those of the cheapest, GLM-
 forecasts of failure were no better than chance. Every result is from one run per task and condition.
 \end{abstract}
 
-\keywords{LLM agents, small language models, agent skills, tool making, cost of inference, AppWorld}
-
-\maketitle
+\begin{IEEEkeywords}
+LLM agents, small language models, agent skills, tool making, cost of inference, AppWorld
+\end{IEEEkeywords}
 
 % =====================================================================================================================
 \section{Introduction}\label{sec:intro}
@@ -395,8 +423,9 @@ were fixed in its protocol before it ran.
 version-1 tasks of the 23 scenarios; for teachers, all 69 tasks. DeepSeek-V4.1-Flash and Qwen3.8-27B were students in
 stage~1 and teachers later, with new runs. Technical reports are cited where one exists. $^{*}$Cached input \$0.10.}
 \label{tab:models}
+\centering
 \footnotesize
-\setlength{\tabcolsep}{5pt}
+\setlength{\tabcolsep}{3pt}
 \input{tables/models}
 \end{table}
 
@@ -416,7 +445,7 @@ failed version~1 alone and the teacher passed it. Those are the scenarios where 
 form is scored on the same tasks. The fix rate of a form of help $h$ is the share of units that the student passes
 with it,
 \begin{equation}
-F_h = \frac{1}{|U|}\sum_{u \in U} \mathbb{1}\left[\text{the student passes } u \text{ with } h\right],
+F_h = \frac{1}{|U|}\sum_{u \in U} \mathbf{1}\left[\text{the student passes } u \text{ with } h\right],
 \end{equation}
 where a unit whose build failed counts as not fixed, so failed builds lower $F_h$. \emph{Harm} counts
 test tasks that a student passed alone and failed with the help. A student's \emph{strength} is the share of the 23
@@ -428,7 +457,7 @@ failed alone in the 23 scenarios, and its preset measure uses the \PbN{} of them
 Every run and build is priced from its own tokens. For one student, one form $h$ and one scenario, serving $N$ uses of
 the task costs
 \begin{equation}
-C_h(N) = b_h + \frac{N}{|T|}\sum_{t \in T}\Big(s_{h,t} + \mathbb{1}[t \text{ not fixed}]\; r_t\Big),
+C_h(N) = b_h + \frac{N}{|T|}\sum_{t \in T}\Big(s_{h,t} + \mathbf{1}[t \text{ not fixed}]\; r_t\Big),
 \end{equation}
 where $b_h$ is the build cost over every attempt, $T$ the student's failed test tasks in the scenario that the teacher
 passed, $s_{h,t}$ the cost of the student's run with the help and $r_t$ the cost of the teacher's own run of $t$. A use
@@ -489,6 +518,7 @@ bootstrap interval over scenarios, and the label the rule gives. The cost estima
 runs made before the rule was written. In the last row each teacher's $D_A$ is over the units of the scenarios it
 could teach.}
 \label{tab:prereg}
+\centering
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \input{tables/prereg}
@@ -680,6 +710,7 @@ GPT-6.2 Sol's trajectories, which are not public; every other entry is recounted
 error split, from GLM-5.3-Flash's trajectories. The error split needs trajectories, which we have for these two
 teachers only.}
 \label{tab:errors}
+\centering
 \footnotesize
 \setlength{\tabcolsep}{4.2pt}
 \input{tables/errors}
@@ -846,15 +877,14 @@ with its tests; proposed the three later teachers; ran stage~3 (GPT-6.2 Sol) and
 and wrote the result reports of stages 3, 3b and 3c, including the comparison of how the teachers wrote their
 functions. All three authors presented the work and approved this report.
 
-\begin{acks}
+\section*{Acknowledgment}
 We thank Himanshu Jhawar for his feedback on our proposal, and the course staff of COMS E6998-007.
-\end{acks}
 
-\bibliographystyle{ACM-Reference-Format}
+\bibliographystyle{IEEEtran}
 \bibliography{refs}
 
 % =====================================================================================================================
-\appendix
+\appendices
 
 \section{Prompts}\label{app:prompts}
 The prompts below are ours and contain no task text. Placeholders in braces are filled per task. Each of the
@@ -937,14 +967,18 @@ code. Reply with a single number between 0 and 100 and nothing else.''
 the limit with a higher one. Seed~123 was sent with every request. DeepSeek-V4.1-Flash and Qwen3.8-27B used
 the same identifier and settings as students and as teachers.}
 \label{tab:modelids}
-\footnotesize
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2pt}
 \input{tables/model_ids}
 \end{table}
 
 \begin{table}[H]
 \caption{Units fixed per student with GLM-5.3-Flash as the teacher (stage 2A's unit rule, 23 scenarios).}
 \label{tab:glmstudents}
+\centering
 \footnotesize
+\setlength{\tabcolsep}{4pt}
 \input{tables/glm_students}
 \end{table}
 
@@ -953,6 +987,7 @@ the same identifier and settings as students and as teachers.}
 1 and 2A). DS is DeepSeek-V4.1-Flash and Qw is Qwen3.8-27B. A unit in a scenario the teacher could not teach counts
 as not fixed.}
 \label{tab:perstudent}
+\centering
 \footnotesize
 \setlength{\tabcolsep}{3.6pt}
 \input{tables/teachers_per_student}
@@ -963,6 +998,7 @@ as not fixed.}
 and the runs redone after infrastructure errors. The spend ledger, which also holds small connection checks, totals
 \SpendAll{}.}
 \label{tab:stages}
+\centering
 \footnotesize
 \input{tables/stages}
 \end{table}

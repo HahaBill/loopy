@@ -1,7 +1,7 @@
 # The Loopy report
 
-The final report for COMS E6998-007 (Columbia, fall 2026): [`main.pdf`](main.pdf). ACM Master Article Template
-(`acmart`, `sigconf`), kept at its default layout, fonts and citation style, as the course asks. This folder is the
+The final report for COMS E6998-007 (Columbia, fall 2026): [`main.pdf`](main.pdf). the IEEE conference template
+(`IEEEtran`, `conference`), kept at its default layout, fonts and citation style, as the course asks. This folder is the
 report's source: the text, the scripts that recount every number and draw every figure, and the slides' build scripts.
 
 ## How it is built
@@ -24,7 +24,7 @@ report/main.tex              the text; it only \input's the files above
 ```
 
 Rebuild everything from the repository root (needs `pip install -e ".[analysis]"` for matplotlib, and a LaTeX with
-`acmart`, `libertine` and `newtx`; on Windows use `py` for `python`):
+`IEEEtran`, `newtx` and `inconsolata`; on Windows use `py` for `python`):
 
 ```
 python report/build/compute.py     # prints "ok: every recount matches the result files"
@@ -57,7 +57,7 @@ comparison.
 
 `build/paperstyle.py` sets one style for every figure:
 
-- Text is set by LaTeX with the template's fonts (Linux Libertine, newtxmath), at 7 to 8 pt, so labels match the paper.
+- Text is set by LaTeX with the template's fonts (Times, newtxmath), at 7 to 8 pt, so labels match the paper.
 - Sizes are the template's: a column is 3.33 in, the text block 7.0 in. Figures are vector PDFs.
 - Each form of help keeps one color and one marker everywhere: function blue circle, checked note vermillion square,
   function as text green diamond, generic note gray triangle. The palette is Okabe and Ito's, checked with the dataviz

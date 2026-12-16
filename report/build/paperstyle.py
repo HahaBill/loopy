@@ -1,8 +1,8 @@
-"""One figure style for the whole report, matched to the ACM `acmart` sigconf template.
+"""One figure style for the whole report, matched to the IEEE conference template (IEEEtran).
 
-Text in every figure is set by LaTeX with the template's own fonts (Linux Libertine for text, newtxmath for math), so
-a figure's labels look like the paper's text. Sizes are the template's: a column is 241.1 pt (3.33 in) wide and the
-full text block 506.3 pt (7.0 in). Labels are 7 to 8 pt, close to the caption size, and never smaller than 6.5 pt.
+Text in every figure is set by LaTeX with the template's own fonts (Times for text, newtxmath for math), so
+a figure's labels look like the paper's text. Sizes are the template's: a column is 252 pt (3.49 in) wide and the
+full text block 516 pt (7.14 in). Labels are 7 to 8 pt, close to the caption size, and never smaller than 6.5 pt.
 
 Colors follow the help form everywhere in the report, never the rank: the same form has the same color, marker and
 name in every figure. The palette is Okabe and Ito's, checked with the dataviz skill's validator (all-pairs color-blind
@@ -18,8 +18,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-COLUMN = 3.33  # inches, \columnwidth of acmart sigconf
-TEXT = 7.0     # inches, \textwidth
+COLUMN = 3.49  # inches, \columnwidth of IEEEtran, conference
+TEXT = 7.14    # inches, \textwidth
 
 INK = "#191919"
 INK_SOFT = "#5f5f5f"
@@ -36,8 +36,8 @@ FORM = {
 
 PREAMBLE = "\n".join([
     r"\usepackage[T1]{fontenc}",
-    r"\usepackage[tt=false,type1=true]{libertine}",
-    r"\usepackage[libertine]{newtxmath}",
+    r"\usepackage{newtxtext}",
+    r"\usepackage{newtxmath}",
     r"\usepackage{xcolor}",
 ])
 
