@@ -26,6 +26,7 @@ ensuremath sim lstset ttfamily scriptsize input begin end title subtitle author 
 state country shortauthors keywords maketitle section subsection paragraph label cite emph textbf texttt ref url
 item centering caption Description includegraphics columnwidth textwidth setlength tabcolsep toprule midrule
 bottomrule small textsc appendix bibliographystyle bibliography acks frac sum in mathbb mathbbm left right text
+IEEEauthorblockA IEEEauthorblockN IEEEoverridecommandlockouts
 Big big quad times leq geq dagger ldots dots noindent par newline hline cdot ast star approx pm infty
 """.split())
 
